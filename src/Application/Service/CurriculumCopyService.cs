@@ -731,7 +731,7 @@ namespace GamaEdtech.Application.Service
                 HashSet<string> codes = [.. rows.Select(t => t.Code!)];
 
                 // The question paper and mark scheme are columns on gama-api, not extra file types.
-                foreach (var (code, name, label, order) in new[] { (CurriculumCopyRules.QuestionPaperCode, "Question paper", "QP", -2), (CurriculumCopyRules.MarkSchemeCode, "Mark scheme", "MS", -1) })
+                foreach (var (code, name, label, order) in new[] { (CurriculumCopyRules.QuestionPaperCode, "Question paper", "QP", -3), (CurriculumCopyRules.QuestionPaperWordCode, "Question paper (Word)", "QP (Word)", -2), (CurriculumCopyRules.MarkSchemeCode, "Mark scheme", "MS", -1) })
                 {
                     if (codes.Add(code))
                     {

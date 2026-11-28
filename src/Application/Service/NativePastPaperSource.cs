@@ -1041,8 +1041,8 @@ namespace GamaEdtech.Application.Service
                 // A Word file is priced by the question's pages, an answer by its own, an extra file by its length; each by its
                 // document type's multiplier (and a question paper or mark scheme by the paper's too).
                 var pages = file.Kind == PastPaperFileKind.Answer ? file.PageCount : questionPages;
-                var price = PastPaperPricing.Price(context.BasePrices, Extension(file.Path), extra ? file.Length : pages, paper.RefereeScore,
-                    context.TypePrices.Multiplier(file.Kind, file.CoreTypeId, paper.PriceMultiplier, type?.Metadata));
+                var price = context.TypePrices.Price(context.BasePrices, file.Kind, file.CoreTypeId, Extension(file.Path), extra ? file.Length : pages,
+                    paper.RefereeScore, paper.PriceMultiplier, type?.Metadata);
                 files.Add(new JsonObject
                 {
                     ["id"] = file.Id,

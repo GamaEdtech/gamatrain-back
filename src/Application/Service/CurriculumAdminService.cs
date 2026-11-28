@@ -739,13 +739,14 @@ namespace GamaEdtech.Application.Service
 
         public Task<ResultData<IReadOnlyList<CurriculumDocumentTypeDto>>> GetDocumentTypesAsync() => RunAsync<IReadOnlyList<CurriculumDocumentTypeDto>>(async uow =>
             Ok<IReadOnlyList<CurriculumDocumentTypeDto>>(await uow.GetRepository<CurriculumDocumentType, int>().GetManyQueryable().OrderBy(t => t.ListOrder).ThenBy(t => t.Name)
-                .Select(t => new CurriculumDocumentTypeDto { Id = t.Id, LegacyId = t.LegacyId, Code = t.Code, Name = t.Name, ShortLabel = t.ShortLabel, Icon = t.Icon, ListOrder = t.ListOrder, PriceMultiplier = t.PriceMultiplier })
+                .Select(t => new CurriculumDocumentTypeDto { Id = t.Id, LegacyId = t.LegacyId, Code = t.Code, Name = t.Name, ShortLabel = t.ShortLabel, Icon = t.Icon, ListOrder = t.ListOrder, PriceMultiplier = t.PriceMultiplier, BasePrice = t.BasePrice })
                 .ToListAsync()));
 
         public Task<ResultData<int>> SaveDocumentTypeAsync([NotNull] CurriculumDocumentTypeDto documentType) => RunAsync(async uow =>
         {
             if (Invalid<int>(Key(documentType.Code, "code"), Required(documentType.Name, 100, "name"), Optional(documentType.ShortLabel, 20, "shortLabel"),
-                Optional(documentType.Icon, 100, "icon"), documentType.PriceMultiplier is < 0 or > 10 ? "priceMultiplier" : null) is { } invalid)
+                Optional(documentType.Icon, 100, "icon"), documentType.PriceMultiplier is < 0 or > 10 ? "priceMultiplier" : null,
+                documentType.BasePrice is < 0 or > 100000 ? "basePrice" : null) is { } invalid)
             {
                 return invalid;
             }
@@ -773,6 +774,7 @@ namespace GamaEdtech.Application.Service
             entity.Icon = Trim(documentType.Icon);
             entity.ListOrder = documentType.ListOrder;
             entity.PriceMultiplier = documentType.PriceMultiplier;
+            entity.BasePrice = documentType.BasePrice;
             if (documentType.Id == 0)
             {
                 repository.Add(entity);

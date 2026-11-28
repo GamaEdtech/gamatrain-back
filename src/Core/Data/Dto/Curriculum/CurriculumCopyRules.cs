@@ -37,6 +37,14 @@ namespace GamaEdtech.Data.Dto.Curriculum
         /// <inheritdoc cref="QuestionPaperCode"/>
         public const string MarkSchemeCode = "ms";
 
+        /// <summary>The question paper as a Word file: its own document type since prices follow the type (it cost more by its
+        /// format before).</summary>
+        public const string QuestionPaperWordCode = "qpw";
+
+        /// <summary>Whether a document type is one of a paper's own files (question paper, its Word file, mark scheme) rather
+        /// than an extra file type.</summary>
+        public static bool IsPaperFile(string? code) => code is QuestionPaperCode or QuestionPaperWordCode or MarkSchemeCode;
+
         /// <summary>The website's short names (<c>SEARCH_BOARD_ICON_BY_TITLE</c>), by board id.</summary>
         public static readonly IReadOnlyDictionary<int, string> ShortNames = new Dictionary<int, string>
         {

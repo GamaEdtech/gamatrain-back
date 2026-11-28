@@ -149,7 +149,7 @@ namespace GamaEdtech.Application.Service
         /// are columns of a paper, not extra file types, so they get none.</summary>
         internal static async Task MirrorDocumentTypeAsync(IUnitOfWork uow, CurriculumDocumentType documentType)
         {
-            if (documentType.Code is CurriculumCopyRules.QuestionPaperCode or CurriculumCopyRules.MarkSchemeCode)
+            if (CurriculumCopyRules.IsPaperFile(documentType.Code))
             {
                 return;
             }

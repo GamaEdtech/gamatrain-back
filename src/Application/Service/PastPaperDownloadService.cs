@@ -185,13 +185,13 @@ namespace GamaEdtech.Application.Service
             {
                 var typeId = file.CoreTypeId ?? 0;
                 var metadata = await uow.GetRepository<LegacyTaxonomyItem, int>().GetManyQueryable(t => t.Id == typeId).Select(t => t.Metadata).FirstOrDefaultAsync();
-                return PastPaperPricing.Price(basePrices, extension, file.Length, paper.RefereeScore, typePrices.Multiplier(file.Kind, file.CoreTypeId, paper.PriceMultiplier, metadata));
+                return typePrices.Price(basePrices, file.Kind, file.CoreTypeId, extension, file.Length, paper.RefereeScore, paper.PriceMultiplier, metadata);
             }
 
             var pages = file.Kind == PastPaperFileKind.Answer
                 ? file.PageCount
                 : paper.Files?.FirstOrDefault(t => t.Kind == PastPaperFileKind.Question && t.Size > 0)?.PageCount;
-            return PastPaperPricing.Price(basePrices, extension, pages, paper.RefereeScore, typePrices.Multiplier(file.Kind, file.CoreTypeId, paper.PriceMultiplier, null));
+            return typePrices.Price(basePrices, file.Kind, file.CoreTypeId, extension, pages, paper.RefereeScore, paper.PriceMultiplier, null);
         }
 
         private static Task<bool> IsAdminAsync(IUnitOfWork uow, long userId) =>

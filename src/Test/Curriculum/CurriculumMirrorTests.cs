@@ -200,10 +200,11 @@ namespace GamaEdtech.Test.Curriculum
                 new(() => NullLogger<CurriculumCopyService>.Instance), new(() => new PassThroughMigrationRouter()), new(() => new CurriculumCopyServiceTests.NoJobs())).CopyAsync();
             var uow = serviceProvider.GetRequiredService<IUnitOfWorkProvider>().CreateUnitOfWork();
 
-            // Nothing set: a question paper is the paper's multiplier, an extra file 1 (or its old lookup item's).
+            // Nothing set: a question paper is the paper's multiplier, an extra file its old lookup item's (free at 0), else 1.
             var prices = await PastPaperTypePrices.LoadAsync(uow);
-            Assert.Equal((1.5m, 1.5m, 1m, 0.5m), (prices.Multiplier(PastPaperFileKind.Question, null, 1.5m, null), prices.Multiplier(PastPaperFileKind.Answer, null, 1.5m, null),
-                prices.Multiplier(PastPaperFileKind.Extra, 6351, 1.5m, null), prices.Multiplier(PastPaperFileKind.Extra, 999, 1.5m, """{"price_multiplier":0.5}""")));
+            Assert.Equal((1.5m, 1.5m, 1m, 0m, 0.5m), (prices.Multiplier(PastPaperFileKind.Question, null, 1.5m, null), prices.Multiplier(PastPaperFileKind.Answer, null, 1.5m, null),
+                prices.Multiplier(PastPaperFileKind.Extra, 6351, 1.5m, null), prices.Multiplier(PastPaperFileKind.Extra, 6351, 1.5m, """{"price_multiplier":"0"}"""),
+                prices.Multiplier(PastPaperFileKind.Extra, 999, 1.5m, """{"price_multiplier":0.5}""")));
 
             // The mark scheme at 2 and the insert at 0.5: each file follows its own type, the main ones the paper's too.
             foreach (var (code, multiplier) in new[] { ("ms", 2m), ("in", 0.5m) })
@@ -216,6 +217,31 @@ namespace GamaEdtech.Test.Curriculum
             prices = await PastPaperTypePrices.LoadAsync(uow);
             Assert.Equal((1.5m, 3m, 0.5m), (prices.Multiplier(PastPaperFileKind.Question, null, 1.5m, null), prices.Multiplier(PastPaperFileKind.Answer, null, 1.5m, null),
                 prices.Multiplier(PastPaperFileKind.Extra, 6351, 1.5m, null)));
+        }
+
+        [Fact]
+        public async Task AFileStartsFromItsDocumentTypesBasePriceElseItsFormats()
+        {
+            _ = await new CurriculumCopyService(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>), new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
+                new(() => NullLogger<CurriculumCopyService>.Instance), new(() => new PassThroughMigrationRouter()), new(() => new CurriculumCopyServiceTests.NoJobs())).CopyAsync();
+            var uow = serviceProvider.GetRequiredService<IUnitOfWorkProvider>().CreateUnitOfWork();
+            Dictionary<string, int> formats = new(StringComparer.Ordinal) { ["pdf"] = 50, ["docx"] = 100 };
+
+            // No base price yet: the format's, as before (50 * sqrt(4) * 2 / 10 = 20; the Word file 40).
+            var prices = await PastPaperTypePrices.LoadAsync(uow);
+            Assert.Equal((20, 40), (prices.Price(formats, PastPaperFileKind.Question, null, "pdf", 4, 4, 1, null), prices.Price(formats, PastPaperFileKind.QuestionWord, null, "docx", 4, 4, 1, null)));
+
+            // The Word file is its own type, and with base prices a file's format no longer matters.
+            Assert.Contains(context.Set<CurriculumDocumentType>(), t => t.Code == "qpw");
+            foreach (var row in context.Set<CurriculumDocumentType>().Where(t => t.Code == "qp" || t.Code == "qpw"))
+            {
+                row.BasePrice = row.Code == "qp" ? 80 : 150;
+            }
+
+            _ = await context.SaveChangesAsync();
+            prices = await PastPaperTypePrices.LoadAsync(uow);
+            Assert.Equal((30, 60, 0), (prices.Price(formats, PastPaperFileKind.Question, null, "pdf", 4, 4, 1, null), prices.Price(formats, PastPaperFileKind.QuestionWord, null, "docx", 4, 4, 1, null),
+                prices.Price(formats, PastPaperFileKind.Extra, 6351, "pdf", 4, 4, 1, """{"price_multiplier":"0"}""")));
         }
 
         [Theory]

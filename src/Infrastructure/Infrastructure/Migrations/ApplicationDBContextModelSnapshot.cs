@@ -1138,6 +1138,10 @@ namespace GamaEdtech.Infrastructure.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<int?>("BasePrice")
+                        .HasColumnType("int")
+                        .HasColumnName("BasePrice");
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasMaxLength(20)
