@@ -68,6 +68,9 @@ namespace GamaEdtech.Test.Curriculum
             Assert.Equal((LegacyTaxonomyKinds.Grade, boardRow.LegacyId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)), (items[levelRow.LegacyId!.Value].Kind, items[levelRow.LegacyId.Value].Parent));
             Assert.Equal(("Physics (031)", $"0,{levelRow.LegacyId}"), (items[syllabusRow.LegacyId!.Value].Title, items[syllabusRow.LegacyId.Value].Parent));
 
+            // Schools can pick it: it is in the native boards list too, by its code.
+            Assert.Equal("NECTA", context.Set<Board>().Single(t => t.Code == boardRow.LegacyId).Title);
+
             // The topics, flat in tree order with the unit as a season, as gama-api lists them.
             var topics = context.Set<CurriculumTopic>().Where(t => t.SyllabusId == syllabus).OrderBy(t => t.Id).ToList();
             Assert.True(items[topics[0].LegacyId!.Value].IsSeason);
@@ -127,6 +130,41 @@ namespace GamaEdtech.Test.Curriculum
             await CurriculumMirror.SyncSchoolAsync(uow, 5);
             Assert.Equal(9, context.Set<SchoolQualification>().Single().LegacySchoolBoardId);
         }
+
+        [Fact]
+        public async Task ASchoolsBoardsSetByCodeAreItsCurriculumBoards()
+        {
+            _ = await new CurriculumCopyService(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>), new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
+                new(() => NullLogger<CurriculumCopyService>.Instance), new(() => new PassThroughMigrationRouter()), new(() => new CurriculumCopyServiceTests.NoJobs())).CopyAsync();
+            var uow = serviceProvider.GetRequiredService<IUnitOfWorkProvider>().CreateUnitOfWork();
+            var gama = context.Set<CurriculumBoard>().Single(t => t.LegacyId == 7131).Id;
+
+            // Only GAMA, which has no native board: the native row goes, the curriculum one is GAMA's.
+            await CurriculumMirror.SetSchoolBoardsAsync(uow, 5, [7131], AdminId, DateTimeOffset.UtcNow);
+            Assert.Empty(context.Set<SchoolBoard>());
+            Assert.Equal(gama, context.Set<SchoolQualification>().Single().BoardId);
+
+            // Both: Cambridge's native row comes back and its curriculum row keeps the link to it.
+            await CurriculumMirror.SetSchoolBoardsAsync(uow, 5, [6627, 7131], AdminId, DateTimeOffset.UtcNow);
+            var native = context.Set<SchoolBoard>().Single();
+            Assert.Equal(3, native.BoardId);
+            Assert.Equal(2, context.Set<SchoolQualification>().Count());
+            Assert.Equal(native.Id, context.Set<SchoolQualification>().Single(t => t.BoardId != gama).LegacySchoolBoardId);
+
+            // Read back in the boards' order, by code, with the native id where there is one.
+            var boards = await CurriculumMirror.SchoolBoardsAsync(uow, 5);
+            Assert.Equal([(6627, 3), (7131, 0)], boards.Select(t => (t.Code!.Value, t.Id)));
+
+            // And the school list finds the school by either board's code.
+            _ = Assert.Single(context.Set<School>().Where(new Domain.Specification.School.BoardCodeContainsSpecification([7131]).Expression()));
+            Assert.Empty(context.Set<School>().Where(new Domain.Specification.School.BoardCodeContainsSpecification([999]).Expression()));
+        }
+
+        [Theory]
+        [InlineData("/images/boards/cambridge.svg", "cambridge")]
+        [InlineData("https://cdn.example.org/logo.png", null)]
+        [InlineData(null, null)]
+        public void ABoardsIconIsItsSiteImagesName(string? logo, string? icon) => Assert.Equal(icon, CurriculumMirror.IconOf(logo));
 
         private CurriculumAdminService Admin(MigrationRoute curriculumWrites, MigrationRoute typesWrites) => new(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>),
             new(serviceProvider.GetRequiredService<IHttpContextAccessor>), new(() => NullLogger<CurriculumAdminService>.Instance),

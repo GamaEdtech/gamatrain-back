@@ -47,14 +47,16 @@ namespace GamaEdtech.Domain.Entity.Curriculum
         [Column(nameof(CreationUserId), DataType.Long)]
         public long? CreationUserId { get; set; }
 
+        public CurriculumBoard? Board { get; set; }
+
         public void Configure([NotNull] EntityTypeBuilder<SchoolQualification> builder)
         {
             // One row per school, board and qualification; only one with no qualification (SQL Server counts NULLs as equal).
             _ = builder.HasIndex(t => new { t.SchoolId, t.BoardId, t.QualificationId }).IsUnique(true).HasFilter(null);
             _ = builder.HasIndex(t => new { t.BoardId, t.QualificationId });
             _ = builder.HasIndex(t => t.LegacySchoolBoardId).IsUnique(true).HasFilter("[LegacySchoolBoardId] IS NOT NULL");
-            _ = builder.HasOne<School>().WithMany().HasForeignKey(t => t.SchoolId).OnDelete(DeleteBehavior.Cascade);
-            _ = builder.HasOne<CurriculumBoard>().WithMany().HasForeignKey(t => t.BoardId).OnDelete(DeleteBehavior.NoAction);
+            _ = builder.HasOne<School>().WithMany(t => t.SchoolQualifications).HasForeignKey(t => t.SchoolId).OnDelete(DeleteBehavior.Cascade);
+            _ = builder.HasOne(t => t.Board).WithMany().HasForeignKey(t => t.BoardId).OnDelete(DeleteBehavior.NoAction);
             _ = builder.HasOne<CurriculumQualification>().WithMany().HasForeignKey(t => t.QualificationId).OnDelete(DeleteBehavior.NoAction);
         }
     }

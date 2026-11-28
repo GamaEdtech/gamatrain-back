@@ -316,6 +316,10 @@ namespace GamaEdtech.Application.Service
                 HashSet<string> slugs = [.. rows.Select(t => t.Slug!)];
                 var hasMaster = rows.Exists(t => t.IsMaster);
                 var hasDefault = rows.Exists(t => t.IsDefault);
+
+                // A board's logo is the site's image of its native board's icon until one is set here.
+                var icons = (await uow.GetRepository<Board, int>().GetManyQueryable(t => t.Code != null && t.Icon != null && t.Icon != string.Empty)
+                    .Select(t => new { Code = t.Code!.Value, t.Icon }).ToListAsync()).DistinctBy(t => t.Code).ToDictionary(t => t.Code, t => $"{CurriculumMirror.BoardImages}{t.Icon}.svg");
                 foreach (var item in Of(LegacyTaxonomyKinds.Board))
                 {
                     var name = Name(item.Title, 200, $"Board {item.Id}");
@@ -338,15 +342,17 @@ namespace GamaEdtech.Application.Service
                             IsDefault = item.Id == CurriculumCopyRules.CambridgeBoardId && !hasDefault,
                             CodeTemplate = item.Id == CurriculumCopyRules.CambridgeBoardId ? CurriculumSeoDefaults.CambridgeCode : null,
                             ListOrder = item.ListOrder,
+                            Logo = icons.GetValueOrDefault(item.Id),
                             CreationDate = now,
                         };
                         repository.Add(row);
                         rows.Add(row);
                         Count(Boards).Added++;
                     }
-                    else if (row.Name != name || row.ListOrder != item.ListOrder)
+                    else if (row.Name != name || row.ListOrder != item.ListOrder || (string.IsNullOrEmpty(row.Logo) && icons.ContainsKey(item.Id)))
                     {
                         (row.Name, row.ListOrder, row.LastModifyDate) = (name, item.ListOrder, now);
+                        row.Logo = string.IsNullOrEmpty(row.Logo) ? icons.GetValueOrDefault(item.Id) : row.Logo;
                         Count(Boards).Updated++;
                     }
                 }

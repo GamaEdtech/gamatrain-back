@@ -69,6 +69,11 @@ namespace GamaEdtech.Presentation.ViewModel.School
         [Display]
         public IEnumerable<int>? Boards { get; set; }
 
+        /// <summary>The boards by their lookup id (the curriculum board's <c>LegacyId</c>, the code every other list uses).
+        /// Given, it wins over <see cref="Boards"/> (the native list's ids) and writes the school's curriculum boards.</summary>
+        [Display]
+        public IEnumerable<int>? BoardCodes { get; set; }
+
         [Display]
         public decimal? Tuition { get; set; }
 

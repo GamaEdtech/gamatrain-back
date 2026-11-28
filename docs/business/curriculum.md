@@ -17,6 +17,7 @@ Each phase is its own PR. Nothing visitors see changes before phase 4, and every
 | P4 | `Routes:Curriculum` → `Native`: the website reads the model; board, qualification and syllabus pages | changes |
 | P5 | `WriteRoutes:Curriculum` → `Native`: edits are made here only; the old lists are dropped weeks later | — |
 | P6 | Paper detection as data, new boards added by admins | — |
+| P9 | Schools pick and list boards from the model (by code); the boards list comes from the model | changes after the switch |
 
 `MigrationDomain.Curriculum` uses the same router as the move off gama-api (`docs/architecture/legacy-migration.md`):
 the Legacy side is the copied lookup lists, the Native side the `Curriculum*` tables. The tracked `appsettings.json`
@@ -210,6 +211,24 @@ separate change, weeks later.
   (`CurriculumMatching`). A board added in the admin is matched as soon as its syllabi have their subject.
   `GamaSubjects` stays as the fallback for a syllabus with no subject, and goes with the old tables.
 - **The review's subject filter** (`subjectId`, either side) now filters; it was ignored before.
+
+## Schools on the model (phase 9)
+
+- **Boards by code.** A school's boards are given by their lookup id (`BoardCodes`, the curriculum board's `LegacyId`,
+  the id every other list uses) on the school contributions (`POST schools/contributions`,
+  `POST/PUT schools/{id}/contributions`) and the admin's school forms. Given, they set the school's
+  `SchoolQualifications` (rows of other boards go, a qualification's too) and its `SchoolBoards` follow with the native
+  boards of those codes, so both stay in step until the old tables go (`CurriculumMirror.SetSchoolBoardsAsync`). The old
+  `Boards` (native ids) still work as before.
+- **Reading.** Once `Routes:Curriculum.Website` is `Native`, a school's page lists its curriculum boards (code, name, the
+  native board's id where there is one). The school list filters by `BoardCodes` through `SchoolQualifications`, before
+  the switch too.
+- **The boards list.** The website asks `curriculum/boards` instead of `boards` once the switch is on (the frontend's
+  `useApiService` answers `/api/v2/boards` from the model, with each board's id being its code).
+- **New boards.** A board made in Admin › Curriculum after the write switch also gets its native `Boards` row (by code,
+  renamed with it), for old clients and old school rows.
+- **Logos.** The copy sets a board's `Logo` to the site's image of its native icon (`/images/boards/{icon}.svg`) when none
+  is set; the icon name is read back from it (`CurriculumMirror.IconOf`).
 
 ## Admin API
 
