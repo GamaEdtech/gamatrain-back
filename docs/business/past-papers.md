@@ -395,12 +395,14 @@ extra file: round10(base(ext) * sqrt(length) * factor(referee score) / 10 * its 
 - **Referee factor** (`RefereeScore`): D (1) 0, C (2) 1, B (3) 1.5, A and A+ (4, 5) 2, none 0. A Word file whose factor
   is 0 gets 0.5 instead.
 - **Extra files** use their type's own `price_multiplier` (the lookup item's metadata, copied with the types; 1 when it
-  has none) instead of the paper's, and their `Length` instead of pages. Since 2026-11-29 the multiplier is a field of the
-  curriculum's document type (`CurriculumDocumentTypes.PriceMultiplier`, Admin › Curriculum › Document types, 0-10, empty
-  is 1). The copy brings each type's current multiplier across; after the write switch, saving a document type writes it
-  back to its lookup item's metadata (other keys kept), where pricing reads it, and a new type gets its lookup item there
-  so files can use it (`CurriculumMirror.MirrorDocumentTypeAsync`). The question paper and mark scheme are a paper's own
-  files and keep the paper's multiplier.
+  has none) instead of the paper's, and their `Length` instead of pages.
+- **Every file by its document type** (since 2026-11-29, as a paper's files are one list): each document type has a price
+  multiplier (`CurriculumDocumentTypes.PriceMultiplier`, Admin › Curriculum › Document types, 0-10, empty is 1), and every
+  file is priced with its type's (`PastPaperTypePrices`): the question paper (PDF and Word) by `qp`'s, the mark scheme by
+  `ms`'s, both times the paper's own multiplier, and an extra file by its type's (its lookup item's `price_multiplier`
+  when the type isn't in the model). A migration (`FillDocumentTypePriceMultipliers`) fills each copied type's multiplier from its
+  lookup item, and so does the copy, so prices don't change. After the write switch, saving a document type also writes the multiplier to its
+  lookup item, and a new type gets its lookup item so files can use it (`CurriculumMirror.MirrorDocumentTypeAsync`).
 - **Rounding** is PHP's `round(x, -1)`: to the nearest ten, halves away from zero.
 
 ## Checking the copy

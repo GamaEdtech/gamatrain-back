@@ -51,8 +51,8 @@ namespace GamaEdtech.Domain.Entity.Curriculum
         [Required]
         public int ListOrder { get; set; }
 
-        /// <summary>Multiplies the price of an extra file of this type (an insert at 0.5 costs half); null is 1. The question
-        /// paper and mark scheme use the paper's own multiplier instead. See docs/business/past-papers.md, "Prices".</summary>
+        /// <summary>Multiplies the price of a file of this type (an insert at 0.5 costs half); null is 1. A question paper's
+        /// and mark scheme's is multiplied by the paper's own too. See docs/business/past-papers.md, "Prices".</summary>
         [Column(nameof(PriceMultiplier), DataType.Decimal)]
         public decimal? PriceMultiplier { get; set; }
 
