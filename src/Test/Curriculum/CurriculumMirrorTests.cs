@@ -219,6 +219,31 @@ namespace GamaEdtech.Test.Curriculum
                 prices.Multiplier(PastPaperFileKind.Extra, 6351, 1.5m, null)));
         }
 
+        [Fact]
+        public async Task AFileStartsFromItsDocumentTypesBasePriceElseItsFormats()
+        {
+            _ = await new CurriculumCopyService(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>), new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
+                new(() => NullLogger<CurriculumCopyService>.Instance), new(() => new PassThroughMigrationRouter()), new(() => new CurriculumCopyServiceTests.NoJobs())).CopyAsync();
+            var uow = serviceProvider.GetRequiredService<IUnitOfWorkProvider>().CreateUnitOfWork();
+            Dictionary<string, int> formats = new(StringComparer.Ordinal) { ["pdf"] = 50, ["docx"] = 100 };
+
+            // No base price yet: the format's, as before (50 * sqrt(4) * 2 / 10 = 20; the Word file 40).
+            var prices = await PastPaperTypePrices.LoadAsync(uow);
+            Assert.Equal((20, 40), (prices.Price(formats, PastPaperFileKind.Question, null, "pdf", 4, 4, 1, null), prices.Price(formats, PastPaperFileKind.QuestionWord, null, "docx", 4, 4, 1, null)));
+
+            // The Word file is its own type, and with base prices a file's format no longer matters.
+            Assert.Contains(context.Set<CurriculumDocumentType>(), t => t.Code == "qpw");
+            foreach (var row in context.Set<CurriculumDocumentType>().Where(t => t.Code == "qp" || t.Code == "qpw"))
+            {
+                row.BasePrice = row.Code == "qp" ? 80 : 150;
+            }
+
+            _ = await context.SaveChangesAsync();
+            prices = await PastPaperTypePrices.LoadAsync(uow);
+            Assert.Equal((30, 60, 0), (prices.Price(formats, PastPaperFileKind.Question, null, "pdf", 4, 4, 1, null), prices.Price(formats, PastPaperFileKind.QuestionWord, null, "docx", 4, 4, 1, null),
+                prices.Price(formats, PastPaperFileKind.Extra, 6351, "pdf", 4, 4, 1, """{"price_multiplier":"0"}""")));
+        }
+
         [Theory]
         [InlineData(null, 0.5, """{"price_multiplier":0.5}""")]
         [InlineData("""{"icon":"x","price_multiplier":2}""", null, """{"icon":"x"}""")]

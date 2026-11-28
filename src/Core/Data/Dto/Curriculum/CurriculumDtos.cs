@@ -192,6 +192,9 @@ namespace GamaEdtech.Data.Dto.Curriculum
 
         /// <summary>Multiplies the price of a file of this type; null is 1 (between 0 and 10).</summary>
         public decimal? PriceMultiplier { get; set; }
+
+        /// <summary>The base price of a file of this type (0-100000; 0 is free); null uses the file format's.</summary>
+        public int? BasePrice { get; set; }
     }
 
     public sealed class CurriculumTopicDto
