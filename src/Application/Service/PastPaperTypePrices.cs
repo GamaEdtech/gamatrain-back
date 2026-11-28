@@ -13,8 +13,8 @@ namespace GamaEdtech.Application.Service
     /// The price multiplier of each document type, from the curriculum model (Admin › Curriculum › Document types): every
     /// file of a paper is priced by its type's, as the files are one list (question and Word files are the question paper,
     /// <c>qp</c>; the answer the mark scheme, <c>ms</c>; an extra file its own type). Empty is 1. A question paper or mark
-    /// scheme also keeps the paper's own multiplier. An extra file's type not in the model uses its lookup item's
-    /// <c>price_multiplier</c>, as before. See docs/business/past-papers.md, "Prices".
+    /// scheme also keeps the paper's own multiplier. An extra file whose type has no multiplier in the model uses its
+    /// lookup item's <c>price_multiplier</c>, as before. See docs/business/past-papers.md, "Prices".
     /// </summary>
     internal sealed record PastPaperTypePrices(decimal? Question, decimal? Answer, IReadOnlyDictionary<int, decimal?> Extra)
     {
@@ -38,7 +38,9 @@ namespace GamaEdtech.Application.Service
                 return paperMultiplier * (own ?? 1);
             }
 
-            return typeId is int id && Extra.TryGetValue(id, out var type) ? type ?? 1 : PastPaperPricing.ExtraTypeMultiplier(typeMetadata);
+            // An empty multiplier falls back to the old lookup item's, so a type the copy hasn't filled keeps its price (most
+            // extra file types are free there, at 0).
+            return (typeId is int id && Extra.TryGetValue(id, out var type) ? type : null) ?? PastPaperPricing.ExtraTypeMultiplier(typeMetadata);
         }
     }
 }

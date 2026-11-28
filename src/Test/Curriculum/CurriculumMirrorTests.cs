@@ -200,10 +200,11 @@ namespace GamaEdtech.Test.Curriculum
                 new(() => NullLogger<CurriculumCopyService>.Instance), new(() => new PassThroughMigrationRouter()), new(() => new CurriculumCopyServiceTests.NoJobs())).CopyAsync();
             var uow = serviceProvider.GetRequiredService<IUnitOfWorkProvider>().CreateUnitOfWork();
 
-            // Nothing set: a question paper is the paper's multiplier, an extra file 1 (or its old lookup item's).
+            // Nothing set: a question paper is the paper's multiplier, an extra file its old lookup item's (free at 0), else 1.
             var prices = await PastPaperTypePrices.LoadAsync(uow);
-            Assert.Equal((1.5m, 1.5m, 1m, 0.5m), (prices.Multiplier(PastPaperFileKind.Question, null, 1.5m, null), prices.Multiplier(PastPaperFileKind.Answer, null, 1.5m, null),
-                prices.Multiplier(PastPaperFileKind.Extra, 6351, 1.5m, null), prices.Multiplier(PastPaperFileKind.Extra, 999, 1.5m, """{"price_multiplier":0.5}""")));
+            Assert.Equal((1.5m, 1.5m, 1m, 0m, 0.5m), (prices.Multiplier(PastPaperFileKind.Question, null, 1.5m, null), prices.Multiplier(PastPaperFileKind.Answer, null, 1.5m, null),
+                prices.Multiplier(PastPaperFileKind.Extra, 6351, 1.5m, null), prices.Multiplier(PastPaperFileKind.Extra, 6351, 1.5m, """{"price_multiplier":"0"}"""),
+                prices.Multiplier(PastPaperFileKind.Extra, 999, 1.5m, """{"price_multiplier":0.5}""")));
 
             // The mark scheme at 2 and the insert at 0.5: each file follows its own type, the main ones the paper's too.
             foreach (var (code, multiplier) in new[] { ("ms", 2m), ("in", 0.5m) })
