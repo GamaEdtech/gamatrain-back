@@ -179,18 +179,19 @@ namespace GamaEdtech.Application.Service
                 .Select(t => new { t.Extensions, t.BasePrice }).ToListAsync();
             var basePrices = PastPaperPricing.BasePrices(rows.Select(t => (t.Extensions, t.BasePrice)));
             var extension = System.IO.Path.GetExtension(file.Path)?.TrimStart('.');
+            var typePrices = await PastPaperTypePrices.LoadAsync(uow);
 
             if (file.Kind == PastPaperFileKind.Extra)
             {
                 var typeId = file.CoreTypeId ?? 0;
                 var metadata = await uow.GetRepository<LegacyTaxonomyItem, int>().GetManyQueryable(t => t.Id == typeId).Select(t => t.Metadata).FirstOrDefaultAsync();
-                return PastPaperPricing.Price(basePrices, extension, file.Length, paper.RefereeScore, PastPaperPricing.ExtraTypeMultiplier(metadata));
+                return PastPaperPricing.Price(basePrices, extension, file.Length, paper.RefereeScore, typePrices.Multiplier(file.Kind, file.CoreTypeId, paper.PriceMultiplier, metadata));
             }
 
             var pages = file.Kind == PastPaperFileKind.Answer
                 ? file.PageCount
                 : paper.Files?.FirstOrDefault(t => t.Kind == PastPaperFileKind.Question && t.Size > 0)?.PageCount;
-            return PastPaperPricing.Price(basePrices, extension, pages, paper.RefereeScore, paper.PriceMultiplier);
+            return PastPaperPricing.Price(basePrices, extension, pages, paper.RefereeScore, typePrices.Multiplier(file.Kind, file.CoreTypeId, paper.PriceMultiplier, null));
         }
 
         private static Task<bool> IsAdminAsync(IUnitOfWork uow, long userId) =>

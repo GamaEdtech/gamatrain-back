@@ -232,9 +232,10 @@ separate change, weeks later.
 
 ## Document type prices
 
-A document type carries the price multiplier of its extra files (`PriceMultiplier`, empty is 1), copied from the lookup
-item's `price_multiplier` and, after the write switch, written back there with a new type's lookup item, so pricing and
-paper files keep working (see docs/business/past-papers.md, "Prices").
+A document type carries the price multiplier of its files (`PriceMultiplier`, empty is 1): the question paper's and mark
+scheme's times the paper's own, an extra file's alone. Copied types take their lookup item's `price_multiplier`; after the
+write switch it is written back there with a new type's lookup item, so paper files keep working (see
+docs/business/past-papers.md, "Prices").
 
 ## Admin API
 

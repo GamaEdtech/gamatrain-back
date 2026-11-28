@@ -193,6 +193,31 @@ namespace GamaEdtech.Test.Curriculum
             Assert.False((await admin.SaveDocumentTypeAsync(new() { Code = "video", Name = "Video", PriceMultiplier = 11 })).Data > 0);
         }
 
+        [Fact]
+        public async Task EveryFileIsPricedByItsDocumentTypesMultiplier()
+        {
+            _ = await new CurriculumCopyService(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>), new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
+                new(() => NullLogger<CurriculumCopyService>.Instance), new(() => new PassThroughMigrationRouter()), new(() => new CurriculumCopyServiceTests.NoJobs())).CopyAsync();
+            var uow = serviceProvider.GetRequiredService<IUnitOfWorkProvider>().CreateUnitOfWork();
+
+            // Nothing set: a question paper is the paper's multiplier, an extra file 1 (or its old lookup item's).
+            var prices = await PastPaperTypePrices.LoadAsync(uow);
+            Assert.Equal((1.5m, 1.5m, 1m, 0.5m), (prices.Multiplier(PastPaperFileKind.Question, null, 1.5m, null), prices.Multiplier(PastPaperFileKind.Answer, null, 1.5m, null),
+                prices.Multiplier(PastPaperFileKind.Extra, 6351, 1.5m, null), prices.Multiplier(PastPaperFileKind.Extra, 999, 1.5m, """{"price_multiplier":0.5}""")));
+
+            // The mark scheme at 2 and the insert at 0.5: each file follows its own type, the main ones the paper's too.
+            foreach (var (code, multiplier) in new[] { ("ms", 2m), ("in", 0.5m) })
+            {
+                var row = context.Set<CurriculumDocumentType>().Single(t => t.Code == code || (code == "in" && t.LegacyId == 6351));
+                row.PriceMultiplier = multiplier;
+            }
+
+            _ = await context.SaveChangesAsync();
+            prices = await PastPaperTypePrices.LoadAsync(uow);
+            Assert.Equal((1.5m, 3m, 0.5m), (prices.Multiplier(PastPaperFileKind.Question, null, 1.5m, null), prices.Multiplier(PastPaperFileKind.Answer, null, 1.5m, null),
+                prices.Multiplier(PastPaperFileKind.Extra, 6351, 1.5m, null)));
+        }
+
         [Theory]
         [InlineData(null, 0.5, """{"price_multiplier":0.5}""")]
         [InlineData("""{"icon":"x","price_multiplier":2}""", null, """{"icon":"x"}""")]

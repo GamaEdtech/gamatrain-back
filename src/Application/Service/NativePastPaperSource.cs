@@ -684,7 +684,7 @@ namespace GamaEdtech.Application.Service
         // ---- What every answer needs: lookup items, owners, prices ----
 
         private sealed record Context(IReadOnlyDictionary<long, LegacyTaxonomyItem> Items, IReadOnlyDictionary<long, OwnerInfo> Owners,
-            IReadOnlyDictionary<string, int> BasePrices);
+            IReadOnlyDictionary<string, int> BasePrices, PastPaperTypePrices TypePrices);
 
         private sealed record OwnerInfo(string? FirstName, string? LastName, GenderType? Gender, string? AvatarId, string? Handle);
 
@@ -709,7 +709,7 @@ namespace GamaEdtech.Application.Service
 
             var prices = await uow.GetRepository<PastPaperFilePrice>().GetManyQueryable(t => t.CoreType == 1).OrderBy(t => t.Id)
                 .Select(t => new { t.Extensions, t.BasePrice }).ToListAsync();
-            return new(items, owners, PastPaperPricing.BasePrices(prices.Select(t => (t.Extensions, t.BasePrice))));
+            return new(items, owners, PastPaperPricing.BasePrices(prices.Select(t => (t.Extensions, t.BasePrice))), await PastPaperTypePrices.LoadAsync(uow));
         }
 
         private static async Task<Dictionary<long, string>> TitlesAsync(IUnitOfWork uow, IReadOnlyCollection<long> ids)
@@ -1038,11 +1038,11 @@ namespace GamaEdtech.Application.Service
                 var extra = file.Kind == PastPaperFileKind.Extra;
                 var type = extra && file.CoreTypeId is int t && context.Items.TryGetValue(t, out var item) ? item : null;
 
-                // A Word file is priced by the question's pages, an answer by its own, an extra file by its length and type.
+                // A Word file is priced by the question's pages, an answer by its own, an extra file by its length; each by its
+                // document type's multiplier (and a question paper or mark scheme by the paper's too).
                 var pages = file.Kind == PastPaperFileKind.Answer ? file.PageCount : questionPages;
-                var price = extra
-                    ? PastPaperPricing.Price(context.BasePrices, Extension(file.Path), file.Length, paper.RefereeScore, PastPaperPricing.ExtraTypeMultiplier(type?.Metadata))
-                    : PastPaperPricing.Price(context.BasePrices, Extension(file.Path), pages, paper.RefereeScore, paper.PriceMultiplier);
+                var price = PastPaperPricing.Price(context.BasePrices, Extension(file.Path), extra ? file.Length : pages, paper.RefereeScore,
+                    context.TypePrices.Multiplier(file.Kind, file.CoreTypeId, paper.PriceMultiplier, type?.Metadata));
                 files.Add(new JsonObject
                 {
                     ["id"] = file.Id,
