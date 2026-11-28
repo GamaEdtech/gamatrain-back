@@ -56,21 +56,21 @@ namespace GamaEdtech.Presentation.Api.Controllers
         /// <summary>The forms' lists by today's ids: <c>type</c> base (a board's levels), lesson (a level's subjects) or
         /// topic (a subject's topics), <c>parent</c> the parent's lookup id.</summary>
         [HttpGet("types"), Produces<ApiResponse<CurriculumAnswerDto<IReadOnlyList<CurriculumPublicItemDto>>>>()]
-        [ResponseCache(Location = ResponseCacheLocation.Any, Duration = CacheSeconds, VaryByQueryKeys = ["*"])]
+        [ResponseCache(Location = ResponseCacheLocation.Any, Duration = CacheSeconds)]
         public Task<IActionResult<CurriculumAnswerDto<IReadOnlyList<CurriculumPublicItemDto>>>> GetTypeList([FromQuery] string type, [FromQuery] int parent) =>
             AnswerAsync(() => service.Value.GetTypeListAsync(type, parent));
 
         /// <summary>A board's filter panel for today's search ids (<c>section</c>, <c>base</c>, <c>lesson</c>), with counts;
         /// <c>isPaper</c> false for the study materials tab.</summary>
         [HttpGet("filters"), Produces<ApiResponse<CurriculumAnswerDto<IReadOnlyList<CurriculumPublicFilterDto>>>>()]
-        [ResponseCache(Location = ResponseCacheLocation.Any, Duration = CacheSeconds, VaryByQueryKeys = ["*"])]
+        [ResponseCache(Location = ResponseCacheLocation.Any, Duration = CacheSeconds)]
         public Task<IActionResult<CurriculumAnswerDto<IReadOnlyList<CurriculumPublicFilterDto>>>> GetFilters([FromQuery] int section, [FromQuery(Name = "base")] int? grade,
             [FromQuery] int? lesson, [FromQuery] bool isPaper = true) => AnswerAsync(() => service.Value.GetFiltersAsync(section, grade, lesson, isPaper));
 
         /// <summary>A page's title and description: <c>page</c>, the board (<c>section</c>), and every other query key a value
         /// (<c>board</c>, <c>qualification</c>, <c>subject</c>, <c>title</c>...).</summary>
         [HttpGet("seo"), Produces<ApiResponse<CurriculumAnswerDto<CurriculumSeoResultDto>>>()]
-        [ResponseCache(Location = ResponseCacheLocation.Any, Duration = CacheSeconds, VaryByQueryKeys = ["*"])]
+        [ResponseCache(Location = ResponseCacheLocation.Any, Duration = CacheSeconds)]
         public Task<IActionResult<CurriculumAnswerDto<CurriculumSeoResultDto>>> GetSeo([FromQuery] CurriculumSeoPage? page, [FromQuery] int? section)
         {
             Dictionary<string, string?> values = new(StringComparer.Ordinal);
@@ -94,7 +94,7 @@ namespace GamaEdtech.Presentation.Api.Controllers
 
         /// <summary>The schools teaching a board, by name, optionally in one city.</summary>
         [HttpGet("boards/{id:int}/schools"), Produces<ApiResponse<CurriculumAnswerDto<IReadOnlyList<CurriculumPublicSchoolDto>>>>()]
-        [ResponseCache(Location = ResponseCacheLocation.Any, Duration = CacheSeconds, VaryByQueryKeys = ["*"])]
+        [ResponseCache(Location = ResponseCacheLocation.Any, Duration = CacheSeconds)]
         public Task<IActionResult<CurriculumAnswerDto<IReadOnlyList<CurriculumPublicSchoolDto>>>> GetSchools([FromRoute] int id, [FromQuery] int? cityId,
             [FromQuery] int page = 1, [FromQuery] int pageSize = 24) => AnswerAsync(() => service.Value.GetSchoolsAsync(id, cityId, page, pageSize));
 
