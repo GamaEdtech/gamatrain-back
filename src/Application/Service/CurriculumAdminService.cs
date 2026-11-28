@@ -739,13 +739,13 @@ namespace GamaEdtech.Application.Service
 
         public Task<ResultData<IReadOnlyList<CurriculumDocumentTypeDto>>> GetDocumentTypesAsync() => RunAsync<IReadOnlyList<CurriculumDocumentTypeDto>>(async uow =>
             Ok<IReadOnlyList<CurriculumDocumentTypeDto>>(await uow.GetRepository<CurriculumDocumentType, int>().GetManyQueryable().OrderBy(t => t.ListOrder).ThenBy(t => t.Name)
-                .Select(t => new CurriculumDocumentTypeDto { Id = t.Id, LegacyId = t.LegacyId, Code = t.Code, Name = t.Name, ShortLabel = t.ShortLabel, Icon = t.Icon, ListOrder = t.ListOrder })
+                .Select(t => new CurriculumDocumentTypeDto { Id = t.Id, LegacyId = t.LegacyId, Code = t.Code, Name = t.Name, ShortLabel = t.ShortLabel, Icon = t.Icon, ListOrder = t.ListOrder, PriceMultiplier = t.PriceMultiplier })
                 .ToListAsync()));
 
         public Task<ResultData<int>> SaveDocumentTypeAsync([NotNull] CurriculumDocumentTypeDto documentType) => RunAsync(async uow =>
         {
             if (Invalid<int>(Key(documentType.Code, "code"), Required(documentType.Name, 100, "name"), Optional(documentType.ShortLabel, 20, "shortLabel"),
-                Optional(documentType.Icon, 100, "icon")) is { } invalid)
+                Optional(documentType.Icon, 100, "icon"), documentType.PriceMultiplier is < 0 or > 10 ? "priceMultiplier" : null) is { } invalid)
             {
                 return invalid;
             }
@@ -772,12 +772,19 @@ namespace GamaEdtech.Application.Service
             entity.ShortLabel = Trim(documentType.ShortLabel);
             entity.Icon = Trim(documentType.Icon);
             entity.ListOrder = documentType.ListOrder;
+            entity.PriceMultiplier = documentType.PriceMultiplier;
             if (documentType.Id == 0)
             {
                 repository.Add(entity);
             }
 
             _ = await uow.SaveChangesAsync();
+            if (MirrorOn)
+            {
+                await CurriculumMirror.MirrorDocumentTypeAsync(uow, entity);
+                _ = await uow.SaveChangesAsync();
+            }
+
             return Ok(entity.Id);
         });
 

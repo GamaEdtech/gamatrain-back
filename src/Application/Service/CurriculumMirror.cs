@@ -5,6 +5,7 @@ namespace GamaEdtech.Application.Service
 
     using GamaEdtech.Common.DataAccess.UnitOfWork;
     using GamaEdtech.Data.Dto.Board;
+    using GamaEdtech.Data.Dto.Curriculum;
     using GamaEdtech.Data.Dto.Taxonomy;
     using GamaEdtech.Domain.Entity;
     using GamaEdtech.Domain.Entity.Curriculum;
@@ -141,6 +142,45 @@ namespace GamaEdtech.Application.Service
                 var row = native.Find(n => n.Code == t.Code);
                 return new BoardDto { Id = row?.Id ?? 0, Code = t.Code, Title = t.Name, Icon = IconOf(t.Logo) ?? row?.Icon };
             })];
+        }
+
+        /// <summary>A document type's lookup item (an extra file type, which paper files point at), with its price multiplier
+        /// in the metadata where pricing reads it; the rest of the item's metadata is kept. The question paper and mark scheme
+        /// are columns of a paper, not extra file types, so they get none.</summary>
+        internal static async Task MirrorDocumentTypeAsync(IUnitOfWork uow, CurriculumDocumentType documentType)
+        {
+            if (documentType.Code is CurriculumCopyRules.QuestionPaperCode or CurriculumCopyRules.MarkSchemeCode)
+            {
+                return;
+            }
+
+            var current = documentType.LegacyId is int id
+                ? await uow.GetRepository<LegacyTaxonomyItem, int>().GetManyQueryable(t => t.Id == id).Select(t => t.Metadata).FirstOrDefaultAsync()
+                : null;
+            documentType.LegacyId = await UpsertAsync(uow, documentType.LegacyId, LegacyTaxonomyKinds.ExtraFileType, documentType.Name!, string.Empty,
+                documentType.ListOrder, PriceMetadata(current, documentType.PriceMultiplier));
+        }
+
+        /// <summary>A lookup item's metadata with <c>price_multiplier</c> set (or removed for none), the other keys kept.</summary>
+        internal static string? PriceMetadata(string? metadata, decimal? multiplier)
+        {
+            System.Text.Json.Nodes.JsonObject json;
+            try
+            {
+                json = System.Text.Json.Nodes.JsonNode.Parse(string.IsNullOrWhiteSpace(metadata) ? "{}" : metadata) as System.Text.Json.Nodes.JsonObject ?? [];
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                json = [];
+            }
+
+            _ = json.Remove("price_multiplier");
+            if (multiplier is decimal value)
+            {
+                json["price_multiplier"] = value;
+            }
+
+            return json.Count == 0 ? null : json.ToJsonString();
         }
 
         /// <summary>A qualification's lookup item (a grade, under its board's).</summary>

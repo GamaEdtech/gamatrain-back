@@ -189,6 +189,9 @@ namespace GamaEdtech.Data.Dto.Curriculum
         public string? ShortLabel { get; set; }
         public string? Icon { get; set; }
         public int ListOrder { get; set; }
+
+        /// <summary>Multiplies the price of an extra file of this type; null is 1 (between 0 and 10).</summary>
+        public decimal? PriceMultiplier { get; set; }
     }
 
     public sealed class CurriculumTopicDto
