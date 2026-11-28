@@ -48,6 +48,7 @@ namespace GamaEdtech.Application.Service
             // An empty list removes the school's tags or boards: a change only when it has some.
             contribution.Tags = SameSet(contribution.Tags, school?.Tags?.Select(t => t.Id)) ? null : contribution.Tags;
             contribution.Boards = SameSet(contribution.Boards, school?.Boards?.Select(t => t.Id)) ? null : contribution.Boards;
+            contribution.BoardCodes = SameSet(contribution.BoardCodes, school?.Boards?.Where(t => t.Code.HasValue).Select(t => t.Code!.Value)) ? null : contribution.BoardCodes;
 
             List<SchoolLocalizedValueDto> localized = [.. (contribution.LocalizedValues ?? []).Where(t =>
                 !string.IsNullOrWhiteSpace(t.Name) || !string.IsNullOrWhiteSpace(t.Address) || !string.IsNullOrWhiteSpace(t.Description))];
@@ -59,7 +60,8 @@ namespace GamaEdtech.Application.Service
                 || contribution.FaxNumber is not null || contribution.PhoneNumber is not null || contribution.Email is not null
                 || contribution.Quarter is not null || contribution.Description is not null || contribution.SchoolType is not null
                 || contribution.CityId.HasValue || contribution.CountryId.HasValue || contribution.StateId.HasValue
-                || contribution.Tuition.HasValue || contribution.Latitude.HasValue || contribution.Tags is not null || contribution.Boards is not null;
+                || contribution.Tuition.HasValue || contribution.Latitude.HasValue || contribution.Tags is not null || contribution.Boards is not null
+                || contribution.BoardCodes is not null;
         }
 
         private static string? Changed(string? value, string? current)
