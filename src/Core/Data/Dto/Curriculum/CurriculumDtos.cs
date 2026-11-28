@@ -2,7 +2,9 @@ namespace GamaEdtech.Data.Dto.Curriculum
 {
     using System;
     using System.Collections.Generic;
+    using System.Text.Json.Serialization;
 
+    using GamaEdtech.Common.Converter;
     using GamaEdtech.Domain.Enumeration;
 
     /// <summary>The filters a board's panel can show (<c>CurriculumBoardFilters.Key</c>). A variant filter is
@@ -48,6 +50,7 @@ namespace GamaEdtech.Data.Dto.Curriculum
     {
         public string? Key { get; set; }
         public string? Label { get; set; }
+        [JsonConverter(typeof(EnumerationConverter<CurriculumFilterStyle, byte>))]
         public CurriculumFilterStyle? Style { get; set; }
         public int ListOrder { get; set; }
         public bool IsEnabled { get; set; }
@@ -56,7 +59,9 @@ namespace GamaEdtech.Data.Dto.Curriculum
     /// <summary>A tab's scope; <see cref="IsDefault"/> when the board has not set it.</summary>
     public sealed class CurriculumBoardTabDto
     {
+        [JsonConverter(typeof(EnumerationConverter<CurriculumContentTab, byte>))]
         public required CurriculumContentTab Tab { get; set; }
+        [JsonConverter(typeof(EnumerationConverter<CurriculumLinkScope, byte>))]
         public required CurriculumLinkScope Scope { get; set; }
         public bool IsDefault { get; set; }
     }
@@ -98,6 +103,7 @@ namespace GamaEdtech.Data.Dto.Curriculum
 
         /// <summary>Null for the default of every board.</summary>
         public int? BoardId { get; set; }
+        [JsonConverter(typeof(EnumerationConverter<CurriculumSeoPage, byte>))]
         public CurriculumSeoPage? Page { get; set; }
         public string? TitleTemplate { get; set; }
         public string? DescriptionTemplate { get; set; }
@@ -202,6 +208,7 @@ namespace GamaEdtech.Data.Dto.Curriculum
         public int Id { get; set; }
         public int MasterTopicId { get; set; }
         public int TopicId { get; set; }
+        [JsonConverter(typeof(EnumerationConverter<CurriculumLinkKind, byte>))]
         public required CurriculumLinkKind Kind { get; set; }
         public string? MasterTopicName { get; set; }
         public string? TopicName { get; set; }
@@ -216,6 +223,7 @@ namespace GamaEdtech.Data.Dto.Curriculum
     {
         public int MasterTopicId { get; set; }
         public int TopicId { get; set; }
+        [JsonConverter(typeof(EnumerationConverter<CurriculumLinkKind, byte>))]
         public CurriculumLinkKind? Kind { get; set; }
         public long? UserId { get; set; }
     }
@@ -232,6 +240,7 @@ namespace GamaEdtech.Data.Dto.Curriculum
     {
         public required string Key { get; set; }
         public required string Label { get; set; }
+        [JsonConverter(typeof(EnumerationConverter<CurriculumFilterStyle, byte>))]
         public required CurriculumFilterStyle Style { get; set; }
 
         /// <summary>The options the model knows (levels, subjects, sessions, papers, variants). Years and counts come
@@ -242,7 +251,9 @@ namespace GamaEdtech.Data.Dto.Curriculum
     /// <summary>The topics a board's tab brings in for one of its topics, grouped and in order, with names.</summary>
     public sealed class CurriculumLinkedTopicsDto
     {
+        [JsonConverter(typeof(EnumerationConverter<CurriculumContentTab, byte>))]
         public required CurriculumContentTab Tab { get; set; }
+        [JsonConverter(typeof(EnumerationConverter<CurriculumLinkScope, byte>))]
         public required CurriculumLinkScope Scope { get; set; }
         public IReadOnlyList<CurriculumLinkedGroupDto> Groups { get; set; } = [];
         public IReadOnlyList<CurriculumLinkedTopicDto> Related { get; set; } = [];
