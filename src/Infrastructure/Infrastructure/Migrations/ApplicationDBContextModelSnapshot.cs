@@ -1163,6 +1163,11 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("nvarchar")
                         .HasColumnName("Name");
 
+                    b.Property<decimal?>("PriceMultiplier")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("numeric")
+                        .HasColumnName("PriceMultiplier");
+
                     b.Property<string>("ShortLabel")
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar")
@@ -6571,7 +6576,7 @@ namespace GamaEdtech.Infrastructure.Migrations
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.Curriculum.SchoolQualification", b =>
                 {
-                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumBoard", null)
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumBoard", "Board")
                         .WithMany()
                         .HasForeignKey("BoardId")
                         .OnDelete(DeleteBehavior.NoAction)
@@ -6583,10 +6588,12 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.NoAction);
 
                     b.HasOne("GamaEdtech.Domain.Entity.School", null)
-                        .WithMany()
+                        .WithMany("SchoolQualifications")
                         .HasForeignKey("SchoolId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Board");
                 });
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.Exam", b =>
@@ -7754,6 +7761,8 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.Navigation("SchoolComments");
 
                     b.Navigation("SchoolImages");
+
+                    b.Navigation("SchoolQualifications");
 
                     b.Navigation("SchoolTags");
                 });

@@ -31,6 +31,12 @@ namespace GamaEdtech.Data.Dto.Curriculum
 
         public const string VariantKindKey = "variant";
 
+        /// <summary>The question paper's and mark scheme's document types: columns of a paper, not extra file types.</summary>
+        public const string QuestionPaperCode = "qp";
+
+        /// <inheritdoc cref="QuestionPaperCode"/>
+        public const string MarkSchemeCode = "ms";
+
         /// <summary>The website's short names (<c>SEARCH_BOARD_ICON_BY_TITLE</c>), by board id.</summary>
         public static readonly IReadOnlyDictionary<int, string> ShortNames = new Dictionary<int, string>
         {

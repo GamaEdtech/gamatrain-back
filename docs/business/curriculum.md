@@ -230,6 +230,12 @@ separate change, weeks later.
 - **Logos.** The copy sets a board's `Logo` to the site's image of its native icon (`/images/boards/{icon}.svg`) when none
   is set; the icon name is read back from it (`CurriculumMirror.IconOf`).
 
+## Document type prices
+
+A document type carries the price multiplier of its extra files (`PriceMultiplier`, empty is 1), copied from the lookup
+item's `price_multiplier` and, after the write switch, written back there with a new type's lookup item, so pricing and
+paper files keep working (see docs/business/past-papers.md, "Prices").
+
 ## Admin API
 
 `api/v1/admin/curriculum/...`, admins and anyone given the delegated permission (a board edit touches no money or users,

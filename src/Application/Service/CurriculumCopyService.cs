@@ -731,7 +731,7 @@ namespace GamaEdtech.Application.Service
                 HashSet<string> codes = [.. rows.Select(t => t.Code!)];
 
                 // The question paper and mark scheme are columns on gama-api, not extra file types.
-                foreach (var (code, name, label, order) in new[] { ("qp", "Question paper", "QP", -2), ("ms", "Mark scheme", "MS", -1) })
+                foreach (var (code, name, label, order) in new[] { (CurriculumCopyRules.QuestionPaperCode, "Question paper", "QP", -2), (CurriculumCopyRules.MarkSchemeCode, "Mark scheme", "MS", -1) })
                 {
                     if (codes.Add(code))
                     {
@@ -745,6 +745,7 @@ namespace GamaEdtech.Application.Service
                 foreach (var item in Of(LegacyTaxonomyKinds.ExtraFileType))
                 {
                     var name = Name(item.Title, 100, $"File {item.Id}");
+                    decimal? multiplier = PastPaperPricing.ExtraTypeMultiplier(item.Metadata) is var m && m != 1 ? m : null;
                     var row = rows.Find(t => t.LegacyId == item.Id);
                     if (row is null)
                     {
@@ -766,7 +767,7 @@ namespace GamaEdtech.Application.Service
                         rows.Add(row);
                         Count(DocumentTypes).Added++;
                     }
-                    else if (row.Name == name && row.ListOrder == item.ListOrder)
+                    else if (row.Name == name && row.ListOrder == item.ListOrder && row.PriceMultiplier == multiplier)
                     {
                         continue;
                     }
@@ -775,7 +776,8 @@ namespace GamaEdtech.Application.Service
                         Count(DocumentTypes).Updated++;
                     }
 
-                    (row.Name, row.ListOrder) = (name, item.ListOrder);
+                    // The price multiplier comes across as it is, so a file costs the same.
+                    (row.Name, row.ListOrder, row.PriceMultiplier) = (name, item.ListOrder, multiplier);
                 }
 
                 _ = await uow.SaveChangesAsync();

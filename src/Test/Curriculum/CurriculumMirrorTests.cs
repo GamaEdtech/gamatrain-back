@@ -166,6 +166,41 @@ namespace GamaEdtech.Test.Curriculum
         [InlineData(null, null)]
         public void ABoardsIconIsItsSiteImagesName(string? logo, string? icon) => Assert.Equal(icon, CurriculumMirror.IconOf(logo));
 
+        [Fact]
+        public async Task ADocumentTypesPriceMultiplierIsCopiedAndWrittenWherePricingReadsIt()
+        {
+            // The copy brings an extra file type's multiplier across, so a file costs the same.
+            var insert = context.Set<LegacyTaxonomyItem>().Single(t => t.Id == 6351);
+            insert.Metadata = """{"price_multiplier":0.5,"icon":"mdi-file"}""";
+            _ = await context.SaveChangesAsync();
+            _ = await new CurriculumCopyService(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>), new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
+                new(() => NullLogger<CurriculumCopyService>.Instance), new(() => new PassThroughMigrationRouter()), new(() => new CurriculumCopyServiceTests.NoJobs())).CopyAsync();
+            var copied = context.Set<CurriculumDocumentType>().Single(t => t.LegacyId == 6351);
+            Assert.Equal(0.5m, copied.PriceMultiplier);
+            Assert.Null(context.Set<CurriculumDocumentType>().Single(t => t.Code == "qp").PriceMultiplier);
+
+            // After the switch an admin changes it, and adds a type: pricing reads both from the lookup items.
+            var admin = Admin(MigrationRoute.Native, MigrationRoute.Native);
+            Assert.True((await admin.SaveDocumentTypeAsync(new() { Id = copied.Id, Code = copied.Code, Name = "Insert", ListOrder = 1, PriceMultiplier = 0.25m })).Data > 0);
+            var audio = (await admin.SaveDocumentTypeAsync(new() { Code = "audio", Name = "Audio", ListOrder = 5, PriceMultiplier = 0.6m })).Data;
+            var items = context.Set<LegacyTaxonomyItem>().ToDictionary(t => t.Id);
+            Assert.Equal(0.25m, PastPaperPricing.ExtraTypeMultiplier(items[6351].Metadata));
+            Assert.Contains("\"icon\":\"mdi-file\"", items[6351].Metadata, StringComparison.Ordinal);
+            var audioItem = items[context.Set<CurriculumDocumentType>().Single(t => t.Id == audio).LegacyId!.Value];
+            Assert.Equal((LegacyTaxonomyKinds.ExtraFileType, 0.6m), (audioItem.Kind, PastPaperPricing.ExtraTypeMultiplier(audioItem.Metadata)));
+
+            // Out of range is refused.
+            Assert.False((await admin.SaveDocumentTypeAsync(new() { Code = "video", Name = "Video", PriceMultiplier = 11 })).Data > 0);
+        }
+
+        [Theory]
+        [InlineData(null, 0.5, """{"price_multiplier":0.5}""")]
+        [InlineData("""{"icon":"x","price_multiplier":2}""", null, """{"icon":"x"}""")]
+        [InlineData("""{"price_multiplier":2}""", null, null)]
+        [InlineData("not json", 1.5, """{"price_multiplier":1.5}""")]
+        public void APriceMultiplierIsSetInTheMetadataKeepingTheRest(string? metadata, double? multiplier, string? expected) =>
+            Assert.Equal(expected, CurriculumMirror.PriceMetadata(metadata, multiplier is double m ? (decimal)m : null));
+
         private CurriculumAdminService Admin(MigrationRoute curriculumWrites, MigrationRoute typesWrites) => new(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>),
             new(serviceProvider.GetRequiredService<IHttpContextAccessor>), new(() => NullLogger<CurriculumAdminService>.Instance),
             new(() => new PassThroughMigrationRouter
