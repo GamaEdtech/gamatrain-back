@@ -353,7 +353,7 @@ namespace GamaEdtech.Application.Service
             Dictionary<string, StringValues> countQuery = new(parsed, StringComparer.Ordinal) { ["perpage"] = "1" };
             _ = countQuery.Remove("page");
             var typeQuery = NormalizeQuery(countQuery, moved.Keys);
-            var found = await GetOrFetchAsync($"Search:v1:{moved.Name}Count:{typeQuery}", () => moved.Search(migrationRouter.Value, typeQuery));
+            var found = await GetOrFetchAsync($"Search:v1:{moved.Name}Count:{CurriculumCacheTag()}:{typeQuery}", () => moved.Search(migrationRouter.Value, typeQuery));
             if (found.Data?["num"] is not JsonNode num)
             {
                 return new(OperationResult.Failed) { Errors = found.Errors };
@@ -402,7 +402,7 @@ namespace GamaEdtech.Application.Service
             Dictionary<string, StringValues> countQuery = new(parsed, StringComparer.Ordinal) { ["perpage"] = "1" };
             _ = countQuery.Remove("page");
             var queryString = NormalizeQuery(countQuery, PaperSearchKeys);
-            var count = await GetOrFetchAsync($"Search:v1:paperCount:{queryString}",
+            var count = await GetOrFetchAsync($"Search:v1:paperCount:{CurriculumCacheTag()}:{queryString}",
                 () => migrationRouter.Value.RunAsync(MigrationDomain.PastPapers, MigrationFeatures.Website, (IPastPaperSource source) => source.SearchPapersAsync(CurriculumLinking.Mark(migrationRouter.Value, queryString))));
             if (count.Data?["num"] is not JsonNode num)
             {
@@ -425,7 +425,7 @@ namespace GamaEdtech.Application.Service
         private Task<ResultData<JsonObject>> PaperCountAsync(string? section, string? grade, bool isPaper)
         {
             var queryString = NormalizeQuery([new("section", section), new("base", grade), new("is_paper", isPaper ? "1" : "0"), new("perpage", "1")], PaperCountKeys);
-            return GetOrFetchAsync($"Search:v1:paperCount:{queryString}",
+            return GetOrFetchAsync($"Search:v1:paperCount:{CurriculumCacheTag()}:{queryString}",
                 () => migrationRouter.Value.RunAsync(MigrationDomain.PastPapers, MigrationFeatures.Website, (IPastPaperSource source) => source.SearchPapersAsync(CurriculumLinking.Mark(migrationRouter.Value, queryString))));
         }
 
@@ -434,7 +434,7 @@ namespace GamaEdtech.Application.Service
         private Task<ResultData<JsonObject>> MovedCountAsync(MovedType moved, IEnumerable<KeyValuePair<string, StringValues>> filters)
         {
             var typeQuery = NormalizeQuery([.. filters, new("perpage", "1")], moved.Keys);
-            return GetOrFetchAsync($"Search:v1:{moved.Name}Count:{typeQuery}", () => moved.Search(migrationRouter.Value, typeQuery));
+            return GetOrFetchAsync($"Search:v1:{moved.Name}Count:{CurriculumCacheTag()}:{typeQuery}", () => moved.Search(migrationRouter.Value, typeQuery));
         }
 
         private async Task<ResultData<JsonObject>> GetSiteCountsAsync()
