@@ -120,6 +120,13 @@ replaced on each run. **The check** (`GET admin/curriculum/copy/check`) counts e
 must be 0 before phase 3) and how many past papers, tutorials and exams find their board, level, subject, paper or
 resource type, variant and topics in the model, with what left the others out.
 
+**Orphans count as deleted** (since 2026-12-01, `CurriculumCopyRules.Orphans`). A level, subject or topic that isn't deleted
+itself but has no live parent (every board, level or subject above it is deleted, missing or itself an orphan) is skipped
+by the copy without a review row, and is not a source row in the check. On production the first check showed 21 levels,
+29 subjects and 163 topics "missing", all under deleted boards (Kangaroo, Türkiye, IB, an old "Lower Secondary" board),
+deleted levels or subjects, or an empty parent. They held 12 papers, no exam or tutorial, which no board showed before the
+switch either; they still count as "left out" in the content part of the check.
+
 ## Reading the model (phase 3)
 
 **One switch for both sides:** `Migration:Routes:Curriculum.Website`.

@@ -1,6 +1,7 @@
 namespace GamaEdtech.Test.Curriculum
 {
     using GamaEdtech.Data.Dto.Curriculum;
+    using GamaEdtech.Data.Dto.Taxonomy;
 
     using Xunit;
 
@@ -16,6 +17,34 @@ namespace GamaEdtech.Test.Curriculum
         [InlineData("Chemistry", "not json", "Chemistry", null)]
         public void ASubjectsCodeComesFromItsMetadataOrTitle(string title, string? metadata, string name, string? code) =>
             Assert.Equal((name, code), CurriculumCopyRules.Syllabus(title, metadata));
+
+        [Fact]
+        public void ItemsUnderDeletedParentsOnlyAreOrphans()
+        {
+            // Production, 2026-12-01: the grades of the deleted boards Kangaroo and IB, a subject of a deleted level, the
+            // topics of a deleted subject, and a subject with an empty parent.
+            CurriculumCopyNode[] items =
+            [
+                new(6627, LegacyTaxonomyKinds.Board, null, false),
+                new(9228, LegacyTaxonomyKinds.Board, null, true),
+                new(22, LegacyTaxonomyKinds.Grade, "6627", false),
+                new(6640, LegacyTaxonomyKinds.Grade, "6627", true),
+                new(9229, LegacyTaxonomyKinds.Grade, "9228", false),
+                new(9230, LegacyTaxonomyKinds.Grade, "9228+6627", false),
+                new(2204, LegacyTaxonomyKinds.Subject, "0,22", false),
+                new(6518, LegacyTaxonomyKinds.Subject, "0,6640", false),
+                new(9237, LegacyTaxonomyKinds.Subject, "0,9229", false),
+                new(7650, LegacyTaxonomyKinds.Subject, "", false),
+                new(4175, LegacyTaxonomyKinds.Subject, "0,22", true),
+                new(7151, LegacyTaxonomyKinds.Topic, "2204", false),
+                new(5012, LegacyTaxonomyKinds.Topic, "4175", false),
+                new(5013, LegacyTaxonomyKinds.Topic, "9237", false),
+                new(5014, LegacyTaxonomyKinds.Topic, "4175", true),
+            ];
+
+            // A live parent anywhere keeps an item (9230); a deleted item is deleted, not an orphan (6640, 4175, 5014).
+            Assert.Equal([5012, 5013, 6518, 7650, 9229, 9237], CurriculumCopyRules.Orphans(items).Order());
+        }
 
         [Fact]
         public void ParentsAreReadAsGamaApiWritesThem()
