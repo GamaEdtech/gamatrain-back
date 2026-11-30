@@ -24,8 +24,14 @@ namespace GamaEdtech.Application.Service
         public static int Price(IReadOnlyDictionary<string, int> basePrices, string? extension, int? pages, int refereeScore, decimal multiplier)
         {
             ArgumentNullException.ThrowIfNull(basePrices);
-            var ext = (extension ?? string.Empty).Trim().TrimStart('.').ToLowerInvariant();
-            if (!basePrices.TryGetValue(ext, out var basePrice) || basePrice == 0)
+            return basePrices.TryGetValue(Extension(extension), out var basePrice) ? Price(basePrice, extension, pages, refereeScore, multiplier) : 0;
+        }
+
+        /// <summary>The price of one file from its base price (its document type's, since 2026-11-29).</summary>
+        public static int Price(int basePrice, string? extension, int? pages, int refereeScore, decimal multiplier)
+        {
+            var ext = Extension(extension);
+            if (basePrice <= 0)
             {
                 return 0;
             }
@@ -40,6 +46,9 @@ namespace GamaEdtech.Application.Service
             var price = basePrice * Math.Sqrt(Math.Max(pages ?? 0, 0)) * factor / 10 * (double)multiplier;
             return RoundToTen(price);
         }
+
+        /// <summary>An extension as the price list writes it: lower case, no dot.</summary>
+        public static string Extension(string? extension) => (extension ?? string.Empty).Trim().TrimStart('.').ToLowerInvariant();
 
         /// <summary>Extension to base price from the copied rows (<c>doc,docx</c> gives both). When two rows name the same
         /// extension the later one wins, as in gama-api's own loop.</summary>

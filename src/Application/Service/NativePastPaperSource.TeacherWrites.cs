@@ -680,6 +680,9 @@ namespace GamaEdtech.Application.Service
             file.Extension = upload.FileExtension;
             file.Size = upload.Size;
             file.PageCount = upload.Pages;
+
+            // gama-api's length belonged to the file this replaces; the new one is priced by its own pages.
+            file.Length = null;
             file.CreationDate = DateTimeOffset.UtcNow;
             file.CheckDate = DateTimeOffset.UtcNow;
         }

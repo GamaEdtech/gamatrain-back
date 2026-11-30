@@ -375,28 +375,35 @@ Changes reach the public pages when their cache expires (5 minutes).
 
 ## Prices
 
-A paper must cost the same after the move, so gama-api's price rule is reproduced exactly in `PastPaperPricing` (pure,
-tested against prices gama-api shows; nothing calls it until downloads move here):
+A file's price (since 2026-11-29) comes from its **document type** (Admin › Curriculum › Document types), as a paper's
+files are one list: the question paper is `qp`, its Word file `qpw`, the mark scheme `ms`, an extra file its own type
+(`PastPaperTypePrices`, used by the paper page's file list and by downloads):
 
 ```
-main file:  round10(base(ext) * sqrt(pages) * factor(referee score) / 10 * the paper's PriceMultiplier)
-extra file: round10(base(ext) * sqrt(length) * factor(referee score) / 10 * its type's price_multiplier)
+price = round10(base(type) * sqrt(pages) * factor(referee score) / 10 * multiplier)
+multiplier: question paper, Word file, mark scheme = the paper's PriceMultiplier * their type's (empty is 1)
+            extra file = its type's (empty: its lookup item's price_multiplier, else 1)
 ```
 
-- **Base price per file type** is the `PastPaperFilePrices` list. **Admins manage it here** since 2026-11-26
-  (`api/v1/admin/pastpaperfileprices`, `IPastPaperFilePriceService`): add, edit, delete a row of comma-separated
-  extensions and a base price (0-100000). Each extension is priced by one row only; a new row takes the next free id
-  (copied rows keep gama-api's). Admin only, never delegable. The list was copied from gama-api's `files_price` table
-  (2026-11-15: pdf 50, doc/docx 100, mp3 30); gama-api is shut down for good since 2026-11-26, so `ImportPastPapers` no
-  longer reads `files_price` and this list is the only source of base prices.
-  **A file type with no base price is free** (zip, wav, mp4...); a base price of 0 is free too.
-  A change shows on the paper pages when their cache expires (5 minutes) and applies to the next download; files already
-  bought stay owned.
+- **Base price** (`CurriculumDocumentTypes.BasePrice`, 0-100000, 0 is free). The migration `AddDocumentTypeBasePrice`
+  set each type's to today's price of the format its files are in (PDF for `qp` and `ms`, Word for `qpw`, an extra file
+  type's most common format), so prices didn't change: on the test environment every paid kind had a single format
+  (983 papers, 2158 files). A type with no base price still uses the file format's from `PastPaperFilePrices` (gama-api's
+  `files_price`, copied 2026-11-15: pdf 50, doc/docx 100, mp3 30); that list has no admin screen since 2026-11-29.
+- **Pages:** a question paper and its Word file by the question's pages, a mark scheme by its own, an extra file by its
+  `Length` when it was copied with one, else by its own pages. Since 2026-11-30: a file uploaded here has no `Length`
+  (gama-api's field), so until then every extra file added here was priced at 0 pages and shown free, whatever its type's
+  base price and multiplier (a new solved paper). A new upload also clears the `Length` of the file it replaces.
 - **Referee factor** (`RefereeScore`): D (1) 0, C (2) 1, B (3) 1.5, A and A+ (4, 5) 2, none 0. A Word file whose factor
   is 0 gets 0.5 instead.
-- **Extra files** use their type's own `price_multiplier` (the lookup item's metadata, copied with the types; 1 when it
-  has none) instead of the paper's, and their `Length` instead of pages.
+- **Multiplier** (`CurriculumDocumentTypes.PriceMultiplier`, 0-10, empty is 1). Copied types took their lookup item's
+  `price_multiplier` (`FillDocumentTypePriceMultipliers`, and the copy). After the write switch, saving an extra file type
+  also writes it to its lookup item, and a new type gets its lookup item so files can use it
+  (`CurriculumMirror.MirrorDocumentTypeAsync`).
 - **Rounding** is PHP's `round(x, -1)`: to the nearest ten, halves away from zero.
+
+A change shows on the paper pages when their cache expires (5 minutes) and applies to the next download; a purchase
+stores the points paid, so files already bought stay owned.
 
 ## Checking the copy
 

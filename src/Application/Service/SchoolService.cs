@@ -44,7 +44,8 @@ namespace GamaEdtech.Application.Service
 
     public class SchoolService(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor, Lazy<IStringLocalizer<SchoolService>> localizer, Lazy<IEmailService> emailService
         , Lazy<ILogger<SchoolService>> logger, Lazy<IFileService> fileService, Lazy<IContributionService> contributionService, Lazy<IIdentityService> identityService, Lazy<IApplicationSettingsService> applicationSettingsService
-        , Lazy<IConfiguration> configuration, Lazy<ITagService> tagService, Lazy<IReactionService> reactionService, Lazy<ILocationService> locationService, Lazy<IBoardService> boardService, Lazy<IContentLocalizationService> contentLocalizationService)
+        , Lazy<IConfiguration> configuration, Lazy<ITagService> tagService, Lazy<IReactionService> reactionService, Lazy<ILocationService> locationService, Lazy<IBoardService> boardService, Lazy<IContentLocalizationService> contentLocalizationService
+        , Lazy<IMigrationRouter>? migrationRouter = null)
         : LocalizableServiceBase<SchoolService>(unitOfWorkProvider, httpContextAccessor, localizer, logger), ISchoolService, ISiteMapHandler
     {
         /// <summary>Up to this many schools a map tile lists each one; above it the tile answers with area counts.</summary>
@@ -531,7 +532,10 @@ namespace GamaEdtech.Application.Service
                         ContainerType = ContainerType.School,
                     }),
                     Tags = school.Tags,
-                    Boards = school.Boards,
+                    // Once the website reads the curriculum model, a school's boards are its curriculum boards.
+                    Boards = migrationRouter?.Value.GetRoute(MigrationDomain.Curriculum, MigrationFeatures.Website) == MigrationRoute.Native
+                        ? await CurriculumMirror.SchoolBoardsAsync(uow, school.Id)
+                        : school.Boards,
                     Description = localizedValues.Data?.Find(t => t.ContentId == school.Id && t.Name == nameof(School.Description))?.Value ?? school.Description,
                     ViewCount = school.ViewCount,
                     CountryRank = school.CountryRank,
@@ -643,7 +647,7 @@ namespace GamaEdtech.Application.Service
                         }
                     }
 
-                    if (requestDto.Boards?.Any() == true)
+                    if (requestDto.BoardCodes is null && requestDto.Boards?.Any() == true)
                     {
                         var schoolBoardRepository = uow.GetRepository<SchoolBoard>();
 
@@ -704,7 +708,7 @@ namespace GamaEdtech.Application.Service
                             CreationDate=requestDto.Date,
                         })];
                     }
-                    if (requestDto.Boards is not null)
+                    if (requestDto.BoardCodes is null && requestDto.Boards is not null)
                     {
                         var boards = await boardService.Value.GetBoardsListAsync();
                         if (boards.Data is null)
@@ -725,6 +729,17 @@ namespace GamaEdtech.Application.Service
                 }
 
                 _ = await uow.SaveChangesAsync();
+
+                // The school's boards in the curriculum model follow (they no longer wait for the curriculum copy). Given by
+                // their lookup ids, the curriculum's boards are what is set, and the native rows follow them.
+                if (requestDto.BoardCodes is not null)
+                {
+                    await CurriculumMirror.SetSchoolBoardsAsync(uow, school.Id, requestDto.BoardCodes, requestDto.UserId, requestDto.Date);
+                }
+                else if (requestDto.Boards is not null)
+                {
+                    await CurriculumMirror.SyncSchoolAsync(uow, school.Id);
+                }
 
                 if (requestDto.DefaultImageId.HasValue)
                 {
@@ -1862,6 +1877,7 @@ namespace GamaEdtech.Application.Service
                     Id = requestDto.SchoolId,
                     Tags = contributionResult.Data.Data.Tags,
                     Boards = contributionResult.Data.Data.Boards,
+                    BoardCodes = contributionResult.Data.Data.BoardCodes,
                     UserId = contributionResult.Data.CreationUserId,
                     Date = contributionResult.Data.CreationDate,
                     Tuition = contributionResult.Data.Data.Tuition,

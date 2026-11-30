@@ -171,26 +171,26 @@ namespace GamaEdtech.Application.Service
             return [.. files.Where(t => values.Contains(t.Kind.Value)).Select(t => t.Id)];
         }
 
-        /// <summary>The price the paper page shows for this file (<c>PastPaperPricing</c>): a main file by its pages (Word by
-        /// the question's) and the paper's multiplier, an extra file by its length and its type's multiplier.</summary>
+        /// <summary>The price the paper page shows for this file (<c>PastPaperTypePrices</c>): by its document type, its pages
+        /// (<see cref="PastPaperTypePrices.Pages"/>) and the multipliers.</summary>
         private static async Task<int> PriceAsync(IUnitOfWork uow, PastPaper paper, PastPaperFile file)
         {
             var rows = await uow.GetRepository<PastPaperFilePrice>().GetManyQueryable(t => t.CoreType == 1).OrderBy(t => t.Id)
                 .Select(t => new { t.Extensions, t.BasePrice }).ToListAsync();
             var basePrices = PastPaperPricing.BasePrices(rows.Select(t => (t.Extensions, t.BasePrice)));
             var extension = System.IO.Path.GetExtension(file.Path)?.TrimStart('.');
+            var typePrices = await PastPaperTypePrices.LoadAsync(uow);
 
+            string? metadata = null;
             if (file.Kind == PastPaperFileKind.Extra)
             {
                 var typeId = file.CoreTypeId ?? 0;
-                var metadata = await uow.GetRepository<LegacyTaxonomyItem, int>().GetManyQueryable(t => t.Id == typeId).Select(t => t.Metadata).FirstOrDefaultAsync();
-                return PastPaperPricing.Price(basePrices, extension, file.Length, paper.RefereeScore, PastPaperPricing.ExtraTypeMultiplier(metadata));
+                metadata = await uow.GetRepository<LegacyTaxonomyItem, int>().GetManyQueryable(t => t.Id == typeId).Select(t => t.Metadata).FirstOrDefaultAsync();
             }
 
-            var pages = file.Kind == PastPaperFileKind.Answer
-                ? file.PageCount
-                : paper.Files?.FirstOrDefault(t => t.Kind == PastPaperFileKind.Question && t.Size > 0)?.PageCount;
-            return PastPaperPricing.Price(basePrices, extension, pages, paper.RefereeScore, paper.PriceMultiplier);
+            var questionPages = paper.Files?.FirstOrDefault(t => t.Kind == PastPaperFileKind.Question && t.Size > 0)?.PageCount;
+            var pages = PastPaperTypePrices.Pages(file.Kind, file.PageCount, file.Length, questionPages);
+            return typePrices.Price(basePrices, file.Kind, file.CoreTypeId, extension, pages, paper.RefereeScore, paper.PriceMultiplier, metadata);
         }
 
         private static Task<bool> IsAdminAsync(IUnitOfWork uow, long userId) =>
