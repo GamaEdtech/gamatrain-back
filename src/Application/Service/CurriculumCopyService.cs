@@ -113,8 +113,11 @@ namespace GamaEdtech.Application.Service
             try
             {
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
-                var items = await uow.GetRepository<LegacyTaxonomyItem, int>().GetManyQueryable(t => !t.IsDeleted)
-                    .Select(t => new { t.Id, t.Kind, t.IsPaper }).ToListAsync();
+                // A level, subject or topic under deleted parents only is no source row: nobody sees it (CurriculumCopyRules.Orphans).
+                var all = await uow.GetRepository<LegacyTaxonomyItem, int>().GetManyQueryable()
+                    .Select(t => new { t.Id, t.Kind, t.IsPaper, t.Parent, t.IsDeleted }).ToListAsync();
+                var orphans = CurriculumCopyRules.Orphans(all.Select(t => new CurriculumCopyNode(t.Id, t.Kind, t.Parent, t.IsDeleted)));
+                var items = all.Where(t => !t.IsDeleted && !orphans.Contains(t.Id)).ToList();
                 HashSet<int> boards = [.. await uow.GetRepository<CurriculumBoard, int>().GetManyQueryable(t => t.LegacyId != null).Select(t => t.LegacyId!.Value).ToListAsync()];
                 HashSet<int> qualifications = [.. await uow.GetRepository<CurriculumQualification, int>().GetManyQueryable(t => t.LegacyId != null).Select(t => t.LegacyId!.Value).ToListAsync()];
                 HashSet<int> syllabi = [.. await uow.GetRepository<CurriculumSyllabus, int>().GetManyQueryable(t => t.LegacyId != null).Select(t => t.LegacyId!.Value).ToListAsync()];
@@ -257,6 +260,9 @@ namespace GamaEdtech.Application.Service
             private List<Item> items = [];
             private Dictionary<int, Item> byId = [];
 
+            // Levels, subjects and topics under deleted parents only: skipped like deleted ones, without a review row.
+            private IReadOnlySet<int> orphans = new HashSet<int>();
+
             // Old id -> new id of what is copied so far.
             private Dictionary<int, int> boards = [];
             private Dictionary<int, int> qualifications = [];
@@ -269,6 +275,7 @@ namespace GamaEdtech.Application.Service
                 items = await uow.GetRepository<LegacyTaxonomyItem, int>().GetManyQueryable()
                     .Select(t => new Item(t.Id, t.Kind, t.Title, t.ListOrder, t.Parent, t.Metadata, t.IsSeason == true, t.IsPaper, t.IsDeleted, t.Picture)).ToListAsync();
                 byId = items.ToDictionary(t => t.Id);
+                orphans = CurriculumCopyRules.Orphans(items.Select(t => new CurriculumCopyNode(t.Id, t.Kind, t.Parent, t.IsDeleted)));
 
                 await CopyBoardsAsync();
                 await CopyQualificationsAsync();
@@ -372,7 +379,7 @@ namespace GamaEdtech.Application.Service
                     var parents = CurriculumCopyRules.Parents(item.Parent, false).Where(boards.ContainsKey).ToList();
                     if (parents.Count == 0)
                     {
-                        if (!item.IsDeleted)
+                        if (!item.IsDeleted && !orphans.Contains(item.Id))
                         {
                             Issue(Qualifications, item.Id, $"\"{item.Title?.Trim()}\" is under no copied board (parent \"{item.Parent}\").");
                         }
@@ -458,7 +465,7 @@ namespace GamaEdtech.Application.Service
                     var parents = CurriculumCopyRules.Parents(item.Parent, true).Where(qualifications.ContainsKey).ToList();
                     if (parents.Count == 0)
                     {
-                        if (!item.IsDeleted)
+                        if (!item.IsDeleted && !orphans.Contains(item.Id))
                         {
                             Issue(Syllabi, item.Id, $"\"{item.Title?.Trim()}\" is under no copied level (parent \"{item.Parent}\").");
                         }
@@ -532,7 +539,7 @@ namespace GamaEdtech.Application.Service
                     var parent = CurriculumCopyRules.Parents(item.Parent, false).FirstOrDefault(syllabi.ContainsKey);
                     if (parent == 0)
                     {
-                        if (!item.IsDeleted)
+                        if (!item.IsDeleted && !orphans.Contains(item.Id))
                         {
                             Issue(Topics, item.Id, $"\"{item.Title?.Trim()}\" is under no copied subject (parent \"{item.Parent}\").");
                         }

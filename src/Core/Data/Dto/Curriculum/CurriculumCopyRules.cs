@@ -8,8 +8,13 @@ namespace GamaEdtech.Data.Dto.Curriculum
     using System.Text.Json;
     using System.Text.RegularExpressions;
 
+    using GamaEdtech.Data.Dto.Taxonomy;
+
     /// <summary>One copied lookup topic, as the copy reads it.</summary>
     public readonly record struct CurriculumCopyTopic(int Id, int ListOrder, bool IsSeason);
+
+    /// <summary>A lookup item as <see cref="CurriculumCopyRules.Orphans"/> reads it: its kind, parent field and deleted flag.</summary>
+    public readonly record struct CurriculumCopyNode(int Id, short Kind, string? Parent, bool IsDeleted);
 
     /// <summary>A session the website showed for a level, with Cambridge's codes when it has them.</summary>
     public sealed record CurriculumCopySession(byte Month, string Name, string? Code = null, string? FileCode = null, string? SeoName = null);
@@ -203,6 +208,40 @@ namespace GamaEdtech.Data.Dto.Curriculum
             }
 
             return (name, code is { Length: <= 30 } ? code : null);
+        }
+
+        /// <summary>
+        /// The levels, subjects and topics that are not deleted themselves but have no live parent: every board, level or
+        /// subject above them is deleted, missing or itself such an orphan (e.g. the grades of a deleted board). They can't be
+        /// placed and nobody sees them, so the copy and its check treat them as deleted. Found 2026-12-01: 21 levels, 29
+        /// subjects and 163 topics under deleted boards and subjects showed as "missing" and blocked the switch.
+        /// </summary>
+        public static IReadOnlySet<int> Orphans(IEnumerable<CurriculumCopyNode> items)
+        {
+            ArgumentNullException.ThrowIfNull(items);
+            var list = items.ToList();
+            HashSet<int> live = [.. list.Where(t => t.Kind == LegacyTaxonomyKinds.Board && !t.IsDeleted).Select(t => t.Id)];
+            HashSet<int> orphans = [];
+            foreach (var kind in new[] { LegacyTaxonomyKinds.Grade, LegacyTaxonomyKinds.Subject, LegacyTaxonomyKinds.Topic })
+            {
+                List<int> alive = [];
+                foreach (var item in list.Where(t => t.Kind == kind && !t.IsDeleted))
+                {
+                    if (Parents(item.Parent, kind == LegacyTaxonomyKinds.Subject).Any(live.Contains))
+                    {
+                        alive.Add(item.Id);
+                    }
+                    else
+                    {
+                        _ = orphans.Add(item.Id);
+                    }
+                }
+
+                // A level's subjects hang only on levels, a subject's topics only on subjects.
+                live = [.. alive];
+            }
+
+            return orphans;
         }
 
         /// <summary>The ids in a parent field ("6627+6657", a subject's "0,22"): each part, or for a subject each grade.</summary>
