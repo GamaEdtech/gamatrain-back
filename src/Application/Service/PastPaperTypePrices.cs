@@ -45,6 +45,15 @@ namespace GamaEdtech.Application.Service
                 : PastPaperPricing.Price(formatPrices, extension, pages, refereeScore, factor);
         }
 
+        /// <summary>The pages a file is priced by: a question paper and its Word file the question's, a mark scheme its own, any
+        /// other file its gama-api <c>Length</c> when copied with one, else its own pages. A file uploaded here has no
+        /// <c>Length</c>, so before 2026-11-30 it was priced at 0 pages and shown free (a new solved paper).</summary>
+        public static int? Pages(PastPaperFileKind kind, int? ownPages, int? length, int? questionPages)
+        {
+            var paperFilePages = kind == PastPaperFileKind.Answer ? ownPages : questionPages;
+            return kind == PastPaperFileKind.Extra ? length ?? ownPages : paperFilePages;
+        }
+
         /// <summary>A file's multiplier: a question paper's, Word file's or mark scheme's is the paper's times its type's; an
         /// extra file's its type's, or its lookup item's when the model has none (most extra file types are free there, at 0).</summary>
         public decimal Multiplier(PastPaperFileKind kind, int? typeId, decimal paperMultiplier, string? typeMetadata) =>

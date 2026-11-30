@@ -1038,10 +1038,10 @@ namespace GamaEdtech.Application.Service
                 var extra = file.Kind == PastPaperFileKind.Extra;
                 var type = extra && file.CoreTypeId is int t && context.Items.TryGetValue(t, out var item) ? item : null;
 
-                // A Word file is priced by the question's pages, an answer by its own, an extra file by its length; each by its
-                // document type's multiplier (and a question paper or mark scheme by the paper's too).
-                var pages = file.Kind == PastPaperFileKind.Answer ? file.PageCount : questionPages;
-                var price = context.TypePrices.Price(context.BasePrices, file.Kind, file.CoreTypeId, Extension(file.Path), extra ? file.Length : pages,
+                // Pages as PastPaperTypePrices.Pages says; each file by its document type's multiplier (and a question paper or
+                // mark scheme by the paper's too).
+                var pages = PastPaperTypePrices.Pages(file.Kind, file.PageCount, file.Length, questionPages);
+                var price = context.TypePrices.Price(context.BasePrices, file.Kind, file.CoreTypeId, Extension(file.Path), pages,
                     paper.RefereeScore, paper.PriceMultiplier, type?.Metadata);
                 files.Add(new JsonObject
                 {
