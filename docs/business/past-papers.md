@@ -391,7 +391,9 @@ multiplier: question paper, Word file, mark scheme = the paper's PriceMultiplier
   (983 papers, 2158 files). A type with no base price still uses the file format's from `PastPaperFilePrices` (gama-api's
   `files_price`, copied 2026-11-15: pdf 50, doc/docx 100, mp3 30); that list has no admin screen since 2026-11-29.
 - **Pages:** a question paper and its Word file by the question's pages, a mark scheme by its own, an extra file by its
-  `Length`.
+  `Length` when it was copied with one, else by its own pages. Since 2026-11-30: a file uploaded here has no `Length`
+  (gama-api's field), so until then every extra file added here was priced at 0 pages and shown free, whatever its type's
+  base price and multiplier (a new solved paper). A new upload also clears the `Length` of the file it replaces.
 - **Referee factor** (`RefereeScore`): D (1) 0, C (2) 1, B (3) 1.5, A and A+ (4, 5) 2, none 0. A Word file whose factor
   is 0 gets 0.5 instead.
 - **Multiplier** (`CurriculumDocumentTypes.PriceMultiplier`, 0-10, empty is 1). Copied types took their lookup item's

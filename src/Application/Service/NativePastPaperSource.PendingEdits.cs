@@ -230,7 +230,7 @@ namespace GamaEdtech.Application.Service
                 if (row.Path is not null)
                 {
                     Drop(live.Path, ContainerType.PastPaper, dropped);
-                    (live.Path, live.Extension, live.Size, live.PageCount, live.CreationDate, live.CheckDate) = (row.Path, row.Extension, row.Size, row.PageCount, now, now);
+                    (live.Path, live.Extension, live.Size, live.PageCount, live.Length, live.CreationDate, live.CheckDate) = (row.Path, row.Extension, row.Size, row.PageCount, null, now, now);
                     if (row.Kind == PastPaperFileKind.Question && row.Thumbnail is not null)
                     {
                         Drop(paper.Thumbnail, ContainerType.Thumbnail, dropped);
