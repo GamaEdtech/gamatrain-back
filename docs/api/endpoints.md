@@ -501,6 +501,7 @@ Every paper from this backend's copy, in gama-api's shape. Reads work at any tim
 | DELETE | `{id:long}` | Delete (hide) a paper, any status; files are removed through the edit (since 2026-11-25) | route | `JsonNode` |
 | PUT | `{id:long}/review` | Set the status (0 waiting, 1 confirmed, 2 rejected, 3 needs changes, 4 deactivated); notes required unless confirmed. While the owner's edit of a published paper waits, 1 approves it and 2/3 reject it, the paper staying published (`pendingEdit: approved|rejected`, since 2026-11-25) | `ReviewPastPaperRequestViewModel` | `JsonObject` (`id`, `status`) |
 | PUT | `{id:long}/score` | Referee score 0-5 | `PastPaperScoreRequestViewModel` | `JsonObject` (`id`, `ref_score`) |
+| PUT | `{id:long}/price-multiplier` | The paper's own price multiplier (0 or more; 0 = question paper, Word file and mark scheme free, extra files keep their type's price) | `PastPaperPriceMultiplierRequestViewModel` | `JsonObject` (`id`, `price_multiplier`) |
 
 ### TutorialsController — Admin-only
 `src/Presentation/Api/Areas/Admin/Controllers/TutorialsController.cs` — route `api/v1/admin/tutorials`, `[DelegablePermission]`

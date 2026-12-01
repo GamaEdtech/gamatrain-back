@@ -16,7 +16,7 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
 
     /// <summary>
     /// The admin panel's past papers, from this backend's copy: the list, a paper, adding one for a teacher, editing, deleting,
-    /// reviewing and scoring. Changes are refused (<c>notNative</c>) while <c>Migration:WriteRoutes:PastPapers.Teacher</c> is
+    /// reviewing, scoring and its price multiplier. Changes are refused (<c>notNative</c>) while <c>Migration:WriteRoutes:PastPapers.Teacher</c> is
     /// not <c>Native</c>. Answers are in gama-api's shape, as the teacher's. See docs/business/past-papers.md, "Admin review".
     /// </summary>
     [Common.DataAnnotation.Area(nameof(Admin), "Admin")]
@@ -98,6 +98,13 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
         [HttpPut("{id:long}/score"), Produces<ApiResponse<JsonObject>>()]
         public Task<IActionResult<JsonObject>> SetScore([FromRoute] long id, [NotNull, FromBody] PastPaperScoreRequestViewModel request) =>
             AnswerAsync(() => pastPaperAdminService.Value.SetScoreAsync(id, request.Score.GetValueOrDefault()));
+
+        /// <summary>Sets a paper's own price multiplier (0 or more; 1 is the normal price). It scales the paper's question
+        /// paper, Word file and mark scheme on top of their document type's price, so 0 makes them free; extra files (a solved
+        /// paper...) keep their document type's price.</summary>
+        [HttpPut("{id:long}/price-multiplier"), Produces<ApiResponse<JsonObject>>()]
+        public Task<IActionResult<JsonObject>> SetPriceMultiplier([FromRoute] long id, [NotNull, FromBody] PastPaperPriceMultiplierRequestViewModel request) =>
+            AnswerAsync(() => pastPaperAdminService.Value.SetPriceMultiplierAsync(id, request.Multiplier.GetValueOrDefault()));
 
         private async Task<IActionResult<T>> AnswerAsync<T>(Func<Task<ResultData<T>>> call)
         {

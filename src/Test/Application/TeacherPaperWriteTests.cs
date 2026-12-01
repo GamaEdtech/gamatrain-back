@@ -258,6 +258,10 @@ namespace GamaEdtech.Test.Application
 
             Assert.Equal(5, (int)(await admin.SetScoreAsync(45830, 5)).Data!["ref_score"]!);
             Assert.Equal(OperationResult.NotValid, (await admin.SetScoreAsync(45830, 6)).OperationResult);
+            Assert.Equal("0", (string)(await admin.SetPriceMultiplierAsync(45830, 0)).Data!["price_multiplier"]!);
+            Assert.Equal(OperationResult.NotValid, (await admin.SetPriceMultiplierAsync(45830, -1)).OperationResult);
+            Assert.Equal(OperationResult.NotFound, (await admin.SetPriceMultiplierAsync(-1, 1)).OperationResult);
+            Assert.Equal(0m, await context.Set<PastPaper>().Where(t => t.Id == 45830).Select(t => t.PriceMultiplier).SingleAsync());
             Assert.Equal(1, (int)(await admin.ReviewAsync(new() { Id = 45830, Status = 1 })).Data!["status"]!);
             Assert.Equal((PastPaperStatus.Confirmed, (byte)5), await context.Set<PastPaper>().Where(t => t.Id == 45830).Select(t => ValueTuple.Create(t.Status, t.RefereeScore)).SingleAsync());
         }
