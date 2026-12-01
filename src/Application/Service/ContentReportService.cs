@@ -197,7 +197,7 @@ namespace GamaEdtech.Application.Service
 
                 _ = await emailService.Value.SendEmailAsync(new()
                 {
-                    Subject = resolved ? "Gamatrain - The problem you reported is fixed" : "Gamatrain - About the problem you reported",
+                    Subject = resolved ? "Gamatrain - The issue you reported has been fixed" : "Gamatrain - About the issue you reported",
                     Body = body,
                     EmailAddresses = [report.Email],
                     From = emailService.Value.GetNoReplyEmail(),
