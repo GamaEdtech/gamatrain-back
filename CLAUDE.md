@@ -106,24 +106,13 @@ Non-negotiable build hygiene: `TreatWarningsAsErrors` + full analyzer set is on 
   subscription. See `docs/business/subscriptions.md` ("Quota consumption and the points fallback"),
   `docs/business/content-delivery.md` ("Charge: quota-then-points") and
   `docs/business/exams-and-content.md` ("Paid export").
-- **The bearer `Authorization` value is not always the plain `{userId}|{token}` format.**
-  `TokenAuthenticationHandler` also accepts a raw gama-api (legacy) JWT directly — resolved via
-  `ITokenService.VerifyLegacyTokenAsync` to whichever local user is linked by `CoreId` — as part of
-  the temporary legacy-auth-bridge (see `docs/api/authentication.md`). Any code that parses/mints
-  tokens outside that handler must account for both shapes, or use the handler/`ITokenService`
-  rather than re-parsing the header itself. A legacy-bridge session also isn't revocable via
-  `tokens/revoke` (JWTs are stateless) and isn't governed by this app's configurable token lifespan.
+- **The bearer `Authorization` value is only `{userId}|{token}`.** Until 2026-12-01 `TokenAuthenticationHandler` also
+  accepted a raw gama-api JWT (the legacy-auth bridge, matched to a local user by `CoreId`); gama-api is shut down and
+  that path is removed. Don't bring back a second token shape or a `CoreId` match for sign-in (see `docs/api/authentication.md`).
 - **Never accept a Google ID token without full verification.** `identities/tokens/google` must go through
   `GoogleJsonWebSignature.ValidateAsync` with `Audience = Authentication:Google:ClientId` (signature, issuer, expiry,
   audience) and require `email_verified`. Until 2026-10-05 it checked only the issuer, so any hand-written token
-  signed in as any email (see `docs/api/authentication.md`). Same rule as the gama-api JWT one below.
-- **Never accept a gama-api (legacy) JWT without verifying its signature.** Any code that decodes
-  one must go through `IdentityService.ValidateLegacyJwtAsync`, which checks the real HS256 signature
-  against `Core:JwtSigningSecret` — not just issuer/audience/expiry. Skipping signature verification
-  (as an earlier revision of this code did) means anyone can hand-craft a token claiming any
-  `CoreId` and it will be accepted as genuine; this is a full account-takeover path, not a stylistic
-  shortcut. `Core:JwtSigningSecret` is the real key gama-api signs with, obtained from their team —
-  never derive or guess it.
+  signed in as any email (see `docs/api/authentication.md`).
 - **`StripePaymentGatewayProvider`'s `RequestOptions` property mints a fresh `IdempotencyKey =
   Guid.NewGuid().ToString("N")` on every single access — it provides zero duplicate-request
   protection.** Every Stripe-mutating call in that file (`CreateAsync`, `CancelSubscriptionAsync`,
@@ -304,13 +293,11 @@ Non-negotiable build hygiene: `TreatWarningsAsErrors` + full analyzer set is on 
   "Weekly report".
 
 - **A past paper keeps its gama-api id, forever.** (Since 2026-11-15.) `PastPapers.Id` is gama-api's `tests.id`, set by the
-  `ImportPastPapers` copy and never generated: paper URLs, search ranking, purchases and download records depend on it.
-  Never renumber, re-key or regenerate it; papers created here later must get ids above the highest copied one. Until the
-  switch, nothing reads `PastPapers`: past papers still come through the proxy. See `docs/business/past-papers.md`.
-  Paper files bought on gama-api are owned through `ContentPurchases` (`PastPaper`, `PaidBy = GamaApi`, copied from its
-  `payments`); `LegacyPastPaperPurchases` only holds that history and the buyers not linked yet; it is temporary (removal steps in
-  that doc), so never read it outside its import service. When reading gama-api's
-  `payments`, always pass a column list: it holds card numbers and IPs, which must never be copied.
+  copy from gama-api and never generated: paper URLs, search ranking, purchases and download records depend on it.
+  Never renumber, re-key or regenerate it; papers created here get ids above the highest copied one. See
+  `docs/business/past-papers.md`. Paper files bought on gama-api are owned through `ContentPurchases` (`PastPaper`,
+  `PaidBy = GamaApi`); `LegacyPastPaperPurchases` only holds that history and the buyers not linked yet (the daily
+  `LinkPastPaperPurchases`); it is temporary (removal steps in that doc), so never read it outside that service.
   An owner's edit of a *published* paper never writes the paper or its `PastPaperFiles` (since 2026-11-25): it waits in
   `PendingDescription`/`PastPaperPendingFiles` until an admin approves it, so the website keeps the published version. Nothing
   that serves papers may read the pending rows, and storage removal of a replaced file goes through
@@ -345,15 +332,14 @@ Non-negotiable build hygiene: `TreatWarningsAsErrors` + full analyzer set is on 
   post edit in `ManagePostAsync`). Fixing the hook changes every entity's `LastModifyDate` at once, so it needs its
   own review; until then, set it where you need it.
 
-- **Calls into a domain that is moving off gama-api go through `IMigrationRouter`, never straight to `ICoreProvider`
-  or a source.** (Since 2026-11-12; see `docs/architecture/legacy-migration.md`.) When a domain starts moving, its
-  methods leave `ICoreProvider` for a source interface keyed by `MigrationRoute` (`ITaxonomySource`, `IPastPaperSource`,
-  `IExamSource` so far) and its callers use `RunAsync` for reads and `RunWriteAsync` for anything that changes data or
-  must not run twice (it has its own `Migration:WriteRoutes` and is never repeated by the shadow comparison). The tracked `Migration:Routes`/`WriteRoutes` stay `Legacy`; never commit another value. A source is also
-  called off the request (the shadow comparison), so it must not read `HttpContext`, and a routed call must have no
-  side effects on a native source. The comparison logs where two answers differ, never the values.
-  After a domain's write switch its copy must never overwrite rows written here: the exam copy then only adds rows gama-api
-  created later, under new ids with gama-api's in `LegacyId` (see `docs/business/exams-migration.md`, "After the switch").
+- **gama-api is gone, and so is every path to it.** (Since 2026-12-01; see `docs/architecture/legacy-migration.md`.)
+  It was shut down on 2026-11-26; the migration switch (`IMigrationRouter`, `Migration:Routes`), `CoreProvider`, the
+  gama-api database reader and its copy jobs were removed. Services call their source (`IPastPaperSource`,
+  `IExamSource`, `ITutorialSource`, `ITaxonomySource`) directly. Never add code that calls gama-api, reads its database
+  or "keeps in sync" with it; data copied from it is owned here. The `LegacyTaxonomy*` tables are *not* gama-api: they
+  are this backend's lookup lists, still what content stores ids of, edited only through Admin › Curriculum
+  (`CurriculumMirror` writes them); never write them anywhere else. `CoreId`/`CoreOwnerId` mean nothing for ownership
+  (that is `OwnerUserId`): never match, index or backfill on them in new code.
 
 ## Living documentation — this is a hard requirement, not a suggestion
 

@@ -33,7 +33,7 @@ namespace GamaEdtech.Application.Service
 
     public class ExamAnalysisService(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor,
         Lazy<IStringLocalizer<ExamAnalysisService>> localizer, Lazy<ILogger<ExamAnalysisService>> logger,
-        Lazy<IContentPurchaseService> contentPurchaseService, Lazy<IMigrationRouter> migrationRouter, Lazy<IAiService> aiService,
+        Lazy<IContentPurchaseService> contentPurchaseService, Lazy<IExamSource> examSource, Lazy<IAiService> aiService,
         Lazy<IApplicationSettingsService> applicationSettingsService, Lazy<IGameService> gameService)
         : LocalizableServiceBase<ExamAnalysisService>(unitOfWorkProvider, httpContextAccessor, localizer, logger), IExamAnalysisService
     {
@@ -65,12 +65,12 @@ namespace GamaEdtech.Application.Service
 
                 // Everything in the prompt (questions, options, correct and chosen answers, score, time, rank) comes from
                 // gama-api's own result for this caller, never from the client.
-                var examResult = await migrationRouter.Value.RunAsync(MigrationDomain.Exams, MigrationFeatures.ExamAnalysis, (IExamSource source) => source.GetExamResultDetailAsync(new ExamResultRequestDto
+                var examResult = await examSource.Value.GetExamResultDetailAsync(new ExamResultRequestDto
                 {
                     ExamId = requestDto.ExamId,
                     SecretKey = requestDto.SecretKey,
                     UserId = requestDto.UserId,
-                }));
+                });
                 if (examResult.OperationResult is not OperationResult.Succeeded || examResult.Data is null)
                 {
                     return new(examResult.OperationResult is OperationResult.Succeeded ? OperationResult.Failed : examResult.OperationResult)
@@ -217,7 +217,7 @@ namespace GamaEdtech.Application.Service
             try
             {
                 // Both at once: the result is gama-api's, the analysis status only ours.
-                var resultTask = migrationRouter.Value.RunAsync(MigrationDomain.Exams, MigrationFeatures.ExamAnalysis, (IExamSource source) => source.GetExamResultPageAsync(new() { ExamId = examId, SecretKey = secretKey, UserId = userId }));
+                var resultTask = examSource.Value.GetExamResultPageAsync(new() { ExamId = examId, SecretKey = secretKey, UserId = userId });
                 var statusTask = GetStatusAsync(userId, examId);
                 var result = await resultTask;
                 if (result.Data is null)
@@ -248,8 +248,7 @@ namespace GamaEdtech.Application.Service
             try
             {
                 // The page came from the exam source; the same source reads it (no call: parsing only).
-                var read = await migrationRouter.Value.RunAsync(MigrationDomain.Exams, MigrationFeatures.ExamAnalysis,
-                    (IExamSource source) => Task.FromResult(new ResultData<ExamResultDetailResponseDto>(OperationResult.Succeeded) { Data = source.ReadExamResultDetail(page) }));
+                var read = await Task.FromResult(new ResultData<ExamResultDetailResponseDto>(OperationResult.Succeeded) { Data = examSource.Value.ReadExamResultDetail(page) });
                 var detail = read.Data;
                 if (detail is { Stats.Total: > 0 })
                 {

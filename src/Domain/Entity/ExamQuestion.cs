@@ -16,7 +16,7 @@ namespace GamaEdtech.Domain.Entity
     /// own. The text and answers are HTML as gama-api stores them; their images are in the public <c>ExamImage</c> container.
     /// </summary>
     [Table(nameof(ExamQuestion))]
-    public class ExamQuestion : IEntity<ExamQuestion, long>, IExamCopyStampedRow
+    public class ExamQuestion : IEntity<ExamQuestion, long>
     {
         /// <summary>gama-api's <c>azmoon_tests.id</c>.</summary>
         [System.ComponentModel.DataAnnotations.Key]

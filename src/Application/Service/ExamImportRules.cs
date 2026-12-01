@@ -8,9 +8,9 @@ namespace GamaEdtech.Application.Service
     using static GamaEdtech.Data.Dto.ExamImport.ExamImportReportDto;
 
     /// <summary>
-    /// What an imported question must meet before it goes to gama-api (the same required fields as gama-api's
+    /// What an imported question must meet before it is saved (the same required fields as gama-api's
     /// <c>Examtest_lib::checkRequiredFields</c>, plus what a human should look at), and what a question is saved with on
-    /// a draft exam (in gamatrain's terms; <c>CoreProvider</c> turns it into gama-api's fields). Pure functions;
+    /// a draft exam. Pure functions;
     /// <see cref="ExamImportService"/> calls.
     /// </summary>
     internal static partial class ExamImportRules

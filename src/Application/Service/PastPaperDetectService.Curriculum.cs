@@ -16,8 +16,7 @@ namespace GamaEdtech.Application.Service
     /// its name or short name on the page; the printed code by the board's code template with its own syllabus codes
     /// (<c>{syllabusCode}/{paperVariant}</c> reads <c>9700/11</c>, <c>{syllabusCode}/{paper}</c> reads <c>031/2</c>); the
     /// session by the board's session names followed by a year; the paper and variant as the board's own. The answer is in
-    /// the lookup ids the add form saves. Used first once <c>Migration:Routes:Curriculum.Website</c> is Native; the Cambridge
-    /// patterns stay as the fallback. See docs/business/curriculum.md, "Paper detection".
+    /// the lookup ids the add form saves. Used first; the Cambridge patterns stay as the fallback. See docs/business/curriculum.md, "Paper detection".
     /// </summary>
     public sealed partial class PastPaperDetectService
     {

@@ -16,8 +16,7 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
 
     /// <summary>
     /// The admin panel's question bank, on this backend's copy: the list, one question for the edit form, adding, editing, status
-    /// and deleting one no exam uses. Changes are refused (<c>notNative</c>) until <c>Migration:WriteRoutes:Exams</c> is
-    /// <c>Native</c>. See docs/business/exams-migration.md, "Admin".
+    /// and deleting one no exam uses. See docs/business/exams-migration.md, "Admin".
     /// </summary>
     [Common.DataAnnotation.Area(nameof(Admin), "Admin")]
     [Route("api/v{version:apiVersion}/[area]/[controller]")]

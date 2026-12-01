@@ -504,7 +504,7 @@ namespace GamaEdtech.Test.Application
             new(() => new KeyLocalizer()),
             new(() => NullLogger<ExamAnalysisService>.Instance),
             new(() => contentPurchaseService),
-            new(() => new PassThroughMigrationRouter(coreProvider)),
+            new(() => coreProvider),
             new(() => aiService),
             new(() => applicationSettingsService),
             new(() => gameService));

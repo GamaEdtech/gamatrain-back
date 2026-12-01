@@ -8,9 +8,8 @@ namespace GamaEdtech.Application.Interface
     using GamaEdtech.Data.Dto.PastPaper;
 
     /// <summary>
-    /// The admin panel's past papers: every paper from this backend's copy, as gama-api's admins see them. Reading works at any
-    /// time; changing them (adding for a teacher, editing, deleting, reviewing, scoring) only once
-    /// <c>Migration:WriteRoutes:PastPapers.Teacher</c> is <c>Native</c>, since until then gama-api is where papers change.
+    /// The admin panel's past papers: every paper, as gama-api's admins saw them: reading, adding for a teacher, editing,
+    /// deleting, reviewing, scoring and the paper's own price multiplier.
     /// </summary>
     [Injectable]
     public interface IPastPaperAdminService

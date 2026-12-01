@@ -217,7 +217,7 @@ namespace GamaEdtech.Test.Application
             IsPaper = isPaper,
             ListOrder = id == OtherPaper1 ? 0 : 1,
             SyncDate = DateTimeOffset.UtcNow,
-            Parents = [.. LegacyTaxonomySyncService.ParentKeys(parent).Select(t => new LegacyTaxonomyItemParent { ParentKey = t })],
+            Parents = [.. ContentFields.ParentKeys(parent).Select(t => new LegacyTaxonomyItemParent { ParentKey = t })],
         });
 
         /// <summary>A one-page PDF with these lines of text (Helvetica), as a real paper's cover reads.</summary>

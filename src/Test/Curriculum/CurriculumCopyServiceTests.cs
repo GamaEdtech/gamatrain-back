@@ -1,6 +1,5 @@
 namespace GamaEdtech.Test.Curriculum
 {
-    using GamaEdtech.Application.Interface;
     using GamaEdtech.Application.Service;
     using GamaEdtech.Common.DataAccess.Context;
     using GamaEdtech.Common.DataAccess.Repositories;
@@ -9,7 +8,6 @@ namespace GamaEdtech.Test.Curriculum
     using GamaEdtech.Domain.Entity;
     using GamaEdtech.Domain.Entity.Curriculum;
     using GamaEdtech.Domain.Enumeration;
-    using GamaEdtech.Test.Application;
 
     using Microsoft.AspNetCore.Http;
     using Microsoft.Extensions.Configuration;
@@ -118,24 +116,7 @@ namespace GamaEdtech.Test.Curriculum
             Assert.Empty(context.Set<CurriculumTopicLink>());
         }
 
-        [Fact]
-        public async Task TheCopyStopsOnceTheCurriculumIsEditedHere()
-        {
-            var refused = await Service(MigrationRoute.Native).CopyAsync();
-            Assert.Equal("notNative", refused.Errors?.Single().Reference);
-            Assert.Empty(context.Set<CurriculumBoard>());
-        }
-
-        private CurriculumCopyService Service(MigrationRoute? writes = null) => new(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>),
-            new(serviceProvider.GetRequiredService<IHttpContextAccessor>), new(() => NullLogger<CurriculumCopyService>.Instance),
-            new(() => new PassThroughMigrationRouter() { WriteRoute = writes ?? MigrationRoute.Legacy }), new(() => new NoJobs()));
-
-        internal sealed class NoJobs : IJobScheduler
-        {
-            public void Schedule<TService>(System.Linq.Expressions.Expression<Func<TService, Task>> call, TimeSpan delay)
-                where TService : notnull
-            {
-            }
-        }
+        private CurriculumCopyService Service() => new(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>),
+            new(serviceProvider.GetRequiredService<IHttpContextAccessor>), new(() => NullLogger<CurriculumCopyService>.Instance));
     }
 }

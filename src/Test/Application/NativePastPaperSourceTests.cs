@@ -72,7 +72,7 @@ namespace GamaEdtech.Test.Application
                 new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
                 new(() => NullLogger<NativePastPaperSource>.Instance),
                 new(CdnFake.Create),
-                new(ExamsFake.Create),
+                new(ExamSourceFake.Create),
                 new(() => new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider()),
                 new(() => null!),
                 new(() => null!));
@@ -294,8 +294,6 @@ namespace GamaEdtech.Test.Application
             Assert.Equal(["One note"], NativePastPaperSource.ReviewNotes("One note"));
             // A note still holding a gama-api ticket id has no text to show.
             Assert.Empty(NativePastPaperSource.ReviewNotes("123456"));
-            // The copy keeps a ticket's text without its tags.
-            Assert.Equal("- Add the answers\n- Fix & resend", PastPaperImportService.ReviewNoteText("<p>- Add the answers</p>\n<p>- Fix &amp; resend</p>"));
         }
 
         private async Task OwnAsync(params long[] ids)
@@ -396,20 +394,7 @@ namespace GamaEdtech.Test.Application
             return paper;
         }
 
-        /// <summary>gama-api's exams through the switch: exam 2527 is published, any other exam cannot be read.</summary>
-        public class ExamsFake : DispatchProxy
-        {
-            public static IMigrationRouter Create() => Create<IMigrationRouter, ExamsFake>();
-
-            protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
-            {
-                ArgumentNullException.ThrowIfNull(args);
-                var exam = (Func<IExamSource, Task<ResultData<System.Text.Json.Nodes.JsonObject>>>)args[2]!;
-                return exam(ExamSourceFake.Create());
-            }
-        }
-
-        /// <summary>The exam source behind <see cref="ExamsFake"/>.</summary>
+        /// <summary>The exam source: exam 2527 is published, any other exam cannot be read.</summary>
         public class ExamSourceFake : DispatchProxy
         {
             public static IExamSource Create() => Create<IExamSource, ExamSourceFake>();

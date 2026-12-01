@@ -5,7 +5,6 @@ namespace GamaEdtech.Test.Application
     using GamaEdtech.Application.Service;
     using GamaEdtech.Common.Caching;
     using GamaEdtech.Common.Data;
-    using GamaEdtech.Domain.Enumeration;
     using GamaEdtech.Infrastructure.Interface;
 
     using Microsoft.AspNetCore.Http;
@@ -39,7 +38,7 @@ namespace GamaEdtech.Test.Application
                 ("perpage", "50"), ("zzz", "1"), ("lesson", "2204"), ("page", "1"), ("directory", "true"), ("is_paper", "true"),
                 ("edu_year", " "), ("title", "not for this list")));
 
-            Assert.Equal(["directory=true&is_paper=true&lesson=2204&page=1&perpage=50"], coreQueries);
+            Assert.Equal(["directory=true&is_paper=true&lesson=2204&page=1&perpage=50&_curriculum=1"], coreQueries);
         }
 
         [Fact]
@@ -77,7 +76,8 @@ namespace GamaEdtech.Test.Application
             _ = await service.SearchPapersAsync(Query(("lesson", "2204")));
             _ = await service.SearchAsync(Query(("lesson", "2204")), typesStats: false);
 
-            Assert.Equal(2, cache.Count);
+            Assert.Contains(cache.Keys, t => t.StartsWith("Search:v1:papers:", StringComparison.Ordinal));
+            Assert.Contains(cache.Keys, t => t.StartsWith("Search:v1:list:", StringComparison.Ordinal));
         }
 
         [Fact]
@@ -125,7 +125,6 @@ namespace GamaEdtech.Test.Application
             var service = Service(query => query.Contains("perpage=1", StringComparison.Ordinal)
                     ? new(OperationResult.Succeeded) { Data = new JsonObject { ["num"] = 7 } }
                     : new(OperationResult.Failed) { Errors = [new() { Message = "gama-api is down" }] },
-                route: MigrationRoute.Native, tutorialRoute: MigrationRoute.Native, examRoute: MigrationRoute.Native,
                 tutorials: _ => new(OperationResult.Succeeded) { Data = new JsonObject { ["num"] = "3", ["list"] = new JsonArray() } });
 
             var result = await service.GetHomeStatsAsync("12", null);
@@ -152,49 +151,35 @@ namespace GamaEdtech.Test.Application
         }
 
         [Fact]
-        public async Task WhilePapersAreOnGamaApiTheListIsGamaApisButTheCountsAreOurs()
-        {
-            var service = Service(_ => Succeeded());
-
-            _ = await service.SearchAsync(Query(("type", "test"), ("section", "6627")), typesStats: false);
-            _ = await service.SearchAsync(Query(("section", "6627"), ("is_paper", "1")), typesStats: true);
-
-            // Each count is its own search's total, with the filters it knows; gama-api's typesstats is never asked.
-            Assert.Equal(["search:section=6627&type=test", "tutorials:perpage=1&section=6627", "exams:perpage=1&section=6627", "papers:is_paper=1&perpage=1&section=6627"], sources);
-        }
-
-        [Fact]
         public async Task OnceRoutedThePaperTabIsThePaperListWithItsTotalInTheTypeCounts()
         {
             var service = Service(query => query.Contains("type=test", StringComparison.Ordinal)
                 ? new(OperationResult.Succeeded) { Data = new JsonObject { ["papers"] = false, ["test"] = false, ["exams"] = "1338", ["tutorials"] = "729" } }
-                : Succeeded(), route: MigrationRoute.Native);
+                : Succeeded());
 
             var result = await service.SearchAsync(Query(("type", "test"), ("is_paper", "0"), ("section", "6627"), ("page", "2"), ("perpage", "10")), typesStats: false);
 
             // The list from the paper list with the search's paper filters, and every type's count ours.
-            Assert.Equal(["papers:is_paper=0&page=2&perpage=10&section=6627", "tutorials:perpage=1&section=6627", "exams:perpage=1&section=6627", "papers:is_paper=0&perpage=1&section=6627"], sources);
+            Assert.Equal(["papers:is_paper=0&page=2&perpage=10&section=6627&_curriculum=1", "tutorials:perpage=1&section=6627&_curriculum=1", "exams:perpage=1&section=6627&_curriculum=1", "papers:is_paper=0&perpage=1&section=6627&_curriculum=1"], sources);
             Assert.Equal("""{"num":1,"list":[{"id":"44916"}],"types_stats":{"papers":"1","tutorials":"0","exams":"2"}}""", result.Data?.ToJsonString());
         }
 
         [Fact]
         public async Task OnceRoutedEveryPapersCountIsThePaperListsTotal()
         {
-            var service = Service(CountsOfOtherTypes, route: MigrationRoute.Native);
+            var service = Service(CountsOfOtherTypes);
 
             var stats = await service.SearchAsync(Query(("section", "6627"), ("is_paper", "1"), ("title", "bio")), typesStats: true);
             var exams = await service.SearchAsync(Query(("type", "azmoon"), ("section", "6627")), typesStats: false);
 
             Assert.Equal("""{"papers":"42","tutorials":"0","exams":"2"}""", stats.Data?.ToJsonString());
-            Assert.DoesNotContain(sources, t => t.StartsWith("stats:", StringComparison.Ordinal));
-            // A list still on gama-api (exams on Legacy here) is gama-api's; the counts in its types_stats are ours.
-            Assert.Equal("""{"num":"5","list":[],"types_stats":{"papers":"42","exams":"2"}}""", exams.Data?.ToJsonString());
+            Assert.Equal("2", exams.Data?["num"]?.ToString());
         }
 
         [Fact]
         public async Task EachKindOfRelatedRowComesFromItsOwnSource()
         {
-            var service = Service(_ => throw new InvalidOperationException("gama-api not expected"), route: MigrationRoute.Native);
+            var service = Service(_ => throw new InvalidOperationException("gama-api not expected"));
 
             var paperPage = await service.GetRelatedAsync(Query(("source", "papers"), ("id", "45757"), ("request", "test,file,exam"), ("zzz", "1")));
             var tutorialPage = await service.GetRelatedAsync(Query(("source", "tutorial"), ("id", "1862")));
@@ -206,49 +191,38 @@ namespace GamaEdtech.Test.Application
         }
 
         [Fact]
-        public async Task AMultimediaPagesRelatedRowsStayGamaApis()
+        public async Task AMultimediaPageHasNoRelatedRows()
         {
             var service = Service(_ => Succeeded());
 
-            _ = await service.GetRelatedAsync(Query(("source", "file"), ("id", "88")));
+            var result = await service.GetRelatedAsync(Query(("source", "file"), ("id", "88")));
 
-            Assert.Equal(["related:id=88&source=file"], sources);
+            Assert.Equal(OperationResult.NotValid, result.OperationResult);
+            Assert.Empty(sources);
         }
 
         [Fact]
         public async Task OnceTutorialsAreRoutedTheTutorialTabIsTheTutorialListWithItsTotalInTheTypeCounts()
         {
-            var service = Service(_ => new(OperationResult.Succeeded) { Data = new JsonObject { ["num"] = "33086" } },
-                tutorialRoute: MigrationRoute.Native, tutorials: TutorialList);
+            var service = Service(_ => new(OperationResult.Succeeded) { Data = new JsonObject { ["num"] = "33086" } }, tutorials: TutorialList);
 
             var result = await service.SearchAsync(Query(("type", "tutorial"), ("lesson", "6529"), ("page", "2"), ("zzz", "1")), typesStats: false);
 
             // Only the filters the tutorials search knows reach it; every type's count is its own search's total.
-            Assert.Equal(["tutorials:lesson=6529&page=2", "tutorials:lesson=6529&perpage=1", "exams:lesson=6529&perpage=1", "papers:lesson=6529&perpage=1"], sources);
+            Assert.Equal(["tutorials:lesson=6529&page=2&_curriculum=1", "tutorials:lesson=6529&perpage=1&_curriculum=1", "exams:lesson=6529&perpage=1&_curriculum=1", "papers:lesson=6529&perpage=1&_curriculum=1"], sources);
             Assert.Equal("""{"num":3,"list":[{"id":"1862"}],"types_stats":{"papers":"33086","tutorials":"3","exams":"2"}}""", result.Data?.ToJsonString());
 
             // The website's noTypesStats leaves the counts out.
             sources.Clear();
             var plain = await service.SearchAsync(Query(("type", "dars"), ("topic", "10543"), ("noTypesStats", "1")), typesStats: false);
-            Assert.Equal(["tutorials:topic=10543"], sources);
+            Assert.Equal(["tutorials:topic=10543&_curriculum=1"], sources);
             Assert.Equal("""{"num":3,"list":[{"id":"1862"}]}""", plain.Data?.ToJsonString());
-        }
-
-        [Fact]
-        public async Task WhileTutorialsAreOnGamaApiTheirTabAndPageAreGamaApis()
-        {
-            var service = Service(_ => Succeeded(), route: MigrationRoute.Native, tutorials: TutorialList);
-
-            _ = await service.SearchAsync(Query(("type", "tutorial"), ("lesson", "6529")), typesStats: false);
-
-            // Another type's search: gama-api's, with only the papers count ours.
-            Assert.DoesNotContain(sources, t => t.StartsWith("tutorials:", StringComparison.Ordinal));
         }
 
         [Fact]
         public async Task ATutorialsPageIsCachedPerTutorialAndAFailureIsNot()
         {
-            var service = Service(_ => throw new InvalidOperationException("not used"), tutorialRoute: MigrationRoute.Native,
+            var service = Service(_ => throw new InvalidOperationException("not used"),
                 tutorials: query => query == "id=404" ? new(OperationResult.Failed) : new(OperationResult.Succeeded) { Data = new JsonObject { ["id"] = query[3..] } });
 
             _ = await service.GetTutorialAsync(1862);
@@ -263,12 +237,11 @@ namespace GamaEdtech.Test.Application
         [Fact]
         public async Task OnceExamsAreRoutedTheExamTabAndItsCountsAreOurs()
         {
-            var service = Service(_ => new(OperationResult.Succeeded) { Data = new JsonObject { ["num"] = "33086" } },
-                examRoute: MigrationRoute.Native);
+            var service = Service(_ => new(OperationResult.Succeeded) { Data = new JsonObject { ["num"] = "33086" } });
 
             var result = await service.SearchAsync(Query(("type", "azmoon"), ("lesson", "6346"), ("exam_type", "6042")), typesStats: false);
 
-            Assert.Equal(["exams:exam_type=6042&lesson=6346", "tutorials:lesson=6346&perpage=1", "exams:exam_type=6042&lesson=6346&perpage=1", "papers:lesson=6346&perpage=1"], sources);
+            Assert.Equal(["exams:exam_type=6042&lesson=6346&_curriculum=1", "tutorials:lesson=6346&perpage=1&_curriculum=1", "exams:exam_type=6042&lesson=6346&perpage=1&_curriculum=1", "papers:lesson=6346&perpage=1&_curriculum=1"], sources);
             Assert.Equal("""{"num":"2","list":[{"id":"2540"}],"types_stats":{"papers":"33086","tutorials":"0","exams":"2"}}""", result.Data?.ToJsonString());
         }
 
@@ -300,27 +273,22 @@ namespace GamaEdtech.Test.Application
         private static Dictionary<string, StringValues> Query(params (string Key, string Value)[] items)
             => items.ToDictionary(t => t.Key, t => new StringValues(t.Value));
 
-        private SearchService Service(Func<string, ResultData<JsonObject>> gamaApi, Func<long, ResultData<JsonObject>>? paper = null, MigrationRoute? route = null,
-            MigrationRoute? tutorialRoute = null, Func<string, ResultData<JsonObject>>? tutorials = null, MigrationRoute? examRoute = null) => new(
+        private SearchService Service(Func<string, ResultData<JsonObject>> gamaApi, Func<long, ResultData<JsonObject>>? paper = null,
+            Func<string, ResultData<JsonObject>>? tutorials = null) => new(
             new(() => throw new InvalidOperationException("database touched")),
             new(() => new HttpContextAccessor()),
             new(() => null!),
             new(() => NullLogger<SearchService>.Instance),
-            new(() => Fake.Create<ICoreProvider>(new()
+            new(() => Fake.Create<ICacheProvider>(new()
             {
-                ["GetRelatedAsync"] = args =>
+                ["GetAsync"] = args => Task.FromResult(cache.TryGetValue((string)args[0]!, out var value) ? value as JsonObject : null),
+                ["SetAsync"] = args =>
                 {
-                    sources.Add($"related:{args[0]}");
-                    return Task.FromResult(gamaApi((string)args[0]!));
-                },
-                ["SearchAsync"] = args =>
-                {
-                    coreQueries.Add((string)args[0]!);
-                    sources.Add($"{((bool)args[1]! ? "stats" : "search")}:{args[0]}");
-                    return Task.FromResult(gamaApi((string)args[0]!));
+                    cache[(string)args[0]!] = args[1];
+                    return Task.CompletedTask;
                 },
             })),
-            new(() => new PassThroughMigrationRouter(Fake.Create<IPastPaperSource>(new()
+            new(() => Fake.Create<IPastPaperSource>(new()
             {
                 ["SearchPapersAsync"] = args =>
                 {
@@ -334,7 +302,21 @@ namespace GamaEdtech.Test.Application
                     sources.Add($"relatedPapers:{args[0]}:{args[1]}");
                     return Task.FromResult(new ResultData<JsonArray>(OperationResult.Succeeded) { Data = [new JsonObject { ["id"] = "45758" }] });
                 },
-            }), Fake.Create<ITutorialSource>(new()
+            })),
+            new(() => Fake.Create<IExamSource>(new()
+            {
+                ["SearchExamsAsync"] = args =>
+                {
+                    sources.Add($"exams:{args[0]}");
+                    return Task.FromResult(new ResultData<JsonObject>(OperationResult.Succeeded) { Data = new JsonObject { ["num"] = "2", ["list"] = new JsonArray(new JsonObject { ["id"] = "2540" }) } });
+                },
+                ["GetRelatedExamsAsync"] = args =>
+                {
+                    sources.Add($"relatedExams:{args[0]}:{args[1]}");
+                    return Task.FromResult(new ResultData<JsonArray>(OperationResult.Succeeded) { Data = [new JsonObject { ["id"] = "2527" }] });
+                },
+            })),
+            new(() => Fake.Create<ITutorialSource>(new()
             {
                 ["SearchTutorialsAsync"] = args =>
                 {
@@ -352,35 +334,7 @@ namespace GamaEdtech.Test.Application
                     sources.Add($"relatedTutorials:{args[0]}:{args[1]}");
                     return Task.FromResult(new ResultData<JsonArray>(OperationResult.Succeeded) { Data = [new JsonObject { ["id"] = "1863" }] });
                 },
-            }), Fake.Create<IExamSource>(new()
-            {
-                ["SearchExamsAsync"] = args =>
-                {
-                    sources.Add($"exams:{args[0]}");
-                    return Task.FromResult(new ResultData<JsonObject>(OperationResult.Succeeded) { Data = new JsonObject { ["num"] = "2", ["list"] = new JsonArray(new JsonObject { ["id"] = "2540" }) } });
-                },
-                ["GetRelatedExamsAsync"] = args =>
-                {
-                    sources.Add($"relatedExams:{args[0]}:{args[1]}");
-                    return Task.FromResult(new ResultData<JsonArray>(OperationResult.Succeeded) { Data = [new JsonObject { ["id"] = "2527" }] });
-                },
-            }))
-            {
-                Routes = new Dictionary<string, MigrationRoute>(StringComparer.Ordinal)
-                {
-                    [MigrationDomain.Exams.Name] = examRoute ?? MigrationRoute.Legacy,
-                    [MigrationDomain.PastPapers.Name] = route ?? MigrationRoute.Legacy,
-                    [MigrationDomain.Tutorials.Name] = tutorialRoute ?? MigrationRoute.Legacy,
-                },
-            }),
-            new(() => Fake.Create<ICacheProvider>(new()
-            {
-                ["GetAsync"] = args => Task.FromResult(cache.TryGetValue((string)args[0]!, out var value) ? value as JsonObject : null),
-                ["SetAsync"] = args =>
-                {
-                    cache[(string)args[0]!] = args[1];
-                    return Task.CompletedTask;
-                },
-            })));
+            })),
+            new(() => Fake.Create<ITaxonomySource>([])));
     }
 }

@@ -100,15 +100,11 @@ it had no remaining callers. Removed along with its now-dead supporting code:
 `GenerateTokenWithOldRequestViewModel`/`CoreUserInformationResponse` DTOs, and the unused
 `Core:UserInfo` config key.
 
-**Presenting a token** — send `Authorization: Bearer {userId}|{providerToken}` (or a gama-api JWT,
-see below) on any request. `TokenAuthenticationHandler.HandleAuthenticateAsync`
+**Presenting a token** — send `Authorization: Bearer {userId}|{providerToken}` on any request. `TokenAuthenticationHandler.HandleAuthenticateAsync`
 (`src/Core/Common/Identity/TokenAuthenticationHandler.cs:30-61`):
 1. Strips the `Bearer ` prefix.
-2. Splits on `|` into exactly 2 parts (`userId`, `token`). A gama-api JWT never contains `|` (it's
-   base64url), so this reliably tells the two token shapes apart.
-3. If it split into 2 parts, calls `ITokenService.VerifyTokenAsync` with the same provider/purpose
-   constants used to mint it (the normal path). Otherwise calls
-   `ITokenService.VerifyLegacyTokenAsync` — see the legacy-auth-bridge section below.
+2. Splits on `|` into exactly 2 parts (`userId`, `token`); anything else is not a token of this backend.
+3. Calls `ITokenService.VerifyTokenAsync` with the same provider/purpose constants used to mint it.
 4. On success, builds a `ClaimsPrincipal` from the returned claims and issues an
    `AuthenticationTicket` under this scheme's name.
    The claims are rebuilt from the user row on every request (`IdentityService.BuildUserClaimsAsync`):
@@ -119,52 +115,14 @@ see below) on any request. `TokenAuthenticationHandler.HandleAuthenticateAsync`
 5. Any malformed header, unknown user, or failed verification yields `AuthenticateResult.NoResult()`
    (not `Fail`) — i.e. the request falls through as unauthenticated rather than erroring.
 
-### Legacy-auth bridge (temporary, routes removed 2026-11-23)
+### Legacy-auth bridge (removed)
 
-The website signs in, registers, resets passwords and signs in with Google only through `identities/*` (2026-11-18).
-`LegacyAuthBridgeController` (`api/v1/legacy-auth`: `login`, `google`, `register`, `recovery`, `logout`, `group`), which
-proxied gama-api's `/users/*` endpoints, had no callers left and was **removed on 2026-11-23**, with
-`IdentityService`/`ICoreProvider`'s `LegacyGoogleAuthAsync`, `LegacyRegisterAsync`, `LegacyRecoveryAsync`,
-`LegacyUpdateGroupAsync` and the `Core:Register`/`Recovery`/`GoogleAuth`/`UpdateGroup` settings.
-
-The MCP sign-in moved to this backend's own accounts on 2026-11-23 too (see "MCP connector (OAuth)" below), so
-`IIdentityService.LegacyLoginAsync`/`LegacyLogoutAsync`, `SyncLegacyAuthAsync`, `GetLegacyJwtGroupAsync`/`UserIdAsync`
-and the `Core:Login`/`Core:Logout` settings went as well: **nothing on this backend signs in to gama-api any more.**
-
-What is left: **`TokenAuthenticationHandler` still accepts a raw gama-api JWT** (`ITokenService.VerifyLegacyTokenAsync`),
-so a website session started on gama-api before the switch keeps working until the token expires (about 30 days).
-Removing it signs those users out; it goes once no such session can still be valid.
-
-**Why no wrapping.** The natural design would be to mint a gamatrain-back token and hand back some
-combination of the two. Instead, gamatrain-back adapts to gama-api's token instead of the other way
-around: `ITokenService.VerifyLegacyTokenAsync` (`IdentityService.cs`) validates an incoming gama-api
-JWT directly and resolves it to the local user already linked by `CoreId`. The frontend ends up
-holding exactly one token, identical to what it already gets from gama-api today, usable unchanged
-against **both** backends. gama-api needs zero code changes, since it never sees anything but its
-own token in its own format.
-
-**Signature verification is real, not skipped — this requires a shared secret.** Both
-JWT-accepting code paths (`VerifyLegacyTokenAsync`, `SyncLegacyAuthAsync`) go through one shared
-helper, `IdentityService.ValidateLegacyJwtAsync`, which checks issuer, audience, expiry, **and** the
-token's HS256 signature against `Core:JwtSigningSecret`. Without real signature verification, anyone
-could hand-craft a JSON object with the right issuer/audience/expiry/`user_id` claims and a garbage
-signature and it would be accepted as genuine — a full account-takeover path for any user who's ever
-been linked via `CoreId`. (Earlier revisions of this bridge, and the removed `tokens/old` endpoint
-before it was deleted, skipped signature validation entirely — `Core:JwtSigningSecret` must be
-the real HS256 key gama-api signs with, obtained from their team out-of-band; it is **not**
-populated in the tracked `appsettings.json`, empty by default per the repo's "never commit a real
-secret" rule, and every legacy-JWT code path fails closed — rejects the token — until it's set.)
-
-**Trade-offs of this approach** (accepted deliberately, worth knowing if debugging a legacy-bridge
-session):
-- **Session lifetime is gama-api's, not ours.** A legacy-bridge session lives until the JWT's own
-  `exp` claim (~30 days per observed samples), not the configurable
-  `IdentityOptions:Tokens:ApiDataProtectorTokenProviderOptions:TokenLifespan` that governs normal
-  opaque-token sessions.
-- **`tokens/revoke` cannot end a legacy-bridge session early.** JWTs are self-contained/stateless —
-  there is no server-side store *here* to invalidate. Native opaque-token sessions revoke exactly as
-  before. Since 2026-11-23 there is no route that ends a website session holding a gama-api JWT early
-  (`legacy-auth/logout` was removed): the website just forgets the token, and it expires on its own.
+Until gama-api was shut down the website could hold a gama-api JWT. `LegacyAuthBridgeController` (`api/v1/legacy-auth`),
+which proxied gama-api's `/users/*` endpoints, and the MCP's gama-api sign-in were removed on 2026-11-23. The last
+piece, `TokenAuthenticationHandler` accepting a raw gama-api JWT (`ITokenService.VerifyLegacyTokenAsync`, checked by
+`IdentityService.ValidateLegacyJwtAsync` against `Core:JwtSigningSecret` and matched to a local user by `CoreId`), was
+removed on 2026-12-01: such a token is now just not a token here, and the request is unauthenticated. Nothing on this
+backend signs in to gama-api or accepts its tokens.
 
 **Revocation** — `POST /api/v1/identities/tokens/revoke` (`[Permission(policy: null)]`, i.e.
 requires being authenticated first) invalidates the current token

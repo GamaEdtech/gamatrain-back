@@ -16,8 +16,8 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
 
     /// <summary>
     /// The admin panel's lookup lists from this backend's copy (boards, grades, subjects, courses, classifications, topics,
-    /// papers, extra file types, variants). Changes are refused (<c>notNative</c>) while <c>Migration:WriteRoutes:Types</c> is
-    /// not <c>Native</c>. See docs/architecture/legacy-migration.md, "Types".
+    /// papers, extra file types, variants). Read only: changes are refused (<c>curriculumNative</c>), as they are made in
+    /// Admin › Curriculum. See docs/business/curriculum.md.
     /// </summary>
     [Common.DataAnnotation.Area(nameof(Admin), "Admin")]
     [Route("api/v{version:apiVersion}/[area]/[controller]")]

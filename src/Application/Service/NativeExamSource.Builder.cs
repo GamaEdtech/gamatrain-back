@@ -24,8 +24,8 @@ namespace GamaEdtech.Application.Service
     using Void = Common.Data.Void;
 
     /// <summary>
-    /// Exam building for the MCP (the teacher's draft exam, its questions and images, publishing), on this backend's tables
-    /// once <c>Migration:WriteRoutes:Exams</c> is <c>Native</c>. The caller is <c>UserId</c> on each request (the MCP's own
+    /// Exam building for the MCP (the teacher's draft exam, its questions and images, publishing), on this backend's tables.
+    /// The caller is <c>UserId</c> on each request (the MCP's own
     /// signed-in user); every change needs the caller to own the exam or question. A draft is status 6, as on gama-api; the
     /// owner publishing it makes it 7 (public), and an admin confirming it (1) publishes the owner's own questions in it
     /// (<c>ExamAdminService.SetExamStatusAsync</c>). See docs/business/exams-migration.md, "Native exam building".
@@ -140,7 +140,7 @@ namespace GamaEdtech.Application.Service
                     return Failed<IEnumerable<ExamImportDraftQuestionDto>>("accessDenied");
                 }
 
-                List<long> ids = [.. ExamCopyService.QuestionIdsOf(exam.QuestionIds)];
+                List<long> ids = [.. ContentFields.QuestionIdsOf(exam.QuestionIds)];
                 var questions = await uow.GetRepository<ExamQuestion>().GetManyQueryable(t => ids.Contains(t.Id)).ToDictionaryAsync(t => t.Id);
                 return new(OperationResult.Succeeded)
                 {
@@ -159,7 +159,7 @@ namespace GamaEdtech.Application.Service
             {
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
                 return await OwnExamAsync(uow, requestDto.Id, requestDto.UserId, tracking: false) is { } exam
-                    ? new(OperationResult.Succeeded) { Data = [.. ExamCopyService.QuestionIdsOf(exam.QuestionIds)] }
+                    ? new(OperationResult.Succeeded) { Data = [.. ContentFields.QuestionIdsOf(exam.QuestionIds)] }
                     : Failed<IEnumerable<long>>("accessDenied");
             }
             catch (Exception exc)
@@ -505,7 +505,7 @@ namespace GamaEdtech.Application.Service
                     return Failed<Void>("accessDenied");
                 }
 
-                var count = ExamCopyService.QuestionIdsOf(exam.QuestionIds).Count();
+                var count = ContentFields.QuestionIdsOf(exam.QuestionIds).Count();
                 if (count == 0)
                 {
                     return Failed<Void>("minimumTests");
@@ -640,7 +640,7 @@ namespace GamaEdtech.Application.Service
                 Level = exam.Level is > 0 ? exam.Level : null,
                 NegativeMarking = exam.ScoreType == 2,
                 PastPaperId = PaperOf(exam.Metadata),
-                QuestionIds = [.. ExamCopyService.QuestionIdsOf(exam.QuestionIds)],
+                QuestionIds = [.. ContentFields.QuestionIdsOf(exam.QuestionIds)],
                 Owner = exam.OwnerUserId == userId,
                 Status = exam.Status,
             };

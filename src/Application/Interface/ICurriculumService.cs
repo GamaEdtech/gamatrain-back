@@ -7,8 +7,7 @@ namespace GamaEdtech.Application.Interface
 
     /// <summary>
     /// What the curriculum model answers: a board's filter panel, the topics a tab brings in through the links, and a page's
-    /// SEO title and description. In phase 1 only the admin's previews use it; the search and the pages switch to it through
-    /// <c>Migration:Routes:Curriculum</c> (Shadow, then Native) in phase 3. See docs/business/curriculum.md.
+    /// SEO title and description. The admin's previews, the search and the pages use it. See docs/business/curriculum.md.
     /// </summary>
     [Injectable]
     public interface ICurriculumService

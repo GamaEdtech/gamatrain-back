@@ -16,7 +16,7 @@ namespace GamaEdtech.Domain.Entity
     /// answer per question, as gama-api stores them ("question:choice,..."). The id is gama-api's own.
     /// </summary>
     [Table(nameof(ExamAnswerSheet))]
-    public class ExamAnswerSheet : IEntity<ExamAnswerSheet, long>, IExamCopyRow
+    public class ExamAnswerSheet : IEntity<ExamAnswerSheet, long>
     {
         /// <summary>gama-api's <c>azmoon_results.id</c>.</summary>
         [System.ComponentModel.DataAnnotations.Key]

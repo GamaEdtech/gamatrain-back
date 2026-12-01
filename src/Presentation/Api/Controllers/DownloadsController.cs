@@ -33,30 +33,13 @@ namespace GamaEdtech.Presentation.Api.Controllers
         {
             try
             {
-                var token = TokenAuthenticationHandler.GetTokenFromHeader(Request);
-                if (string.IsNullOrEmpty(token))
-                {
-                    return Ok<DownloadContentResponseViewModel>(new(new Error { Message = "Missing Authorization token" }));
-                }
-
                 var result = await contentDeliveryService.Value.DownloadContentAsync(new DownloadContentRequestDto
                 {
                     UserId = User.UserId(),
-                    Token = token,
                     Id = request.Id.GetValueOrDefault(),
                     ContentType = request.ContentType!,
                     FileId = request.FileId,
                 });
-
-                if (result.Data?.LegacyAuthRejected == true)
-                {
-                    // gama-api rejected the caller's own forwarded legacy token while resolving the download -
-                    // same failure shape, and same scoped exception to this API's usual "always 200, check
-                    // succeeded/errors" convention, as IdentitiesController.GetDashboard - see
-                    // DownloadContentResponseDto.LegacyAuthRejected. Any charge already made was already
-                    // reversed before this response was built.
-                    return Unauthorized<DownloadContentResponseViewModel>(new(new Error { Message = "Legacy session no longer valid" }));
-                }
 
                 return Ok<DownloadContentResponseViewModel>(new(result.Errors)
                 {
@@ -82,8 +65,7 @@ namespace GamaEdtech.Presentation.Api.Controllers
             }
         }
 
-        /// <summary>Which of a past paper's pdf/word/answer files the caller already owns (gama-api's own paid flags), so the paper
-        /// page can mark them owned before a click. Per user, so never cached; the paper's public data comes from the cached
+        /// <summary>Which of a past paper's files the caller already owns, so the paper page can mark them owned before a click. Per user, so never cached; the paper's public data comes from the cached
         /// <c>Search/papers/{id}</c> instead.</summary>
         [HttpGet("papers/{id:long}/owned"), Produces(typeof(ApiResponse<PaperOwnershipResponseViewModel>))]
         [Permission(policy: null)]
@@ -92,18 +74,7 @@ namespace GamaEdtech.Presentation.Api.Controllers
             try
             {
                 Response.Headers.CacheControl = "private,no-store";
-                var token = TokenAuthenticationHandler.GetTokenFromHeader(Request);
-                if (string.IsNullOrEmpty(token))
-                {
-                    return Ok<PaperOwnershipResponseViewModel>(new(new Error { Message = "Missing Authorization token" }));
-                }
-
-                var result = await contentDeliveryService.Value.GetPaperOwnershipAsync(User.UserId(), token, id);
-                if (result.Data?.LegacyAuthRejected == true)
-                {
-                    // Same scoped exception to the "always 200" convention as Download above.
-                    return Unauthorized<PaperOwnershipResponseViewModel>(new(new Error { Message = "Legacy session no longer valid" }));
-                }
+                var result = await contentDeliveryService.Value.GetPaperOwnershipAsync(User.UserId(), id);
 
                 return Ok<PaperOwnershipResponseViewModel>(new(result.Errors)
                 {

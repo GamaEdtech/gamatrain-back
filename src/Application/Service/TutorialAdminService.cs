@@ -24,7 +24,7 @@ namespace GamaEdtech.Application.Service
     using static GamaEdtech.Common.Core.Constants;
 
     public sealed class TutorialAdminService(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor,
-        Lazy<ILogger<TutorialAdminService>> logger, Lazy<IMigrationRouter> migrationRouter, Lazy<IFileService> fileService,
+        Lazy<ILogger<TutorialAdminService>> logger, Lazy<IFileService> fileService,
         Lazy<ICacheProvider> cacheProvider, Lazy<IAiService> aiService)
         : ServiceBase<TutorialAdminService>(unitOfWorkProvider, httpContextAccessor, logger), ITutorialAdminService
     {
@@ -166,11 +166,6 @@ namespace GamaEdtech.Application.Service
         {
             try
             {
-                if (NotNative<long>() is { } refused)
-                {
-                    return refused;
-                }
-
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
                 var checkedEdit = await CheckAsync(uow, requestDto);
                 if (checkedEdit.Errors is not null)
@@ -206,11 +201,6 @@ namespace GamaEdtech.Application.Service
         {
             try
             {
-                if (NotNative<bool>() is { } refused)
-                {
-                    return refused;
-                }
-
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
                 var tutorial = await uow.GetRepository<Tutorial>().GetManyQueryable(t => t.Id == id, tracking: true).FirstOrDefaultAsync();
                 if (tutorial is null)
@@ -249,11 +239,6 @@ namespace GamaEdtech.Application.Service
         {
             try
             {
-                if (NotNative<bool>() is { } refused)
-                {
-                    return refused;
-                }
-
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
                 var tutorial = await uow.GetRepository<Tutorial>().GetManyQueryable(t => t.Id == id, tracking: true).FirstOrDefaultAsync();
                 if (tutorial is null)
@@ -278,11 +263,6 @@ namespace GamaEdtech.Application.Service
         {
             try
             {
-                if (NotNative<bool>() is { } refused)
-                {
-                    return refused;
-                }
-
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
                 var repository = uow.GetRepository<Tutorial>();
                 var tutorial = await repository.GetManyQueryable(t => t.Id == id, tracking: true).FirstOrDefaultAsync();
@@ -313,11 +293,6 @@ namespace GamaEdtech.Application.Service
         {
             try
             {
-                if (NotNative<TutorialKeywordsDto>() is { } refused)
-                {
-                    return refused;
-                }
-
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
                 var tutorial = await uow.GetRepository<Tutorial>().GetManyQueryable(t => t.Id == id, tracking: true).FirstOrDefaultAsync();
                 if (tutorial is null)
@@ -348,7 +323,7 @@ namespace GamaEdtech.Application.Service
                     return new(OperationResult.Failed) { Errors = [new() { Message = "The AI's answer had no keywords.", Reference = "noKeywords" }] };
                 }
 
-                tutorial.Keywords = TutorialImportService.JoinKeywords(found.Keywords);
+                tutorial.Keywords = ContentFields.JoinKeywords(found.Keywords);
                 _ = await uow.SaveChangesAsync();
                 return new(OperationResult.Succeeded) { Data = found };
             }
@@ -458,7 +433,7 @@ namespace GamaEdtech.Application.Service
             tutorial.TopicOrder = topicOrder;
             if (edit.Keywords is not null)
             {
-                var keywords = TutorialImportService.JoinKeywords(edit.Keywords);
+                var keywords = ContentFields.JoinKeywords(edit.Keywords);
                 tutorial.Keywords = keywords.Length > 0 ? keywords : null;
             }
         }
@@ -557,13 +532,6 @@ namespace GamaEdtech.Application.Service
             (topics ?? string.Empty).Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .Select(t => int.TryParse(t, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : 0).Where(t => t > 0);
 
-        private ResultData<T>? NotNative<T>() =>
-            migrationRouter.Value.GetWriteRoute(MigrationDomain.Tutorials) == MigrationRoute.Native
-                ? null
-                : new(OperationResult.NotValid)
-                {
-                    Errors = [new() { Message = "Tutorials are edited on gama-api until Migration:WriteRoutes:Tutorials is Native.", Reference = "notNative" }],
-                };
 
         private static ResultData<T> NotFound<T>() => new(OperationResult.NotFound) { Errors = [new() { Message = "The tutorial does not exist.", Reference = "notFound" }] };
     }

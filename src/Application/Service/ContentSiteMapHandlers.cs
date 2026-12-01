@@ -59,10 +59,9 @@ namespace GamaEdtech.Application.Service
     }
 
     /// <summary>
-    /// The curriculum model's landing pages (<c>/boards/{board}/{level}/{subject}</c>), only once the website reads the model
-    /// (<c>Migration:Routes:Curriculum.Website</c> Native). Ids are offset per level of the page so each URL has its own.
+    /// The curriculum model's landing pages (<c>/boards/{board}/{level}/{subject}</c>). Ids are offset per level of the page so each URL has its own.
     /// </summary>
-    public sealed class CurriculumSiteMapHandler(Lazy<IMigrationRouter> migrationRouter) : ISiteMapHandler
+    public sealed class CurriculumSiteMapHandler : ISiteMapHandler
     {
         private const string Separator = "/";
         private const long LevelOffset = 1_000_000;
@@ -73,11 +72,6 @@ namespace GamaEdtech.Application.Service
         public IQueryable<SiteMapItemDto> GetSiteMapData([NotNull] IUnitOfWork uow)
         {
             var boards = uow.GetRepository<Domain.Entity.Curriculum.CurriculumBoard, int>().GetManyQueryable(t => t.IsEnabled);
-            if (migrationRouter.Value.GetRoute(MigrationDomain.Curriculum, MigrationFeatures.Website) != MigrationRoute.Native)
-            {
-                boards = boards.Where(t => false);
-            }
-
             var levels = uow.GetRepository<Domain.Entity.Curriculum.CurriculumQualification, int>().GetManyQueryable();
             var subjects = uow.GetRepository<Domain.Entity.Curriculum.CurriculumSyllabus, int>().GetManyQueryable();
             var boardPages = boards.Select(t => new SiteMapItemDto { Id = t.Id, Path1 = t.Slug, LastModifyDate = t.LastModifyDate ?? t.CreationDate });

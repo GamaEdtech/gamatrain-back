@@ -5,7 +5,6 @@
 The `src/Test` project (`GamaEdtech.Test.csproj`) contains 2 test classes across ~174 lines total:
 
 - `src/Test/Application/IdentityServiceUnitTest.cs` — class `IdentityControllerUnitTest` (136 lines), 6 test methods covering registration: success, empty email/password, password-too-short, duplicate email.
-- `src/Test/Infrastructure/Core/CoreProviderUnitTest.cs` — 1 test method (`ValidateTestAsync`) calling `ICoreProvider`.
 - `src/Test/Core/EnumerationExtensionsTests.cs` — pure in-memory tests of `TryGetFromNameOrValue` (name, numeric value, out-of-range/unknown input) for a byte-keyed smart enum; no database needed.
 - `src/Test/Application/ReferralTermsTests.cs` — pure tests of the teacher invite program rules (2026-10-21): admin percent clamping and defaults, offer expiry (0 = never), the percent locked on join (offer's while open, current setting after), payment USD value, the share, invited-user short names and code/identity normalization; no database needed.
 - `src/Test/Application/ExamPageSamplesTests.cs` — pure tests of the public exam page's sample questions (2026-10-24): the correct option and worked answer are never copied, HTML is sanitized, locked/empty/unidentified questions are skipped, exam order is kept, and question/paper ids are read from gama-api's strings or numbers; no database or gama-api call.

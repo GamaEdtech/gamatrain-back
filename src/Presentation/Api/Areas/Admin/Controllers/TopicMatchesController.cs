@@ -19,8 +19,7 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
 
     /// <summary>
     /// The review of the suggested matches between GAMA's topics and other boards' (gama-api's topic matching). Approving one
-    /// links the two topics, so each board's paper and tutorial lists also show the other's. Changes are refused
-    /// (<c>notNative</c>) until <c>Migration:WriteRoutes:Types.TopicMatches</c> and the types' writes are <c>Native</c>. See
+    /// links the two topics, so each board's paper and tutorial lists also show the other's. See
     /// docs/business/tutorials.md, "Topic matching".
     /// </summary>
     [Common.DataAnnotation.Area(nameof(Admin), "Admin")]
