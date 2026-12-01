@@ -102,8 +102,8 @@ namespace GamaEdtech.Test.Application
                 Item(6530, LegacyTaxonomyKinds.Subject, "In a course", 1, $"5,{Primary}"),
                 Item(10401, LegacyTaxonomyKinds.Topic, "Number", 1, $"{Maths}"));
 
-            var boards = await native.GetBoardsAsync();
-            Assert.Equal([new(Cambridge, "Cambridge"), new(Edexcel, "Edexcel")], boards.Data!);
+            var boards = await native.GetTypeItemsAsync(new() { Type = "section" });
+            Assert.Equal([Cambridge, Edexcel], boards.Data!.Select(t => t.Id));
 
             // Ordered by list order, not by id; the title is trimmed only for the MCP options, as gama-api's proxy does.
             var grades = await native.GetTypeItemsAsync(new() { Type = "base", SectionId = Cambridge });

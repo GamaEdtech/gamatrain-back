@@ -42,14 +42,6 @@ namespace GamaEdtech.Application.Service
         };
 
 
-        public async Task<ResultData<IEnumerable<KeyValuePair<int, string?>>>> GetBoardsAsync()
-        {
-            var items = await GetTypeItemsAsync(new() { Type = "section" });
-            return items.OperationResult is OperationResult.Succeeded
-                ? new(OperationResult.Succeeded) { Data = [.. items.Data!.Select(t => new KeyValuePair<int, string?>(t.Id, t.Title))] }
-                : new(items.OperationResult) { Errors = items.Errors };
-        }
-
         public async Task<ResultData<IEnumerable<ExamImportOptionDto>>> GetExamOptionsAsync([NotNull] ExamImportOptionsRequestDto requestDto)
         {
             if (!ExamOptions.TryGetValue(requestDto.Kind, out var option))

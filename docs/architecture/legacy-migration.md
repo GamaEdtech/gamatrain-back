@@ -17,7 +17,8 @@ nothing may: data copied from it is owned and edited here.
   related rows of such a page are refused.
 - **The copies from gama-api's database**: `ILegacyDatabaseReader` (MySQL, `Migration:LegacyDatabase`) and the jobs
   that used it: `ImportPastPapers`, `ImportPastPaperPurchases`, `ImportTutorials`, `ImportTopicMatches`, `ImportExams`
-  and `SyncLegacyTaxonomy`. On start-up their Hangfire entries are removed (`RecurringJob.RemoveIfExists`).
+  and `SyncLegacyTaxonomy`, and `SyncCoreBoards` (it copied gama-api's boards into `Boards`; boards come from the
+  curriculum). On start-up their Hangfire entries are removed (`RecurringJob.RemoveIfExists`).
 - **The curriculum copy's job and button**: `CopyCurriculum` (daily) and `POST admin/curriculum/copy`. They were already
   refused once the curriculum was edited here; running the copy now would overwrite those edits. The copy itself
   (`ICurriculumCopyService.CopyAsync`) is kept only because the tests fill the model with it.

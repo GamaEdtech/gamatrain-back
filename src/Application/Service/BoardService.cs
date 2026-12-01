@@ -15,8 +15,6 @@ namespace GamaEdtech.Application.Service
     using GamaEdtech.Common.Service;
     using GamaEdtech.Data.Dto.Board;
     using GamaEdtech.Domain.Entity;
-    using GamaEdtech.Domain.Entity.Identity;
-    using GamaEdtech.Infrastructure.Interface;
 
     using Microsoft.AspNetCore.Http;
     using Microsoft.EntityFrameworkCore;
@@ -26,7 +24,7 @@ namespace GamaEdtech.Application.Service
     using static GamaEdtech.Common.Core.Constants;
 
     public class BoardService(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor, Lazy<IStringLocalizer<BoardService>> localizer
-        , Lazy<ILogger<BoardService>> logger, Lazy<ITaxonomySource> taxonomySource)
+        , Lazy<ILogger<BoardService>> logger)
         : LocalizableServiceBase<BoardService>(unitOfWorkProvider, httpContextAccessor, localizer, logger), IBoardService
     {
         public async Task<ResultData<ListDataSource<BoardsDto>>> GetBoardsAsync(ListRequestDto<Board>? requestDto = null)
@@ -172,42 +170,6 @@ namespace GamaEdtech.Application.Service
             catch (ReferenceConstraintException)
             {
                 return new(OperationResult.NotValid) { Errors = [new() { Message = Localizer.Value["BoardCantBeRemoved"], },] };
-            }
-            catch (Exception exc)
-            {
-                Logger.Value.LogException(exc);
-                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message, },] };
-            }
-        }
-
-        public async Task<ResultData<bool>> SyncCoreBoardsAsync()
-        {
-            try
-            {
-                var boards = await taxonomySource.Value.GetBoardsAsync();
-                if (boards.Data is null)
-                {
-                    return new(OperationResult.Failed)
-                    {
-                        Data = false,
-                        Errors = boards.Errors,
-                    };
-                }
-
-                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
-                var repository = uow.GetRepository<Board, int>();
-                var lst = await repository.GetManyQueryable().Select(t => t.Code).ToListAsync();
-                var now = DateTimeOffset.UtcNow;
-
-                repository.AddRange(boards.Data.Where(t => !lst.Contains(t.Key)).Select(t => new Board
-                {
-                    Title = t.Value,
-                    Code = t.Key,
-                    CreationDate = now,
-                    CreationUserId = ApplicationUser.DefaultUserId,
-                }));
-                _ = await uow.SaveChangesAsync();
-                return new(OperationResult.Succeeded) { Data = true };
             }
             catch (Exception exc)
             {
