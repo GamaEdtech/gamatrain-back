@@ -1,6 +1,7 @@
 namespace GamaEdtech.Test.Application
 {
     using GamaEdtech.Application.Service;
+    using GamaEdtech.Domain.Enumeration;
 
     using Xunit;
 
@@ -27,6 +28,31 @@ namespace GamaEdtech.Test.Application
             // Paper 45830's extra file: an 8-page PDF whose type is free (multiplier 0), shown at 0.
             Assert.Equal(0, PastPaperPricing.Price(BasePrices, "pdf", 8, 4, PastPaperPricing.ExtraTypeMultiplier("{\"price_multiplier\":0}")));
             Assert.Equal(30, PastPaperPricing.Price(BasePrices, "pdf", 8, 4, PastPaperPricing.ExtraTypeMultiplier(null)));
+        }
+
+        [Theory]
+        [InlineData(4, null, 4)]   // uploaded here: no gama-api length, its own pages
+        [InlineData(null, 6, 6)]   // copied from gama-api: its length, as before
+        [InlineData(4, 6, 6)]
+        [InlineData(null, null, null)]
+        public void AnExtraFileIsPricedByItsLengthElseItsOwnPages(int? ownPages, int? length, int? expected) =>
+            Assert.Equal(expected, PastPaperTypePrices.Pages(PastPaperFileKind.Extra, ownPages, length, 14));
+
+        [Fact]
+        public void TheOwnFilesKeepTheirPages()
+        {
+            Assert.Equal(14, PastPaperTypePrices.Pages(PastPaperFileKind.Question, 14, null, 14));
+            Assert.Equal(14, PastPaperTypePrices.Pages(PastPaperFileKind.QuestionWord, null, null, 14));
+            Assert.Equal(9, PastPaperTypePrices.Pages(PastPaperFileKind.Answer, 9, null, 14));
+        }
+
+        [Fact]
+        public void ASolvedPaperUploadedHereIsNotFree()
+        {
+            // A 4-page solved paper PDF added to a new paper (referee score A): its type's base 50, multiplier 1.5. Priced by
+            // its missing length it was 0, shown free.
+            var pages = PastPaperTypePrices.Pages(PastPaperFileKind.Extra, 4, null, 10);
+            Assert.Equal(30, PastPaperPricing.Price(50, "pdf", pages, 4, 1.5m));
         }
 
         [Theory]

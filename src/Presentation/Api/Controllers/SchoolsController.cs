@@ -355,6 +355,11 @@ namespace GamaEdtech.Presentation.Api.Controllers
                 Add(new BoardIdContainsSpecification(request.Boards));
             }
 
+            if (request.BoardCodes is not null)
+            {
+                Add(new BoardCodeContainsSpecification(request.BoardCodes));
+            }
+
             if (request.Tuition is not null)
             {
                 Add(new TuitionSpecification(request.Tuition.Start, request.Tuition.End));
@@ -933,6 +938,7 @@ namespace GamaEdtech.Presentation.Api.Controllers
                         ZipCode = request.ZipCode,
                         Tags = request.Tags,
                         Boards = request.Boards,
+                        BoardCodes = request.BoardCodes,
                         DefaultImageId = request.DefaultImageId,
                         Tuition = request.Tuition,
                         Description = request.Description,
@@ -989,6 +995,7 @@ namespace GamaEdtech.Presentation.Api.Controllers
                         ZipCode = request.ZipCode,
                         Tags = request.Tags,
                         Boards = request.Boards,
+                        BoardCodes = request.BoardCodes,
                         DefaultImageId = request.DefaultImageId,
                         Tuition = request.Tuition,
                         Description = request.Description,
@@ -1045,6 +1052,7 @@ namespace GamaEdtech.Presentation.Api.Controllers
                         ZipCode = request.ZipCode,
                         Tags = request.Tags,
                         Boards = request.Boards,
+                        BoardCodes = request.BoardCodes,
                         Tuition = request.Tuition,
                         Description = request.Description,
                         Comment = request.Comment is null ? null : new()
@@ -1201,6 +1209,7 @@ namespace GamaEdtech.Presentation.Api.Controllers
                     WebSite = dto.WebSite,
                     ZipCode = dto.ZipCode,
                     Boards = dto.Boards,
+                    BoardCodes = dto.BoardCodes,
                     Tuition = dto.Tuition,
                     Description = dto.Description,
                     LocalizedValues = dto.LocalizedValues?.Select(t => new SchoolLocalizedValueViewModel
