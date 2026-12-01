@@ -82,7 +82,8 @@ claims to the contrary — see `ANALYZE.md` §2).
 - `LinkPastPaperPurchases` (daily 01:15) only reads this database and turns the purchases copied from gama-api into
   ownership once their buyer has an account. See `docs/business/past-papers.md`.
 - The copies from gama-api (`ImportPastPapers`, `ImportPastPaperPurchases`, `ImportTutorials`, `ImportTopicMatches`,
-  `ImportExams`, `SyncLegacyTaxonomy`) and `CopyCurriculum` were removed on 2026-12-01; start-up removes their Hangfire
+  `ImportExams`, `SyncLegacyTaxonomy`), `CopyCurriculum` and `SyncCoreBoards` (boards come from the curriculum) were
+  removed on 2026-12-01; start-up removes their Hangfire
   entries. See `docs/architecture/legacy-migration.md`.
 - Recurring jobs registered in `ConfigureCore` (`src/Presentation/Api/Startup.cs:226-234`):
 
@@ -92,7 +93,6 @@ claims to the contrary — see `ANALYZE.md` §2).
   | `UpdateSchoolCommentReactions` | `ISchoolService.UpdateSchoolCommentReactionsAsync(null)` | Daily 00:05 |
   | `UpdatePostReactions` | `IPostService.UpdatePostReactionsAsync(null)` | Daily 00:10 |
   | `RemoveOldRejectedSchoolImages` | `ISchoolService.RemoveOldRejectedSchoolImagesAsync()` | Daily 00:15 |
-  | `SyncCoreBoards` | `IBoardService.SyncCoreBoardsAsync()` | Daily 00:20 (a prior job `FetchCoreBoards` is explicitly removed at line 230 before this one is added) |
   | `UpdateOrphanUsers` | `IIdentityService.UpdateOrphanUsersAsync()` | Daily 00:25 |
   | `GenerateSiteMap` | `IGlobalService.GenerateSiteMapAsync()` | Daily 00:30 |
   | `UpdatePostCommentReactions` | `IPostService.UpdatePostCommentReactionsAsync(null)` | Daily 00:35 |

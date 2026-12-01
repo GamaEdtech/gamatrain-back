@@ -15,9 +15,6 @@ namespace GamaEdtech.Infrastructure.Interface
     [Injectable]
     public interface ITaxonomySource
     {
-        /// <summary>Every board, as its gama-api id and title.</summary>
-        Task<ResultData<IEnumerable<KeyValuePair<int, string?>>>> GetBoardsAsync();
-
         /// <summary>The options of one kind (board, grade, course, subject, topic, paper, classification) under a parent.</summary>
         Task<ResultData<IEnumerable<ExamImportOptionDto>>> GetExamOptionsAsync([NotNull] ExamImportOptionsRequestDto requestDto);
 

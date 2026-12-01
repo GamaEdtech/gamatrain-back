@@ -109,7 +109,7 @@ be treated as "someone already fixed this."
   to it: the migration switch (`IMigrationRouter`, `Migration:Routes`/`WriteRoutes`, the shadow comparison),
   `CoreProvider` and the gama-api download provider, the MySQL reader of gama-api's database and its copy jobs
   (`ImportPastPapers`, `ImportPastPaperPurchases`, `ImportTutorials`, `ImportTopicMatches`, `ImportExams`,
-  `SyncLegacyTaxonomy`), the `CopyCurriculum` job and button, and the acceptance of gama-api JWTs as bearer tokens.
+  `SyncLegacyTaxonomy`, `SyncCoreBoards`), the `CopyCurriculum` job and button, and the acceptance of gama-api JWTs as bearer tokens.
   Services call their native source directly, and every admin screen writes here (no more `notNative`). A search of a
   type only gama-api had (multimedia, Q&A) answers no rows; downloads serve past papers only. Kept on purpose: the lookup
   lists (`LegacyTaxonomy*`, still what content stores ids of, written by `CurriculumMirror`), the daily purchase link

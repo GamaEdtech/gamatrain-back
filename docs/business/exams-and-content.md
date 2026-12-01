@@ -28,9 +28,8 @@ So a Subject can span multiple Grades and a Topic can belong to multiple
 Subjects — it's a network, not a strict tree, below the Board level.
 `BoardService`, `GradeService`, `SubjectService`, `TopicService` each expose
 uniform list/get/upsert/remove methods with no special business rules
-beyond CRUD, except `BoardService.SyncCoreBoardsAsync`
-(`BoardService.cs:183`), which syncs boards from an external "Core"
-provider.
+beyond CRUD. (`BoardService.SyncCoreBoardsAsync`, the daily copy of gama-api's
+boards, was removed on 2026-12-01: boards come from the curriculum.)
 
 ## Questions
 
