@@ -39,7 +39,8 @@ namespace GamaEdtech.Presentation.Api.Controllers
     [Route("api/v{version:apiVersion}/[controller]")]
     [ApiVersion("1.0")]
     public class IdentitiesController(Lazy<ILogger<IdentitiesController>> logger, Lazy<IIdentityService> identityService, Lazy<IReferralService> referralService
-        , Lazy<IEndpointDataSource> endpointDataSource, Lazy<IProfileProgressService> profileProgressService)
+        , Lazy<IEndpointDataSource> endpointDataSource, Lazy<IProfileProgressService> profileProgressService
+        , Lazy<IPublicProfileContentService> publicProfileContentService)
         : ApiControllerBase<IdentitiesController>(logger)
     {
         [HttpPost("login"), Produces(typeof(ApiResponse<AuthenticationResponseViewModel>))]
@@ -738,6 +739,115 @@ namespace GamaEdtech.Presentation.Api.Controllers
                 Logger.Value.LogException(exc);
 
                 return Ok<PublicProfileResponseViewModel>(new(new Error { Message = exc.Message }));
+            }
+        }
+
+        [HttpGet("profiles/{handle}/content"), Produces(typeof(ApiResponse<PublicProfileContentResponseViewModel>))]
+        [Permission(policy: null)]
+        [AllowAnonymous]
+        [Display(Name = "Get Content of a Public Profile")]
+        public async Task<IActionResult<PublicProfileContentResponseViewModel>> GetPublicProfileContent(
+            [FromRoute] string handle, [NotNull, FromQuery] PublicProfileContentRequestViewModel request)
+        {
+            try
+            {
+                var result = await publicProfileContentService.Value.GetContentAsync(new()
+                {
+                    ProfileHandle = handle,
+                    UserId = User.UserId(),
+                    Limit = request.Limit,
+                });
+
+                return Ok<PublicProfileContentResponseViewModel>(new(result.Errors)
+                {
+                    Data = result.Data is null ? null : new()
+                    {
+                        TotalRecordsCount = result.Data.TotalRecordsCount,
+                        PastPaperCount = result.Data.PastPaperCount,
+                        ExamCount = result.Data.ExamCount,
+                        PostCount = result.Data.PostCount,
+                        PastPapers = result.Data.PastPapers.Select(t => new PublicProfilePastPaperViewModel
+                        {
+                            Id = t.Id,
+                            Title = t.Title,
+                            Slug = t.Slug,
+                            ThumbnailUri = t.ThumbnailUri,
+                            CreationDate = t.CreationDate,
+                            ViewCount = t.ViewCount,
+                            DownloadCount = t.DownloadCount,
+                            RefereeScore = t.RefereeScore,
+                        }).ToList(),
+                        Exams = result.Data.Exams.Select(t => new PublicProfileExamViewModel
+                        {
+                            Id = t.Id,
+                            Title = t.Title,
+                            Slug = t.Slug,
+                            ThumbnailUri = t.ThumbnailUri,
+                            CreationDate = t.CreationDate,
+                            ViewCount = t.ViewCount,
+                            ParticipantCount = t.ParticipantCount,
+                            QuestionCount = t.QuestionCount,
+                            DurationMinutes = t.DurationMinutes,
+                        }).ToList(),
+                        Posts = result.Data.Posts.Select(t => new PublicProfilePostViewModel
+                        {
+                            Id = t.Id,
+                            Title = t.Title,
+                            Slug = t.Slug,
+                            Summary = t.Summary,
+                            ImageUri = t.ImageUri,
+                            PublishDate = t.PublishDate,
+                            VisibilityType = t.VisibilityType,
+                            ViewCount = t.ViewCount,
+                            LikeCount = t.LikeCount,
+                        }).ToList(),
+                    },
+                });
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return Ok<PublicProfileContentResponseViewModel>(new(new Error { Message = exc.Message }));
+            }
+        }
+
+        [HttpGet("profiles/{handle}/related-teachers"), Produces(typeof(ApiResponse<PublicProfileRelatedTeachersResponseViewModel>))]
+        [Permission(policy: null)]
+        [AllowAnonymous]
+        [Display(Name = "Get Related Teachers of a Public Profile")]
+        public async Task<IActionResult<PublicProfileRelatedTeachersResponseViewModel>> GetPublicProfileRelatedTeachers(
+            [FromRoute] string handle, [NotNull, FromQuery] PublicProfileRelatedTeachersRequestViewModel request)
+        {
+            try
+            {
+                var result = await publicProfileContentService.Value.GetRelatedTeachersAsync(new()
+                {
+                    ProfileHandle = handle,
+                    UserId = User.UserId(),
+                    Limit = request.Limit,
+                });
+
+                return Ok<PublicProfileRelatedTeachersResponseViewModel>(new(result.Errors)
+                {
+                    Data = result.Data is null ? null : new()
+                    {
+                        TotalRecordsCount = result.Data.TotalRecordsCount,
+                        Teachers = result.Data.Teachers.Select(t => new PublicProfileListResponseViewModel
+                        {
+                            Avatar = t.Avatar,
+                            FullName = t.FullName,
+                            OnlineStatus = t.OnlineStatus,
+                            UserRateLevel = t.UserRateLevel,
+                            Skills = t.Skills,
+                            Handle = t.Handle,
+                        }).ToList(),
+                    },
+                });
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return Ok<PublicProfileRelatedTeachersResponseViewModel>(new(new Error { Message = exc.Message }));
             }
         }
 
