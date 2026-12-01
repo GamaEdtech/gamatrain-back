@@ -13,8 +13,7 @@ namespace GamaEdtech.Presentation.Api.Controllers
     using Microsoft.AspNetCore.Mvc;
 
     /// <summary>
-    /// A teacher's own past papers, answered as gama-api answers them (<c>data</c> as it sends it), from gama-api or this
-    /// backend as <c>Migration:Routes:PastPapers.Teacher</c> says. Per user, so never cached. See docs/business/past-papers.md,
+    /// A teacher's own past papers, answered in gama-api's old shape. Per user, so never cached. See docs/business/past-papers.md,
     /// "A teacher's own papers".
     /// </summary>
     [Route("api/v{version:apiVersion}/[controller]")]

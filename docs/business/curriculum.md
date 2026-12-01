@@ -13,21 +13,17 @@ Each phase is its own PR. Nothing visitors see changes before phase 4, and every
 |---|---|---|
 | P1 (this) | Tables, the admin API (`admin/curriculum`), the link rules, the SEO templates | no change |
 | P2 | A rerunnable copy job fills the tables from the lookup lists (each row keeps its old id in `LegacyId`), schools are linked, counts are checked | no change |
-| P3 | Filters and search answer from the model; `Migration:Routes:Curriculum` goes `Shadow` (old answer served, new one compared) | no change |
-| P4 | `Routes:Curriculum` → `Native`: the website reads the model; board, qualification and syllabus pages | changes |
-| P5 | `WriteRoutes:Curriculum` → `Native`: edits are made here only; the old lists are dropped weeks later | — |
+| P3 | Filters and search answer from the model (checked against the old answers first) | no change |
+| P4 | The website reads the model; board, qualification and syllabus pages | changes |
+| P5 | Edits are made here only; the old lists are dropped later | — |
 | P6 | Paper detection as data, new boards added by admins | — |
 | P9 | Schools pick and list boards from the model (by code); the boards list comes from the model | changes after the switch |
 
-`MigrationDomain.Curriculum` uses the same router as the move off gama-api (`docs/architecture/legacy-migration.md`):
-the Legacy side is the copied lookup lists, the Native side the `Curriculum*` tables. The tracked `appsettings.json`
-keeps both routes `Legacy`; rollback is setting them back. The migration only creates new tables (and seeds the
-default SEO templates), so it is safe to apply on a running site.
+Phases 3 to 5 were switched with the same router as the move off gama-api. Since 2026-12-01 the switch is gone and the
+model is always on: the website reads it and edits are made here only (see `docs/architecture/legacy-migration.md`).
 
-**Copied rows** (`LegacyId` set) are refused by the admin (`notNative`) until `WriteRoutes:Curriculum` is `Native`,
-because the copy job would overwrite the edit. Rows made here, and the board profile (filters, tab scopes, other-board
-order, series types, variant kinds, SEO templates), which is never copied, can always be edited, so a board can be set
-up before the switch. A copied row is never deleted: old links (`?board=6627`) and content point at it.
+**Copied rows** (`LegacyId` set) are edited like any other. A copied row is never deleted: old links (`?board=6627`) and
+content point at it.
 
 ## The model
 
@@ -90,12 +86,12 @@ Template syntax:
 
 ## The copy (phase 2)
 
-`ICurriculumCopyService.CopyAsync`, the Hangfire job `CopyCurriculum` (never scheduled; run it from `/hangfire` or with
-`POST admin/curriculum/copy`). It reads only this backend's own copies (`LegacyTaxonomyItems`, `LegacyTaxonomyRelations`,
+`ICurriculumCopyService.CopyAsync` filled the model once, before it was edited here. Its job (`CopyCurriculum`) and
+admin button (`POST admin/curriculum/copy`) were removed on 2026-12-01, since running it now would overwrite those edits;
+the code is kept only because the tests fill the model with it. It reads only this backend's own copies (`LegacyTaxonomyItems`, `LegacyTaxonomyRelations`,
 `SchoolBoards`, and the past papers for what they use) and writes only the curriculum tables, so it can run on a live
 site. It is **rerunnable**: copied rows are matched by their old id and only updated, never deleted because the source
-lost them (old links and content may still point at them). It is refused (`notNative`) once
-`WriteRoutes:Curriculum` is `Native`.
+lost them (old links and content may still point at them).
 
 | Source | Becomes |
 |---|---|
@@ -129,18 +125,13 @@ switch either; they still count as "left out" in the content part of the check.
 
 ## Reading the model (phase 3)
 
-**One switch for both sides:** `Migration:Routes:Curriculum.Website`.
-
-- **Content lists** (`search` past papers, study materials, Exam Hub and tutorials tabs, `search/papers`): on `Native` the
-  search marks the query it sends to the native sources (`CurriculumLinking.Flag`, never taken from a visitor), and they
+- **Content lists** (`search` past papers, study materials, Exam Hub and tutorials tabs, `search/papers`): the search marks the query it sends to the native sources (`CurriculumLinking.Flag`, never taken from a visitor), and they
   take their topic links from the model (`CurriculumLinking.PlanAsync`): one hop through GAMA, exact links, the board's
   tab scope, a unit with its chapters. Rows are ranked own → GAMA → each other board, then in the list's order, and
   each item carries `link_source` (`own`, `gama`, `otherBoard`) for the website's labels. Content still holds the lookup
-  ids, so the model is joined through each row's `LegacyId`. `Legacy` and `Shadow` keep gama-api's chain: the new links
-  differ on purpose, so a comparison would only report the decision. The search's cache key includes the route.
+  ids, so the model is joined through each row's `LegacyId`.
 - **Public read API** `api/v1/curriculum/...` (anonymous, cached five minutes). Every answer is
-  `{ native, data }`; the website uses `data` only when `native` is true and keeps its own code otherwise, so rollback
-  is setting the route back.
+  `{ native, data }`; `native` is always true since 2026-12-01 (it was the website's switch).
 
 | Endpoint | Answers |
 |---|---|
@@ -159,21 +150,17 @@ switch either; they still count as "left out" in the content part of the check.
   their topics as rows of `CurriculumContentTopics`. `LinkCurriculumContent` (every 15 minutes) works them out from the
   lookup ids for every row that is new or changed since its `CurriculumLinkDate`, in batches of 1000, each row once per
   run. The lookup ids stay as they are: they are what old links and gama-api's copies use.
-- **`Migration:WriteRoutes:Curriculum` = `Native`**: the copy refuses to run, the old lists' editor (`admin/types`) refuses
-  changes (`curriculumNative`; the website hides it), and approving a topic match also makes the curriculum's exact link
-  (taking it back removes it), so the review keeps working.
-- **Sitemap**: `sitemap-boards*.xml` lists the board, qualification and syllabus pages once
-  `Routes:Curriculum.Website` is `Native`.
-- **`GET api/v1/curriculum/status`**: `{ readNative, writeNative }`, for the website and the admin.
+- **Edits are made here only**: the old lists' editor (`admin/types`) refuses changes (`curriculumNative`; the website
+  hides it), and approving a topic match also makes the curriculum's exact link (taking it back removes it).
+- **Sitemap**: `sitemap-boards*.xml` lists the board, qualification and syllabus pages.
+- **`GET api/v1/curriculum/status`**: `{ readNative, writeNative }`, both always true since 2026-12-01.
 
-The order of the switch: run the copy and check it (missing 0); `Routes:Curriculum.Website` `Shadow`, then `Native`
-(visitors see the model); `WriteRoutes:Curriculum` `Native` (edits move to Admin › Curriculum). The old tables are
-dropped in a later, separate change, weeks after.
+The old lookup tables stay until the content moves onto the curriculum's own rows (see
+`docs/architecture/legacy-migration.md`).
 
 ## Paper detection (phase 6)
 
-When a paper is uploaded, its cover is read with the curriculum model first once `Routes:Curriculum.Website` is
-`Native` (`PastPaperDetectService.ReadWithCurriculum`), for any board that has a paper code template:
+When a paper is uploaded, its cover is read with the curriculum model first (`PastPaperDetectService.ReadWithCurriculum`), for any board that has a paper code template:
 
 - **The board:** its name or short name on the page.
 - **The printed code:** the board's template up to its session part, with the board's own syllabus codes in place of
@@ -188,7 +175,7 @@ in the admin with its codes, papers and sessions is detected without a code chan
 
 ## After the write switch (phase 7)
 
-What keeps working once `WriteRoutes:Curriculum` is `Native`:
+What keeps working now that the curriculum is edited here:
 
 - **New rows get lookup ids.** Every past paper, tutorial, exam, form and list still speaks the lookup lists' ids. So a
   board, level, syllabus, topic, paper or variant made or renamed in Admin › Curriculum is also written to
@@ -196,15 +183,11 @@ What keeps working once `WriteRoutes:Curriculum` is `Native`:
   order with units as seasons; a paper or variant reuses the board's item of that title. The row gets that id as its
   `LegacyId`. A board made in the admin then has papers, exams, tutorials, schools, filters, links and detection like
   any other, and `LinkCurriculumContent` places its content.
-- **It waits for the lists' own switch.** The curriculum's writes are refused (`typesNotNative`) until
-  `WriteRoutes:Types` is `Native`, so gama-api's copy can never bring an id that is made here.
 - **Schools.** Saving a school's boards also brings its `SchoolQualifications` in step (`SyncSchoolAsync`), so they no
   longer wait for the copy.
-- **New lookup items before the switch.** The copy runs daily, so items added on gama-api or in `admin/types` reach the
-  model until the switch (then it is refused, and nothing new can come from there).
 
-Switch order: `WriteRoutes:Types` → `Native`, then `WriteRoutes:Curriculum` → `Native`. Dropping the old tables is a
-separate change, weeks later.
+
+Dropping the old tables is a separate change (see `docs/architecture/legacy-migration.md`).
 
 ## Topic matching on the model (phase 8)
 
@@ -213,7 +196,7 @@ separate change, weeks later.
   (`TopicMatches.Kind`). Only an exact approval also writes gama-api's kind of link (`LegacyTaxonomyRelations`).
 - **The curriculum's link follows at once.** Approving creates the `CurriculumTopicLinks` row with the match's kind, and
   taking it back removes it, before the write switch too; the copy never makes a pair twice.
-- **The subjects compared come from the model.** Once `WriteRoutes:Curriculum` is `Native`, a GAMA syllabus is compared
+- **The subjects compared come from the model.** A GAMA syllabus is compared
   with every other board's syllabus of the same subject across boards (`CurriculumSyllabus.SubjectId`), and back
   (`CurriculumMatching`). A board added in the admin is matched as soon as its syllabi have their subject.
   `GamaSubjects` stays as the fallback for a syllabus with no subject, and goes with the old tables.
@@ -227,7 +210,7 @@ separate change, weeks later.
   `SchoolQualifications` (rows of other boards go, a qualification's too) and its `SchoolBoards` follow with the native
   boards of those codes, so both stay in step until the old tables go (`CurriculumMirror.SetSchoolBoardsAsync`). The old
   `Boards` (native ids) still work as before.
-- **Reading.** Once `Routes:Curriculum.Website` is `Native`, a school's page lists its curriculum boards (code, name, the
+- **Reading.** A school's page lists its curriculum boards (code, name, the
   native board's id where there is one). The school list filters by `BoardCodes` through `SchoolQualifications`, before
   the switch too.
 - **The boards list.** The website asks `curriculum/boards` instead of `boards` once the switch is on (the frontend's

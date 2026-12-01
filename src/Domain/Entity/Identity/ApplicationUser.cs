@@ -164,7 +164,7 @@ namespace GamaEdtech.Domain.Entity.Identity
         /// 7) - it just mirrors whatever gama-api reports, verbatim, never needing to interpret them itself.
         /// <b>Not the same concept as <see cref="Role"/>'s Teacher/Student values</b> - same words, unrelated
         /// mechanism: Role is this app's own RBAC (checked via User.IsInRole), Group is opaque data mirrored
-        /// from gama-api's own "Group" type via <c>CoreProvider.cs</c>'s <c>info?.Group.ValueOf&lt;int?&gt;()</c>.
+        /// from gama-api's own "Group" type (copied when gama-api was the sign-in).
         /// In practice Role.Teacher/Role.Student are essentially unassigned in real data - Group is what
         /// actually distinguishes teacher/student today. See docs/business/identity-and-access.md, "User type
         /// (ApplicationUser.Group)".

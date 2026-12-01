@@ -19,8 +19,7 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
 
     /// <summary>
     /// The admin panel's tutorials, on this backend's copy: the list, one tutorial, adding, editing, the status, deleting and
-    /// AI keywords. Changes are refused (<c>notNative</c>) while <c>Migration:WriteRoutes:Tutorials</c> is not <c>Native</c>.
-    /// Images in the content are uploaded through <c>EditorImages</c>. See docs/business/tutorials.md, "Admin".
+    /// AI keywords. Images in the content are uploaded through <c>EditorImages</c>. See docs/business/tutorials.md, "Admin".
     /// </summary>
     [Common.DataAnnotation.Area(nameof(Admin), "Admin")]
     [Route("api/v{version:apiVersion}/[area]/[controller]")]

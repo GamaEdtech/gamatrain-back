@@ -163,14 +163,6 @@ namespace GamaEdtech.Application.Service
             return file is null ? null : LegacyName(file);
         }
 
-        public async Task<IReadOnlyList<long>> GetFileIdsAsync(long paperId, IEnumerable<PastPaperFileKind> kinds)
-        {
-            List<byte> values = [.. kinds.Select(t => t.Value)];
-            var files = await UnitOfWorkProvider.Value.CreateUnitOfWork().GetRepository<PastPaperFile>()
-                .GetManyQueryable(t => t.PastPaperId == paperId && t.Size > 0).ToListAsync();
-            return [.. files.Where(t => values.Contains(t.Kind.Value)).Select(t => t.Id)];
-        }
-
         /// <summary>The price the paper page shows for this file (<c>PastPaperTypePrices</c>): by its document type, its pages
         /// (<see cref="PastPaperTypePrices.Pages"/>) and the multipliers.</summary>
         private static async Task<int> PriceAsync(IUnitOfWork uow, PastPaper paper, PastPaperFile file)

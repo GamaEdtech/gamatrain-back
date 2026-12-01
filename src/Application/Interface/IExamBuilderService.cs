@@ -11,8 +11,7 @@ namespace GamaEdtech.Application.Interface
 
     /// <summary>
     /// A teacher building exams over the REST API (the website's test maker, the exam bots): their draft, its questions and
-    /// publishing, and the question bank to pick from. Through <see cref="IMigrationRouter"/> (<c>Exams</c>, feature
-    /// <c>TestMaker</c>); the caller is always <c>userId</c>, the signed-in user. See
+    /// publishing, and the question bank to pick from. The caller is always <c>userId</c>, the signed-in user. See
     /// docs/business/exams-migration.md, "Exam builder API".
     /// </summary>
     [Injectable]

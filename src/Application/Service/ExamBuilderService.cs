@@ -6,13 +6,12 @@ namespace GamaEdtech.Application.Service
     using GamaEdtech.Common.Data;
     using GamaEdtech.Data.Dto.ExamBuilder;
     using GamaEdtech.Data.Dto.ExamImport;
-    using GamaEdtech.Domain.Enumeration;
     using GamaEdtech.Infrastructure.Interface;
 
     using Void = Common.Data.Void;
 
     /// <inheritdoc cref="IExamBuilderService"/>
-    public sealed class ExamBuilderService(Lazy<IMigrationRouter> migrationRouter) : IExamBuilderService
+    public sealed class ExamBuilderService(Lazy<IExamSource> examSource) : IExamBuilderService
     {
         private const int MaxPageSize = 50;
         private const int MaxBankPageSize = 100;
@@ -70,9 +69,9 @@ namespace GamaEdtech.Application.Service
         private static ExamImportRequestDto Request(long userId, string? token, long id) => new() { SecretKey = token ?? string.Empty, UserId = userId, Id = id };
 
         private Task<ResultData<T>> ReadAsync<T>(Func<IExamSource, Task<ResultData<T>>> call) =>
-            migrationRouter.Value.RunAsync(MigrationDomain.Exams, MigrationFeatures.TestMaker, call);
+            call(examSource.Value);
 
         private Task<ResultData<T>> WriteAsync<T>(Func<IExamSource, Task<ResultData<T>>> call) =>
-            migrationRouter.Value.RunWriteAsync(MigrationDomain.Exams, MigrationFeatures.TestMaker, call);
+            call(examSource.Value);
     }
 }

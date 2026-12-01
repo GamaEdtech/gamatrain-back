@@ -79,16 +79,11 @@ claims to the contrary — see `ANALYZE.md` §2).
   answered 401 even to a signed-in admin; see `docs/api/authentication.md`, "The cookie is bound to the device".
 - `CheckPastPaperFiles` (`IPastPaperFileCheckService.CheckAsync`, since 2026-11-15) is registered with `Cron.Never()`: it
   lists the private bucket's `PastPaper` container and records each paper file's size. See `docs/business/past-papers.md`.
-- `ImportTutorials` (`ITutorialImportService.ImportAsync`, since 2026-11-17) is registered with `Cron.Never()`: it copies
-  gama-api's tutorials and their images' rows (read only) and refuses to run once tutorials are edited here. See
-  `docs/business/tutorials.md`.
-- `SyncLegacyTaxonomy` (`ILegacyTaxonomySyncService.SyncAsync`, since 2026-11-15) is registered with `Cron.Never()`: it
-  copies gama-api's lookup lists from its `type_slave` table (read only), and is only started by hand. See
-  `docs/architecture/legacy-migration.md`, "Types".
-- `ImportPastPapers` (`IPastPaperImportService.ImportAsync`, since 2026-11-15) is registered with `Cron.Never()`: it
-  copies gama-api's past papers and is only ever started by hand from the dashboard. `ImportPastPaperPurchases` (same,
-  `Cron.Never()`) copies the paper files bought on gama-api; `LinkPastPaperPurchases` (daily 01:15) only reads this
-  database and turns copied purchases into ownership once their buyer has an account. See `docs/business/past-papers.md`.
+- `LinkPastPaperPurchases` (daily 01:15) only reads this database and turns the purchases copied from gama-api into
+  ownership once their buyer has an account. See `docs/business/past-papers.md`.
+- The copies from gama-api (`ImportPastPapers`, `ImportPastPaperPurchases`, `ImportTutorials`, `ImportTopicMatches`,
+  `ImportExams`, `SyncLegacyTaxonomy`) and `CopyCurriculum` were removed on 2026-12-01; start-up removes their Hangfire
+  entries. See `docs/architecture/legacy-migration.md`.
 - Recurring jobs registered in `ConfigureCore` (`src/Presentation/Api/Startup.cs:226-234`):
 
   | Job ID | Service method | Schedule |

@@ -16,8 +16,7 @@ namespace GamaEdtech.Presentation.Api.Controllers
 
     /// <summary>
     /// The curriculum model for the website (phase 3): boards and what is under them, a board's filter panel with live counts,
-    /// SEO texts, the lesson tree, schools by board and the landing pages. Each answer has <c>native</c>: the website uses
-    /// the data only when it is true (<c>Migration:Routes:Curriculum.Website</c> Native) and keeps its own code otherwise.
+    /// SEO texts, the lesson tree, schools by board and the landing pages. Each answer has <c>native</c>, always true.
     /// Anyone may read it; cached briefly like the search's lists. See docs/business/curriculum.md.
     /// </summary>
     [Route("api/v{version:apiVersion}/[controller]")]

@@ -16,7 +16,7 @@ namespace GamaEdtech.Domain.Entity
     /// started (<see cref="Status"/> 0) and finished at submit (1, with the score and the time taken). The id is gama-api's own.
     /// </summary>
     [Table(nameof(ExamAttempt))]
-    public class ExamAttempt : IEntity<ExamAttempt, long>, IExamCopyRow
+    public class ExamAttempt : IEntity<ExamAttempt, long>
     {
         /// <summary>gama-api's <c>azmoon_data.id</c> (the start id of the answers).</summary>
         [System.ComponentModel.DataAnnotations.Key]

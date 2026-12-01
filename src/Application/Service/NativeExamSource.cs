@@ -32,7 +32,6 @@ namespace GamaEdtech.Application.Service
     /// Exams from this backend's copy (<c>Exams</c>, <c>ExamQuestions</c>, <c>ExamAttempts</c>, the types copy, our users), answering
     /// the website's exam reads as gama-api does: the exam page, a question's page, a random practice question, the search's exam
     /// tab, and what the export and the exam page's samples read, and the MCP's exam building (NativeExamSource.Builder.cs).
-    /// Used only where <c>Migration:Routes:Exams.*</c> says so.
     /// gama-api's Jalali dates are not sent: they mean nothing on this site. See docs/business/exams-migration.md.
     /// </summary>
     public sealed partial class NativeExamSource(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor,
@@ -51,7 +50,6 @@ namespace GamaEdtech.Application.Service
         private const int MaxPerPage = 50;
         private const int MaxPerPageMore = 1000;
 
-        public MigrationRoute ProviderType => MigrationRoute.Native;
 
         public async Task<ResultData<ListDataSource<PublicProfileExamDto>>> GetPublishedByOwnerAsync(long ownerUserId, int limit)
         {
@@ -114,8 +112,8 @@ namespace GamaEdtech.Application.Service
                     return Failed<JsonObject>("noResult");
                 }
 
-                // gama-api counts a view per fetch of a page that isn't the owner's; a shadow comparison writes nothing.
-                if (!owner && !MigrationRouter.InShadowCall && await CountViewAsync(uow, exam.Id))
+                // A view is counted per fetch of a page that isn't the owner's.
+                if (!owner && await CountViewAsync(uow, exam.Id))
                 {
                     exam.ViewCount++;
                 }
@@ -423,7 +421,7 @@ namespace GamaEdtech.Application.Service
                     return Failed<ExamInformationResponseDto>("noResult");
                 }
 
-                List<long> ids = [.. ExamCopyService.QuestionIdsOf(exam.QuestionIds)];
+                List<long> ids = [.. ContentFields.QuestionIdsOf(exam.QuestionIds)];
                 var questions = await uow.GetRepository<ExamQuestion>().GetManyQueryable(t => ids.Contains(t.Id)).ToDictionaryAsync(t => t.Id);
                 if (ids.Any(t => !questions.ContainsKey(t)))
                 {
@@ -505,7 +503,7 @@ namespace GamaEdtech.Application.Service
                     .Select(t => t.QuestionIds).FirstOrDefaultAsync();
                 return questionIds is null && !await uow.GetRepository<Exam>().AnyAsync(t => t.Id == requestDto.ExamId && !t.IsDeleted && PublicStatuses.Contains(t.Status))
                     ? Failed<int>("noResult")
-                    : new(OperationResult.Succeeded) { Data = ExamCopyService.QuestionIdsOf(questionIds).Count() };
+                    : new(OperationResult.Succeeded) { Data = ContentFields.QuestionIdsOf(questionIds).Count() };
             }
             catch (Exception exc)
             {
@@ -514,8 +512,8 @@ namespace GamaEdtech.Application.Service
             }
         }
 
-        // Not native: gama-api's older result summary (unused).
-        public Task<ResultData<ExamResultResponseDto>> GetExamResultAsync([NotNull] ExamResultRequestDto requestDto) => NotNativeAsync<ExamResultResponseDto>();
+        // gama-api's older result summary: never built here, and nothing calls it.
+        public Task<ResultData<ExamResultResponseDto>> GetExamResultAsync([NotNull] ExamResultRequestDto requestDto) => NotAvailableAsync<ExamResultResponseDto>();
 
 
 
@@ -573,7 +571,7 @@ namespace GamaEdtech.Application.Service
                 ["school"] = Invariant(exam.School),
                 ["level"] = Invariant(exam.Level ?? 0),
                 ["title"] = exam.Title,
-                ["tests"] = new JsonArray([.. ExamCopyService.QuestionIdsOf(exam.QuestionIds).Select(t => (JsonNode)Invariant(t)!)]),
+                ["tests"] = new JsonArray([.. ContentFields.QuestionIdsOf(exam.QuestionIds).Select(t => (JsonNode)Invariant(t)!)]),
                 ["tests_num"] = Invariant(exam.QuestionCount),
                 ["tests_combination"] = Invariant(exam.QuestionsCombination),
                 ["start_date"] = Written(exam.StartDate),
@@ -951,9 +949,9 @@ namespace GamaEdtech.Application.Service
 
         private static ResultData<T> Failed<T>(string error) => new(OperationResult.Failed) { Errors = [new() { Message = error, Reference = error }] };
 
-        private static Task<ResultData<T>> NotNativeAsync<T>() => Task.FromResult(new ResultData<T>(OperationResult.NotValid)
+        private static Task<ResultData<T>> NotAvailableAsync<T>() => Task.FromResult(new ResultData<T>(OperationResult.NotValid)
         {
-            Errors = [new() { Message = "Not served from this backend's copy yet: keep this call's route on Legacy.", Reference = "notNative" }],
+            Errors = [new() { Message = "Not available.", Reference = "notAvailable" }],
         });
     }
 }

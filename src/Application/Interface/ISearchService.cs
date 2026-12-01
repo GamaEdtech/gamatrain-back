@@ -23,8 +23,7 @@ namespace GamaEdtech.Application.Interface
         /// everyone. Fetched anonymously, so it holds nothing per user.</summary>
         Task<ResultData<JsonObject>> GetPaperAsync(long id);
 
-        /// <summary>gama-api's <c>tutorials/{id}</c>: a published tutorial's page, from gama-api or this backend's copy as
-        /// <c>Migration:Routes:Tutorials.Website</c> says, cached for everyone (it holds nothing per user).</summary>
+        /// <summary>gama-api's <c>tutorials/{id}</c>: a published tutorial's page, cached for everyone (it holds nothing per user).</summary>
         /// <summary>A question's public page by its code (or id), cached like a paper's page; <paramref name="full"/> adds the topic's tutorial.</summary>
         Task<ResultData<JsonObject>> GetExamTestPageAsync([NotNull] string identity, bool full);
 
@@ -38,7 +37,7 @@ namespace GamaEdtech.Application.Interface
         Task<ResultData<JsonObject>> GetLessonTreeAsync(long subjectId);
 
         /// <summary>gama-api's <c>types/list</c> (boards, grades, subjects, topics, classifications, papers, extra file types,
-        /// variants), from gama-api or this backend's copy as <c>Migration:Routes:Types.Website</c> says, cached for everyone.
+        /// variants), cached for everyone.
         /// Another list name is refused.</summary>
         Task<ResultData<JsonArray>> GetTypesAsync([NotNull] IEnumerable<KeyValuePair<string, StringValues>> query);
 

@@ -15,7 +15,6 @@ namespace GamaEdtech.Application.Service
     using GamaEdtech.Data.Dto.PastPaper;
     using GamaEdtech.Data.Dto.Taxonomy;
     using GamaEdtech.Domain.Entity;
-    using GamaEdtech.Domain.Enumeration;
 
     using Microsoft.AspNetCore.Http;
     using Microsoft.EntityFrameworkCore;
@@ -27,7 +26,7 @@ namespace GamaEdtech.Application.Service
 
     /// <inheritdoc cref="IPastPaperDetectService"/>
     public sealed partial class PastPaperDetectService(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor,
-        Lazy<ILogger<PastPaperDetectService>> logger, Lazy<IAiService> aiService, Lazy<IMigrationRouter>? migrationRouter = null)
+        Lazy<ILogger<PastPaperDetectService>> logger, Lazy<IAiService> aiService)
         : ServiceBase<PastPaperDetectService>(unitOfWorkProvider, httpContextAccessor, logger), IPastPaperDetectService
     {
         /// <summary>The cover page (and the next, where a code sometimes sits) is all that is read.</summary>
@@ -69,9 +68,8 @@ namespace GamaEdtech.Application.Service
 
                 var kind = ReadFileKind(text);
 
-                // Any board, from the curriculum model, once the website reads it; Cambridge's patterns below otherwise.
-                if (!PredictedRegex().IsMatch(text)
-                    && migrationRouter?.Value.GetRoute(MigrationDomain.Curriculum, MigrationFeatures.Website) == MigrationRoute.Native)
+                // Any board, from the curriculum model; Cambridge's patterns below otherwise.
+                if (!PredictedRegex().IsMatch(text))
                 {
                     var curriculumUow = UnitOfWorkProvider.Value.CreateUnitOfWork();
                     if (ReadWithCurriculum(text, await LoadCoverBoardsAsync(curriculumUow), MarkSchemeRegex().IsMatch(text) || kind == FileKind.MarkScheme) is { } found)

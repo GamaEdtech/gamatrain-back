@@ -23,8 +23,7 @@ namespace GamaEdtech.Application.Service
     /// <summary>
     /// The native exam taking and results (step 3 of docs/business/exams-migration.md), as gama-api's <c>Exam_lib</c> does them:
     /// start (or resume) an attempt, submit and grade it, the result page, a user's results and an exam's participants. New
-    /// attempts and answer sheets get ids above gama-api's. Used once <c>Migration:Routes</c>/<c>WriteRoutes:Exams.Games</c> (and
-    /// <c>Exams.ExamAnalysis</c> for the analysis) are <c>Native</c>; the exam copy then leaves attempts and answer sheets alone.
+    /// attempts and answer sheets get ids above gama-api's.
     /// </summary>
     public sealed partial class NativeExamSource
     {
@@ -85,7 +84,7 @@ namespace GamaEdtech.Application.Service
                     remained = Math.Min(remained, (long)(end - now).TotalSeconds);
                 }
 
-                List<long> ids = [.. ExamCopyService.QuestionIdsOf(exam.QuestionIds)];
+                List<long> ids = [.. ContentFields.QuestionIdsOf(exam.QuestionIds)];
                 var questions = await uow.GetRepository<ExamQuestion>().GetManyQueryable(t => ids.Contains(t.Id)).ToDictionaryAsync(t => t.Id);
                 var context = await LoadContextAsync(uow, [exam], [.. questions.Values]);
                 return new(OperationResult.Succeeded)
@@ -152,7 +151,7 @@ namespace GamaEdtech.Application.Service
                     return new(OperationResult.Failed) { Data = startId, Errors = [new() { Message = "alreadyParticipated", Reference = "alreadyParticipated" }] };
                 }
 
-                List<long> ids = [.. ExamCopyService.QuestionIdsOf(exam.QuestionIds)];
+                List<long> ids = [.. ContentFields.QuestionIdsOf(exam.QuestionIds)];
                 var questions = await uow.GetRepository<ExamQuestion>().GetManyQueryable(t => ids.Contains(t.Id), tracking: true).ToDictionaryAsync(t => t.Id);
                 var chosen = ids.ToDictionary(t => t, t => Choice(answers[t.ToString(CultureInfo.InvariantCulture)]));
                 var now = DateTimeOffset.UtcNow;
@@ -249,7 +248,7 @@ namespace GamaEdtech.Application.Service
                 JsonNode result = No();
                 if (active)
                 {
-                    List<long> ids = [.. ExamCopyService.QuestionIdsOf(exam.QuestionIds)];
+                    List<long> ids = [.. ContentFields.QuestionIdsOf(exam.QuestionIds)];
                     var questions = await uow.GetRepository<ExamQuestion>().GetManyQueryable(t => ids.Contains(t.Id)).ToDictionaryAsync(t => t.Id);
                     var sheet = await uow.GetRepository<ExamAnswerSheet>().GetManyQueryable(t => t.AttemptId == attempt.Id).Select(t => t.Answers).FirstOrDefaultAsync();
                     var given = SheetAnswers(sheet);

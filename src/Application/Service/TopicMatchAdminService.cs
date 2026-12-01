@@ -24,7 +24,7 @@ namespace GamaEdtech.Application.Service
     using static GamaEdtech.Common.Core.Constants;
 
     public sealed class TopicMatchAdminService(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor,
-        Lazy<ILogger<TopicMatchAdminService>> logger, Lazy<IMigrationRouter> migrationRouter, Lazy<IAiService> aiService)
+        Lazy<ILogger<TopicMatchAdminService>> logger, Lazy<IAiService> aiService)
         : ServiceBase<TopicMatchAdminService>(unitOfWorkProvider, httpContextAccessor, logger), ITopicMatchAdminService
     {
         private const int MaxPageSize = 200;
@@ -115,11 +115,6 @@ namespace GamaEdtech.Application.Service
         {
             try
             {
-                if (NotNative<long>() is { } refused)
-                {
-                    return refused;
-                }
-
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
                 var subjects = await SubjectsOfAsync(uow, [requestDto.GamaTopicId, requestDto.ExternalTopicId]);
                 if (requestDto.GamaTopicId == requestDto.ExternalTopicId || !subjects.TryGetValue(requestDto.GamaTopicId, out var gamaSubject)
@@ -165,11 +160,6 @@ namespace GamaEdtech.Application.Service
         {
             try
             {
-                if (NotNative<bool>() is { } refused)
-                {
-                    return refused;
-                }
-
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
                 var match = await uow.GetRepository<TopicMatch>().GetManyQueryable(t => t.Id == id, tracking: true).FirstOrDefaultAsync();
                 if (match is null)
@@ -208,11 +198,6 @@ namespace GamaEdtech.Application.Service
         {
             try
             {
-                if (NotNative<bool>() is { } refused)
-                {
-                    return refused;
-                }
-
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
                 var match = await uow.GetRepository<TopicMatch>().GetManyQueryable(t => t.Id == id && t.Status == TopicMatchStatus.Approved, tracking: true).FirstOrDefaultAsync();
                 if (match is null)
@@ -249,11 +234,6 @@ namespace GamaEdtech.Application.Service
         {
             try
             {
-                if (NotNative<bool>() is { } refused)
-                {
-                    return refused;
-                }
-
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
                 var repository = uow.GetRepository<TopicMatch>();
                 var match = await repository.GetManyQueryable(t => t.Id == id, tracking: true).FirstOrDefaultAsync();
@@ -284,11 +264,6 @@ namespace GamaEdtech.Application.Service
         {
             try
             {
-                if (NotNative<TopicMatchSuggestResultDto>() is { } refused)
-                {
-                    return refused;
-                }
-
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
                 var items = uow.GetRepository<LegacyTaxonomyItem, int>();
                 var source = await items.GetManyQueryable(t => t.Id == topicId && t.Kind == LegacyTaxonomyKinds.Topic && !t.IsDeleted).FirstOrDefaultAsync();
@@ -574,13 +549,11 @@ namespace GamaEdtech.Application.Service
         /// <summary>
         /// The subjects a topic of this subject is compared with, and whether it is GAMA's. Once the curriculum is edited here,
         /// from the model: a GAMA syllabus and the other boards' syllabi that share its subject across boards (and back).
-        /// Before that, or for a syllabus with no shared subject, gama-api's fixed list (<see cref="GamaSubjects"/>).
+        /// For a syllabus with no shared subject, gama-api's fixed list (<see cref="GamaSubjects"/>).
         /// </summary>
-        private async Task<(IReadOnlyList<int> Subjects, bool IsGama)> CandidatesAsync(IUnitOfWork uow, int subjectId)
+        private static async Task<(IReadOnlyList<int> Subjects, bool IsGama)> CandidatesAsync(IUnitOfWork uow, int subjectId)
         {
-            var fromModel = migrationRouter.Value.GetWriteRoute(MigrationDomain.Curriculum) == MigrationRoute.Native
-                ? await CurriculumMatching.CandidatesAsync(uow, subjectId)
-                : default;
+            var fromModel = await CurriculumMatching.CandidatesAsync(uow, subjectId);
             return fromModel.Subjects is { Count: > 0 } ? fromModel : (GamaSubjects.CandidateSubjects(subjectId), GamaSubjects.IsGama(subjectId));
         }
 
@@ -613,16 +586,6 @@ namespace GamaEdtech.Application.Service
             }
         }
 
-        /// <summary>Reviews link topics (<c>Types</c>): refused until both the types' writes and the topic matches' are here, or
-        /// the types copy from gama-api would remove the links made here.</summary>
-        private ResultData<T>? NotNative<T>() =>
-            migrationRouter.Value.GetWriteRoute(MigrationDomain.Types) == MigrationRoute.Native
-                && migrationRouter.Value.GetWriteRoute(MigrationDomain.Types, MigrationFeatures.TopicMatches) == MigrationRoute.Native
-                ? null
-                : new(OperationResult.NotValid)
-                {
-                    Errors = [new() { Message = "Topic matches are reviewed on gama-api until Migration:WriteRoutes:Types.TopicMatches is Native.", Reference = "notNative" }],
-                };
 
         private static ResultData<T> NotFound<T>() => new(OperationResult.NotFound) { Errors = [new() { Message = "No such topic match or topic.", Reference = "notFound" }] };
     }

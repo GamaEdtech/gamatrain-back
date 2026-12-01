@@ -7,7 +7,6 @@ namespace GamaEdtech.Test.Curriculum
     using GamaEdtech.Domain.Entity;
     using GamaEdtech.Domain.Entity.Curriculum;
     using GamaEdtech.Domain.Enumeration;
-    using GamaEdtech.Test.Application;
 
     using Microsoft.AspNetCore.Http;
     using Microsoft.Extensions.Configuration;
@@ -51,7 +50,7 @@ namespace GamaEdtech.Test.Curriculum
         public async Task ContentGetsItsCurriculumKeysAndAgainAfterAChange()
         {
             await CopyAsync();
-            var service = Service(MigrationRoute.Legacy);
+            var service = Service();
             Assert.True((await service.LinkAsync()).Data >= 2);
 
             var paper = context.Set<PastPaper>().Single(t => t.Id == 1);
@@ -73,13 +72,11 @@ namespace GamaEdtech.Test.Curriculum
         }
 
         [Fact]
-        public async Task LandingPagesReachTheSitemapOnlyOnceTheWebsiteReadsTheModel()
+        public async Task LandingPagesReachTheSitemap()
         {
             await CopyAsync();
             var uow = serviceProvider.GetRequiredService<IUnitOfWorkProvider>().CreateUnitOfWork();
-            Assert.Empty(new CurriculumSiteMapHandler(new(() => new PassThroughMigrationRouter())).GetSiteMapData(uow).ToList());
-
-            var native = new CurriculumSiteMapHandler(new(() => new PassThroughMigrationRouter { Routes = new Dictionary<string, MigrationRoute> { [nameof(MigrationDomain.Curriculum)] = MigrationRoute.Native } }));
+            var native = new CurriculumSiteMapHandler();
             var paths = native.GetSiteMapData(uow).Select(t => t.Path1).ToList();
             Assert.Contains("cambridge", paths);
             Assert.Contains("cambridge/igcse", paths);
@@ -90,29 +87,26 @@ namespace GamaEdtech.Test.Curriculum
         [Fact]
         public async Task TheOldListsAreNotEditedOnceTheCurriculumIs()
         {
-            PassThroughMigrationRouter router = new() { WriteRoutes = new Dictionary<string, MigrationRoute> { [nameof(MigrationDomain.Types)] = MigrationRoute.Native, [nameof(MigrationDomain.Curriculum)] = MigrationRoute.Native } };
             var admin = new LegacyTaxonomyAdminService(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>), new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
-                new(() => NullLogger<LegacyTaxonomyAdminService>.Instance), new(() => router));
+                new(() => NullLogger<LegacyTaxonomyAdminService>.Instance));
             var refused = await admin.CreateItemAsync(new() { Kind = Data.Dto.Taxonomy.LegacyTaxonomyKinds.Board, Title = "New board" });
             Assert.Equal("curriculumNative", refused.Errors!.Single().Reference);
         }
 
         [Fact]
-        public void TheStatusSaysWhichSwitchIsOn()
+        public void TheStatusSaysTheCurriculumIsOn()
         {
-            var status = new CurriculumContentService(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>), new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
-                new(() => NullLogger<CurriculumContentService>.Instance), new(() => new PassThroughMigrationRouter { WriteRoute = MigrationRoute.Native })).GetStatus();
-            Assert.Equal((false, true), (status.ReadNative, status.WriteNative));
+            var status = Service().GetStatus();
+            Assert.Equal((true, true), (status.ReadNative, status.WriteNative));
         }
 
-        private CurriculumContentService Service(MigrationRoute route) => new(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>),
-            new(serviceProvider.GetRequiredService<IHttpContextAccessor>), new(() => NullLogger<CurriculumContentService>.Instance),
-            new(() => new PassThroughMigrationRouter { Route = route }));
+        private CurriculumContentService Service() => new(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>),
+            new(serviceProvider.GetRequiredService<IHttpContextAccessor>), new(() => NullLogger<CurriculumContentService>.Instance));
 
         private async Task CopyAsync()
         {
             var copied = await new CurriculumCopyService(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>), new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
-                new(() => NullLogger<CurriculumCopyService>.Instance), new(() => new PassThroughMigrationRouter()), new(() => new CurriculumCopyServiceTests.NoJobs())).CopyAsync();
+                new(() => NullLogger<CurriculumCopyService>.Instance)).CopyAsync();
             Assert.NotNull(copied.Data);
         }
     }

@@ -19,8 +19,7 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
 
     /// <summary>
     /// The admin panel's exams, on this backend's copy: the list, one exam with its questions in order, its settings, status,
-    /// delete and question order. Changes are refused (<c>notNative</c>) until <c>Migration:WriteRoutes:Exams</c> is
-    /// <c>Native</c>. See docs/business/exams-migration.md, "Admin".
+    /// delete and question order. See docs/business/exams-migration.md, "Admin".
     /// </summary>
     [Common.DataAnnotation.Area(nameof(Admin), "Admin")]
     [Route("api/v{version:apiVersion}/[area]/[controller]")]

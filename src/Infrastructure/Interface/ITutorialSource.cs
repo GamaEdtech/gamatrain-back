@@ -5,16 +5,13 @@ namespace GamaEdtech.Infrastructure.Interface
 
     using GamaEdtech.Common.Data;
     using GamaEdtech.Common.DataAnnotation;
-    using GamaEdtech.Common.Service.Factory;
-    using GamaEdtech.Domain.Enumeration;
 
     /// <summary>
-    /// The tutorials of <see cref="MigrationDomain.Tutorials"/>. Never call a source directly: go through
-    /// <c>IMigrationRouter</c> (see <see cref="ITaxonomySource"/> for the rules a source follows). Every call is anonymous
-    /// and answers gama-api's <c>data</c> as gama-api sends it. See docs/business/tutorials.md.
+    /// The tutorials, from this backend's tables. Every call is anonymous and answers in the shape gama-api once sent. See
+    /// docs/business/tutorials.md.
     /// </summary>
     [Injectable]
-    public interface ITutorialSource : IProvider<MigrationRoute>
+    public interface ITutorialSource
     {
         /// <summary>gama-api's <c>tutorials/{id}</c>: a published tutorial's page. Each fetch counts a view.</summary>
         Task<ResultData<JsonObject>> GetTutorialAsync(long id);

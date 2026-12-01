@@ -9,9 +9,7 @@ namespace GamaEdtech.Application.Interface
 
     /// <summary>
     /// The admin panel's tutorials, on this backend's copy: the list, one tutorial, adding, editing, its status, deleting and
-    /// AI keywords. Every change is refused (<c>notNative</c>) while <c>Migration:WriteRoutes:Tutorials</c> is not
-    /// <c>Native</c>: until then gama-api is where tutorials are edited, and the copy would overwrite a change made here.
-    /// See docs/business/tutorials.md, "Admin".
+    /// AI keywords. See docs/business/tutorials.md, "Admin".
     /// </summary>
     [Injectable]
     public interface ITutorialAdminService

@@ -10,7 +10,6 @@ namespace GamaEdtech.Application.Service
     using GamaEdtech.Common.Service;
     using GamaEdtech.Data.Dto.Taxonomy;
     using GamaEdtech.Domain.Entity;
-    using GamaEdtech.Domain.Enumeration;
 
     using Microsoft.AspNetCore.Http;
     using Microsoft.EntityFrameworkCore;
@@ -19,7 +18,7 @@ namespace GamaEdtech.Application.Service
     using static GamaEdtech.Common.Core.Constants;
 
     public sealed class LegacyTaxonomyAdminService(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor,
-        Lazy<ILogger<LegacyTaxonomyAdminService>> logger, Lazy<IMigrationRouter> migrationRouter)
+        Lazy<ILogger<LegacyTaxonomyAdminService>> logger)
         : ServiceBase<LegacyTaxonomyAdminService>(unitOfWorkProvider, httpContextAccessor, logger), ILegacyTaxonomyAdminService
     {
         private const int MaxPageSize = 500;
@@ -142,7 +141,7 @@ namespace GamaEdtech.Application.Service
         {
             try
             {
-                if (NotNative<bool>() is { } refused)
+                if (CurriculumOnly<bool>() is var refused)
                 {
                     return refused;
                 }
@@ -206,11 +205,11 @@ namespace GamaEdtech.Application.Service
             item.Parent = string.IsNullOrWhiteSpace(requestDto.Parent) ? string.Empty : requestDto.Parent.Trim();
             item.Parent2 = string.IsNullOrWhiteSpace(requestDto.Parent2) ? null : requestDto.Parent2.Trim();
             item.Metadata = string.IsNullOrWhiteSpace(requestDto.Metadata) ? null : requestDto.Metadata.Trim();
-            item.IsSeason = LegacyTaxonomySyncService.MetadataFlag(item.Metadata, "season");
-            item.IsPaper = LegacyTaxonomySyncService.MetadataFlag(item.Metadata, "is_paper");
+            item.IsSeason = ContentFields.MetadataFlag(item.Metadata, "season");
+            item.IsPaper = ContentFields.MetadataFlag(item.Metadata, "is_paper");
             item.SyncDate = DateTimeOffset.UtcNow;
 
-            var keys = LegacyTaxonomySyncService.ParentKeys(item.Parent);
+            var keys = ContentFields.ParentKeys(item.Parent);
             var parents = item.Parents ??= [];
             foreach (var stale in parents.Where(t => !keys.Contains(t.ParentKey!)).ToList())
             {
@@ -224,9 +223,9 @@ namespace GamaEdtech.Application.Service
         }
 
         /// <summary>Why an add or edit can't be made, or none: a list the copy holds, a title, metadata that is a JSON object.</summary>
-        private ResultData<T>? Refusal<T>(TaxonomyItemEditDto requestDto)
+        private static ResultData<T>? Refusal<T>(TaxonomyItemEditDto requestDto)
         {
-            if (NotNative<T>() is { } refused)
+            if (CurriculumOnly<T>() is var refused)
             {
                 return refused;
             }
@@ -259,27 +258,11 @@ namespace GamaEdtech.Application.Service
             return null;
         }
 
-        private ResultData<T>? NotNative<T>()
+        // These lists are only what old content points at: boards, levels, subjects and topics are edited in the curriculum
+        // admin, which writes them here too (CurriculumMirror).
+        private static ResultData<T> CurriculumOnly<T>() => new(OperationResult.NotValid)
         {
-            // Once the curriculum is edited here, these lists are only what old content points at: boards, levels, subjects
-            // and topics are edited in the curriculum admin.
-            ResultData<T>? refused = null;
-            if (migrationRouter.Value.GetWriteRoute(MigrationDomain.Curriculum) == MigrationRoute.Native)
-            {
-                refused = new(OperationResult.NotValid)
-                {
-                    Errors = [new() { Message = "The curriculum is edited in Admin › Curriculum since Migration:WriteRoutes:Curriculum is Native.", Reference = "curriculumNative" }],
-                };
-            }
-            else if (migrationRouter.Value.GetWriteRoute(MigrationDomain.Types) != MigrationRoute.Native)
-            {
-                refused = new(OperationResult.NotValid)
-                {
-                    Errors = [new() { Message = "The lists are edited on gama-api until Migration:WriteRoutes:Types is Native.", Reference = "notNative" }],
-                };
-            }
-
-            return refused;
-        }
+            Errors = [new() { Message = "The curriculum is edited in Admin › Curriculum.", Reference = "curriculumNative" }],
+        };
     }
 }

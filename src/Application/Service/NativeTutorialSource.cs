@@ -26,8 +26,7 @@ namespace GamaEdtech.Application.Service
 
     /// <summary>
     /// Tutorials from this backend's copy (<c>Tutorials</c>, the types copy, our users), answering the website's calls as
-    /// gama-api does: a tutorial's page, the lesson tree and the tutorials search. Used only when
-    /// <c>Migration:Routes:Tutorials.Website</c> says so. The author is <c>DisplayOwnerUserId</c>; the content's images are
+    /// gama-api does: a tutorial's page, the lesson tree and the tutorials search. The author is <c>DisplayOwnerUserId</c>; the content's images are
     /// served from this backend's public storage and the HTML is sanitized. See docs/business/tutorials.md.
     /// </summary>
     public sealed partial class NativeTutorialSource(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor,
@@ -40,7 +39,6 @@ namespace GamaEdtech.Application.Service
         private const int TreeTutorialsPerTopic = 20;
         private const string PagePrefix = "درسنامه آموزشی";
 
-        public MigrationRoute ProviderType => MigrationRoute.Native;
 
         public async Task<ResultData<JsonObject>> GetTutorialAsync(long id)
         {
@@ -54,8 +52,7 @@ namespace GamaEdtech.Application.Service
                 }
 
                 // gama-api counts a view each time a tutorial's page is fetched (here: once per cache refresh of the page).
-                // A shadow comparison answers like it would but writes nothing: gama-api has counted this view already.
-                if (MigrationRouter.InShadowCall || await CountViewAsync(uow, id))
+                if (await CountViewAsync(uow, id))
                 {
                     tutorial.ViewCount++;
                 }

@@ -211,7 +211,7 @@ namespace GamaEdtech.Test.Application
             Metadata = metadata,
             Picture = picture,
             SyncDate = DateTimeOffset.UtcNow,
-            Parents = [.. LegacyTaxonomySyncService.ParentKeys(parent).Select(t => new LegacyTaxonomyItemParent { ParentKey = t })],
+            Parents = [.. ContentFields.ParentKeys(parent).Select(t => new LegacyTaxonomyItemParent { ParentKey = t })],
         };
 
         private void Seed()

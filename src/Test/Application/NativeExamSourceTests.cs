@@ -229,9 +229,9 @@ namespace GamaEdtech.Test.Application
         }
 
         [Fact]
-        public async Task TheOlderResultSummaryIsNotNative()
+        public async Task TheOlderResultSummaryIsNotAvailable()
         {
-            Assert.Equal("notNative", (await source.GetExamResultAsync(new() { ExamId = 2540, SecretKey = "t" })).Errors!.Single().Reference);
+            Assert.Equal("notAvailable", (await source.GetExamResultAsync(new() { ExamId = 2540, SecretKey = "t" })).Errors!.Single().Reference);
             Assert.Equal("Haemoglobin", ExamQuestionText.SplitTitle("<p>@@Haemoglobin@@</p><p>Q</p>").Title);
             Assert.Equal("""{"participation":{"price":300},"pdf":{"price":600}}""",
                 NativeExamSource.Price(new() { Title = "x", Status = 1, QuestionCount = 600 }).ToJsonString());
@@ -395,7 +395,7 @@ namespace GamaEdtech.Test.Application
             Parent = parent,
             ListOrder = order,
             SyncDate = DateTimeOffset.UtcNow,
-            Parents = [.. LegacyTaxonomySyncService.ParentKeys(parent).Select(t => new LegacyTaxonomyItemParent { ParentKey = t })],
+            Parents = [.. ContentFields.ParentKeys(parent).Select(t => new LegacyTaxonomyItemParent { ParentKey = t })],
         };
 
         private void Seed()

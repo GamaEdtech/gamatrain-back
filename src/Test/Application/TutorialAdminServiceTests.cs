@@ -46,7 +46,6 @@ namespace GamaEdtech.Test.Application
         private readonly TestApplicationDBContext context;
         private readonly List<string> removedCacheKeys = [];
         private readonly List<ChatCompletionRequestDto> aiRequests = [];
-        private MigrationRoute writes = MigrationRoute.Native;
         private string aiAnswer = "KEYWORDS: Newton's Second Law | friction | Friction\nTOPICS: Forces and Motion";
 
         public TutorialAdminServiceTests()
@@ -84,22 +83,6 @@ namespace GamaEdtech.Test.Application
             Assert.Equal(($"{Season}+{Chapter}", 2), (tutorial.CoreTopicIds, tutorial.TopicOrder!.Value));
             Assert.Equal("Newton's laws | Forces", tutorial.Keywords);
             Assert.Contains(SearchService.LessonTreeCacheKey(Physics), removedCacheKeys);
-        }
-
-        [Fact]
-        public async Task NothingChangesUntilTutorialsAreEditedHere()
-        {
-            writes = MigrationRoute.Legacy;
-            var service = Service();
-
-            Assert.Equal("notNative", (await service.CreateAsync(56, Edit())).Errors!.Single().Reference);
-            Assert.Equal("notNative", (await service.UpdateAsync(1862, Edit())).Errors!.Single().Reference);
-            Assert.Equal("notNative", (await service.ChangeStatusAsync(1862, TutorialStatus.Deactivated)).Errors!.Single().Reference);
-            Assert.Equal("notNative", (await service.DeleteAsync(1862)).Errors!.Single().Reference);
-            Assert.Equal("notNative", (await service.GenerateKeywordsAsync(1862)).Errors!.Single().Reference);
-            // Reading is fine.
-            Assert.Equal(OperationResult.Succeeded, (await service.GetAsync(1862)).OperationResult);
-            Assert.Equal(1, await context.Set<Tutorial>().CountAsync());
         }
 
         [Fact]
@@ -226,7 +209,6 @@ namespace GamaEdtech.Test.Application
             new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>),
             new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
             new(() => NullLogger<TutorialAdminService>.Instance),
-            new(() => new PassThroughMigrationRouter { WriteRoute = writes }),
             new(CdnFake.Create),
             new(() => Fake.Create<ICacheProvider>(new()
             {

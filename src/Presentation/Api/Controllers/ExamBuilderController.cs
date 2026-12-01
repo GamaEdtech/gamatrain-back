@@ -19,8 +19,7 @@ namespace GamaEdtech.Presentation.Api.Controllers
 
     /// <summary>
     /// A teacher building exams (the website's test maker, the exam bots): their draft, its questions, publishing, and the
-    /// question bank to pick from. Teachers and admins only; everything acts for the signed-in user. Answered from gama-api or
-    /// this backend as <c>Migration:Routes:Exams.TestMaker</c> (and <c>WriteRoutes</c>) say. Per user, never cached. See
+    /// question bank to pick from. Teachers and admins only; everything acts for the signed-in user. Per user, never cached. See
     /// docs/business/exams-migration.md, "Exam builder API".
     /// </summary>
     [Route("api/v{version:apiVersion}/[controller]")]

@@ -7,7 +7,6 @@ namespace GamaEdtech.Application.Service
     using System.Linq;
     using System.Text.Json.Nodes;
 
-    using GamaEdtech.Application.Interface;
     using GamaEdtech.Common.Caching;
     using GamaEdtech.Common.Core;
     using GamaEdtech.Common.Data;
@@ -16,7 +15,6 @@ namespace GamaEdtech.Application.Service
     using GamaEdtech.Data.Dto.Taxonomy;
     using GamaEdtech.Domain.Entity;
     using GamaEdtech.Domain.Entity.Identity;
-    using GamaEdtech.Domain.Enumeration;
     using GamaEdtech.Domain.Specification.Identity;
     using GamaEdtech.Infrastructure.Interface;
 
@@ -30,8 +28,9 @@ namespace GamaEdtech.Application.Service
     using static GamaEdtech.Common.Core.Constants;
 
     public class SearchService(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor,
-        Lazy<IStringLocalizer<SearchService>> localizer, Lazy<ILogger<SearchService>> logger, Lazy<ICoreProvider> coreProvider, Lazy<IMigrationRouter> migrationRouter,
-        Lazy<ICacheProvider> cacheProvider)
+        Lazy<IStringLocalizer<SearchService>> localizer, Lazy<ILogger<SearchService>> logger, Lazy<ICacheProvider> cacheProvider,
+        Lazy<IPastPaperSource> pastPaperSource, Lazy<IExamSource> examSource, Lazy<ITutorialSource> tutorialSource,
+        Lazy<ITaxonomySource> taxonomySource)
         : LocalizableServiceBase<SearchService>(unitOfWorkProvider, httpContextAccessor, localizer, logger), Interface.ISearchService
     {
         // What the frontend sends (buildSearchParams and the service counts). Anything else is dropped, so random
@@ -97,13 +96,8 @@ namespace GamaEdtech.Application.Service
         {
             var queryString = NormalizeQuery(query, QueryKeys);
             // Versioned: bump it if what is cached changes shape.
-            var cacheKey = $"Search:v1:{(typesStats ? "stats" : "list")}:{CurriculumCacheTag()}:{queryString}";
+            var cacheKey = $"Search:v1:{(typesStats ? "stats" : "list")}:c1:{queryString}";
 
-            // gama-api answers it all while past papers and tutorials are on gama-api. Once a route moves, that type in it (its
-            // list and every count of it) follows the route; everything else stays gama-api's.
-            var papersMoved = migrationRouter.Value.GetRoute(MigrationDomain.PastPapers, MigrationFeatures.Website) != MigrationRoute.Legacy;
-            var tutorialsMoved = migrationRouter.Value.GetRoute(MigrationDomain.Tutorials, MigrationFeatures.Website) != MigrationRoute.Legacy;
-            var examsMoved = migrationRouter.Value.GetRoute(MigrationDomain.Exams, MigrationFeatures.Website) != MigrationRoute.Legacy;
             var parsed = QueryHelpers.ParseQuery(queryString);
 
             // The counts per type are always ours (since 2026-11-25): papers, tutorials and exams, by their routed searches.
@@ -112,23 +106,15 @@ namespace GamaEdtech.Application.Service
                 return GetOrFetchAsync(cacheKey, () => TypesStatsAsync(parsed));
             }
 
-            if (!papersMoved && !tutorialsMoved && !examsMoved)
-            {
-                return GetOrFetchAsync(cacheKey, () => coreProvider.Value.SearchAsync(queryString, typesStats: false));
-            }
-
             var type = parsed.GetValueOrDefault("type").ToString();
             return GetOrFetchAsync(cacheKey, typesStats switch
             {
-                false when papersMoved && PaperTypes.Contains(type) => () => PaperSearchAsync(parsed),
-                false when tutorialsMoved && TutorialTypes.Contains(type) => () => MovedTypeSearchAsync(parsed, Tutorials),
-                false when examsMoved && ExamTypes.Contains(type) => () => MovedTypeSearchAsync(parsed, Exams),
-                _ => () => OtherSearchAsync(queryString, parsed),
+                false when PaperTypes.Contains(type) => () => PaperSearchAsync(parsed),
+                false when TutorialTypes.Contains(type) => () => MovedTypeSearchAsync(parsed, Tutorials),
+                false when ExamTypes.Contains(type) => () => MovedTypeSearchAsync(parsed, Exams),
+                _ => () => EmptySearchAsync(parsed),
             });
         }
-
-        // The lists' links change with the curriculum route, so a switch is not hidden behind cached answers.
-        private string CurriculumCacheTag() => migrationRouter.Value.GetRoute(MigrationDomain.Curriculum, MigrationFeatures.Website) == MigrationRoute.Native ? "c1" : "c0";
 
         public Task<ResultData<JsonObject>> GetRelatedAsync([NotNull] IEnumerable<KeyValuePair<string, StringValues>> query)
         {
@@ -136,11 +122,11 @@ namespace GamaEdtech.Application.Service
             var cacheKey = $"Search:v1:related:{queryString}";
             var parsed = QueryHelpers.ParseQuery(queryString);
 
-            // The rows of a multimedia or Q&A page stay gama-api's, as those pages are.
+            // Multimedia, Q&A and blog pages went away with gama-api: they have no related rows.
             if (RelatedContent.Kind(parsed.GetValueOrDefault("source").ToString()) is not { } source
                 || !long.TryParse(parsed.GetValueOrDefault("id"), NumberStyles.None, CultureInfo.InvariantCulture, out var id))
             {
-                return GetOrFetchAsync(cacheKey, () => coreProvider.Value.GetRelatedAsync(queryString));
+                return Task.FromResult(new ResultData<JsonObject>(OperationResult.NotValid) { Errors = [new() { Message = "Unknown page." }] });
             }
 
             // No request means every kind, as on gama-api.
@@ -159,16 +145,9 @@ namespace GamaEdtech.Application.Service
         /// </summary>
         private async Task<ResultData<JsonObject>> RelatedRowsAsync(string source, long id, HashSet<string> wanted)
         {
-            var router = migrationRouter.Value;
-            var papers = wanted.Contains(RelatedContent.PaperKind)
-                ? await router.RunAsync(MigrationDomain.PastPapers, MigrationFeatures.Website, (IPastPaperSource s) => s.GetRelatedPapersAsync(source, id))
-                : NoRows();
-            var exams = wanted.Contains(RelatedContent.ExamKind)
-                ? await router.RunAsync(MigrationDomain.Exams, MigrationFeatures.Website, (IExamSource s) => s.GetRelatedExamsAsync(source, id))
-                : NoRows();
-            var tutorials = wanted.Contains(RelatedContent.TutorialKind)
-                ? await router.RunAsync(MigrationDomain.Tutorials, MigrationFeatures.Website, (ITutorialSource s) => s.GetRelatedTutorialsAsync(source, id))
-                : NoRows();
+            var papers = wanted.Contains(RelatedContent.PaperKind) ? await pastPaperSource.Value.GetRelatedPapersAsync(source, id) : NoRows();
+            var exams = wanted.Contains(RelatedContent.ExamKind) ? await examSource.Value.GetRelatedExamsAsync(source, id) : NoRows();
+            var tutorials = wanted.Contains(RelatedContent.TutorialKind) ? await tutorialSource.Value.GetRelatedTutorialsAsync(source, id) : NoRows();
             return papers.Data is null || exams.Data is null || tutorials.Data is null
                 ? new(OperationResult.Failed) { Errors = papers.Errors ?? exams.Errors ?? tutorials.Errors }
                 : new(OperationResult.Succeeded)
@@ -200,7 +179,7 @@ namespace GamaEdtech.Application.Service
             // The cache keeps objects; a list is kept under "list".
             var result = await GetOrFetchAsync($"Search:v1:types:{queryString}", async () =>
             {
-                var list = await migrationRouter.Value.RunAsync(MigrationDomain.Types, MigrationFeatures.Website, (ITaxonomySource source) => source.GetTypeListAsync(queryString));
+                var list = await taxonomySource.Value.GetTypeListAsync(queryString);
                 return list.Data is null
                     ? new(list.OperationResult) { Errors = list.Errors }
                     : new(list.OperationResult) { Data = new() { ["list"] = list.Data }, Errors = list.Errors };
@@ -213,11 +192,11 @@ namespace GamaEdtech.Application.Service
         public Task<ResultData<JsonObject>> SearchPapersAsync([NotNull] IEnumerable<KeyValuePair<string, StringValues>> query)
         {
             var queryString = NormalizeQuery(query, PaperQueryKeys);
-            return GetOrFetchAsync($"Search:v1:papers:{CurriculumCacheTag()}:{queryString}", () => migrationRouter.Value.RunAsync(MigrationDomain.PastPapers, MigrationFeatures.Website, (IPastPaperSource source) => source.SearchPapersAsync(CurriculumLinking.Mark(migrationRouter.Value, queryString))));
+            return GetOrFetchAsync($"Search:v1:papers:c1:{queryString}", () => pastPaperSource.Value.SearchPapersAsync(CurriculumLinking.Mark(queryString)));
         }
 
         public Task<ResultData<JsonObject>> GetPaperAsync(long id)
-            => GetOrFetchAsync($"Search:v1:paper:{id}", () => migrationRouter.Value.RunAsync(MigrationDomain.PastPapers, MigrationFeatures.Website, (IPastPaperSource source) => source.GetPaperAsync(id)));
+            => GetOrFetchAsync($"Search:v1:paper:{id}", () => pastPaperSource.Value.GetPaperAsync(id));
 
         /// <summary>The cache keys of a tutorial's page and a subject's lesson tree, dropped when an admin changes a tutorial.</summary>
         internal static string TutorialCacheKey(long id) => $"Search:v1:tutorial:{id}";
@@ -225,20 +204,20 @@ namespace GamaEdtech.Application.Service
         internal static string LessonTreeCacheKey(long subjectId) => $"Search:v1:lessonTree:{subjectId}";
 
         public Task<ResultData<JsonObject>> GetExamTestPageAsync([NotNull] string identity, bool full)
-            => GetOrFetchAsync($"Search:v1:examTest:{identity}:{full}", () => migrationRouter.Value.RunAsync(MigrationDomain.Exams, MigrationFeatures.Website, (IExamSource source) => source.GetExamTestPageAsync(identity, full)));
+            => GetOrFetchAsync($"Search:v1:examTest:{identity}:{full}", () => examSource.Value.GetExamTestPageAsync(identity, full));
 
         // Never cached: a cached answer would give every visitor the same question.
         public Task<ResultData<JsonObject>> GetRandomExamTestAsync([NotNull] IEnumerable<KeyValuePair<string, StringValues>> query)
         {
             var queryString = NormalizeQuery(query, RandomQuestionKeys);
-            return migrationRouter.Value.RunAsync(MigrationDomain.Exams, MigrationFeatures.Website, (IExamSource source) => source.GetRandomExamTestAsync(queryString));
+            return examSource.Value.GetRandomExamTestAsync(queryString);
         }
 
         public Task<ResultData<JsonObject>> GetTutorialAsync(long id)
-            => GetOrFetchAsync(TutorialCacheKey(id), () => migrationRouter.Value.RunAsync(MigrationDomain.Tutorials, MigrationFeatures.Website, (ITutorialSource source) => source.GetTutorialAsync(id)));
+            => GetOrFetchAsync(TutorialCacheKey(id), () => tutorialSource.Value.GetTutorialAsync(id));
 
         public Task<ResultData<JsonObject>> GetLessonTreeAsync(long subjectId)
-            => GetOrFetchAsync(LessonTreeCacheKey(subjectId), () => migrationRouter.Value.RunAsync(MigrationDomain.Tutorials, MigrationFeatures.Website, (ITutorialSource source) => source.GetLessonTreeAsync(subjectId)));
+            => GetOrFetchAsync(LessonTreeCacheKey(subjectId), () => tutorialSource.Value.GetLessonTreeAsync(subjectId));
 
         public async Task<ResultData<JsonObject>> GetHomeStatsAsync(string? section, string? grade)
         {
@@ -279,7 +258,7 @@ namespace GamaEdtech.Application.Service
         private async Task<ResultData<JsonObject>> PaperSearchAsync(Dictionary<string, StringValues> parsed)
         {
             var paperQuery = NormalizeQuery(parsed, PaperSearchKeys);
-            var papers = await migrationRouter.Value.RunAsync(MigrationDomain.PastPapers, MigrationFeatures.Website, (IPastPaperSource source) => source.SearchPapersAsync(CurriculumLinking.Mark(migrationRouter.Value, paperQuery)));
+            var papers = await pastPaperSource.Value.SearchPapersAsync(CurriculumLinking.Mark(paperQuery));
             if (papers.OperationResult is not OperationResult.Succeeded || papers.Data is null)
             {
                 return papers;
@@ -310,7 +289,7 @@ namespace GamaEdtech.Application.Service
         private async Task<ResultData<JsonObject>> MovedTypeSearchAsync(Dictionary<string, StringValues> parsed, MovedType moved)
         {
             var typeQuery = NormalizeQuery(parsed, moved.Keys);
-            var found = await moved.Search(migrationRouter.Value, typeQuery);
+            var found = await moved.Search(this, typeQuery);
             if (found.OperationResult is not OperationResult.Succeeded || found.Data is null)
             {
                 return found;
@@ -339,13 +318,17 @@ namespace GamaEdtech.Application.Service
 
         /// <summary>A type of the search that moves off gama-api on its own route: its filters, its routed search, and its count
         /// keys in <c>types_stats</c> (the first always set, the others only where gama-api sends them).</summary>
-        private sealed record MovedType(string Name, FrozenSet<string> Keys, string[] CountKeys, Func<IMigrationRouter, string, Task<ResultData<JsonObject>>> Search);
+        private sealed record MovedType(string Name, FrozenSet<string> Keys, string[] CountKeys, Func<SearchService, string, Task<ResultData<JsonObject>>> Search);
 
         private static readonly MovedType Tutorials = new("tutorial", TutorialSearchKeys, ["tutorials", "dars"],
-            (router, query) => router.RunAsync(MigrationDomain.Tutorials, MigrationFeatures.Website, (ITutorialSource source) => source.SearchTutorialsAsync(CurriculumLinking.Mark(router, query))));
+            (service, query) => service.SearchTutorialsAsync(query));
 
         private static readonly MovedType Exams = new("exam", ExamSearchKeys, ["exams", "azmoon"],
-            (router, query) => router.RunAsync(MigrationDomain.Exams, MigrationFeatures.Website, (IExamSource source) => source.SearchExamsAsync(CurriculumLinking.Mark(router, query))));
+            (service, query) => service.SearchExamsAsync(query));
+
+        private Task<ResultData<JsonObject>> SearchTutorialsAsync(string query) => tutorialSource.Value.SearchTutorialsAsync(CurriculumLinking.Mark(query));
+
+        private Task<ResultData<JsonObject>> SearchExamsAsync(string query) => examSource.Value.SearchExamsAsync(CurriculumLinking.Mark(query));
 
         /// <summary>A moved type's count in <c>types_stats</c> for the same filters: its routed search's total (one row asked for).</summary>
         private async Task<ResultData<bool>> ReplaceCountAsync(JsonObject stats, Dictionary<string, StringValues> parsed, MovedType moved)
@@ -353,7 +336,7 @@ namespace GamaEdtech.Application.Service
             Dictionary<string, StringValues> countQuery = new(parsed, StringComparer.Ordinal) { ["perpage"] = "1" };
             _ = countQuery.Remove("page");
             var typeQuery = NormalizeQuery(countQuery, moved.Keys);
-            var found = await GetOrFetchAsync($"Search:v1:{moved.Name}Count:{CurriculumCacheTag()}:{typeQuery}", () => moved.Search(migrationRouter.Value, typeQuery));
+            var found = await GetOrFetchAsync($"Search:v1:{moved.Name}Count:c1:{typeQuery}", () => moved.Search(this, typeQuery));
             if (found.Data?["num"] is not JsonNode num)
             {
                 return new(OperationResult.Failed) { Errors = found.Errors };
@@ -367,12 +350,14 @@ namespace GamaEdtech.Application.Service
             return new(OperationResult.Succeeded) { Data = true };
         }
 
-        /// <summary>Another type's search (exams...): gama-api's answer, with its <c>types_stats</c> counts of the moved types
-        /// taken from their routed lists.</summary>
-        private async Task<ResultData<JsonObject>> OtherSearchAsync(string queryString, Dictionary<string, StringValues> parsed)
+        /// <summary>A search of a type that went away with gama-api (multimedia, Q&amp;A...): no rows, and the counts of the
+        /// types there are.</summary>
+        private async Task<ResultData<JsonObject>> EmptySearchAsync(Dictionary<string, StringValues> parsed)
         {
-            var result = await coreProvider.Value.SearchAsync(queryString, typesStats: false);
-            return result.Data?["types_stats"] is JsonObject stats ? await WithOurCountsAsync(result, stats, parsed) : result;
+            var stats = await TypesStatsAsync(parsed);
+            return stats.Data is null
+                ? new(OperationResult.Failed) { Errors = stats.Errors }
+                : new(OperationResult.Succeeded) { Data = new() { ["num"] = "0", ["list"] = new JsonArray(), ["types_stats"] = stats.Data } };
         }
 
         /// <summary>The counts per type for a search's filters: papers, tutorials and exams, each its routed search's total
@@ -402,8 +387,8 @@ namespace GamaEdtech.Application.Service
             Dictionary<string, StringValues> countQuery = new(parsed, StringComparer.Ordinal) { ["perpage"] = "1" };
             _ = countQuery.Remove("page");
             var queryString = NormalizeQuery(countQuery, PaperSearchKeys);
-            var count = await GetOrFetchAsync($"Search:v1:paperCount:{CurriculumCacheTag()}:{queryString}",
-                () => migrationRouter.Value.RunAsync(MigrationDomain.PastPapers, MigrationFeatures.Website, (IPastPaperSource source) => source.SearchPapersAsync(CurriculumLinking.Mark(migrationRouter.Value, queryString))));
+            var count = await GetOrFetchAsync($"Search:v1:paperCount:c1:{queryString}",
+                () => pastPaperSource.Value.SearchPapersAsync(CurriculumLinking.Mark(queryString)));
             if (count.Data?["num"] is not JsonNode num)
             {
                 // Never mix a missing count into a cached answer.
@@ -425,8 +410,8 @@ namespace GamaEdtech.Application.Service
         private Task<ResultData<JsonObject>> PaperCountAsync(string? section, string? grade, bool isPaper)
         {
             var queryString = NormalizeQuery([new("section", section), new("base", grade), new("is_paper", isPaper ? "1" : "0"), new("perpage", "1")], PaperCountKeys);
-            return GetOrFetchAsync($"Search:v1:paperCount:{CurriculumCacheTag()}:{queryString}",
-                () => migrationRouter.Value.RunAsync(MigrationDomain.PastPapers, MigrationFeatures.Website, (IPastPaperSource source) => source.SearchPapersAsync(CurriculumLinking.Mark(migrationRouter.Value, queryString))));
+            return GetOrFetchAsync($"Search:v1:paperCount:c1:{queryString}",
+                () => pastPaperSource.Value.SearchPapersAsync(CurriculumLinking.Mark(queryString)));
         }
 
         /// <summary>How many a moved type (exams, tutorials) has for a board and grade: its routed search's <c>num</c>, cached as
@@ -434,7 +419,7 @@ namespace GamaEdtech.Application.Service
         private Task<ResultData<JsonObject>> MovedCountAsync(MovedType moved, IEnumerable<KeyValuePair<string, StringValues>> filters)
         {
             var typeQuery = NormalizeQuery([.. filters, new("perpage", "1")], moved.Keys);
-            return GetOrFetchAsync($"Search:v1:{moved.Name}Count:{CurriculumCacheTag()}:{typeQuery}", () => moved.Search(migrationRouter.Value, typeQuery));
+            return GetOrFetchAsync($"Search:v1:{moved.Name}Count:c1:{typeQuery}", () => moved.Search(this, typeQuery));
         }
 
         private async Task<ResultData<JsonObject>> GetSiteCountsAsync()

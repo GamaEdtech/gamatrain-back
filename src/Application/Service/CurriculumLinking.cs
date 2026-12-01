@@ -4,7 +4,6 @@ namespace GamaEdtech.Application.Service
     using System.Linq;
     using System.Linq.Expressions;
 
-    using GamaEdtech.Application.Interface;
     using GamaEdtech.Common.DataAccess.UnitOfWork;
     using GamaEdtech.Data.Dto.Curriculum;
     using GamaEdtech.Domain.Entity.Curriculum;
@@ -14,15 +13,14 @@ namespace GamaEdtech.Application.Service
 
     /// <summary>
     /// The content lists' topic links from the curriculum model (phase 3), used instead of gama-api's endless chain
-    /// (<see cref="TopicMatching"/>) when <c>Migration:Routes:Curriculum.Website</c> is <c>Native</c>: one hop through GAMA,
+    /// (<see cref="TopicMatching"/>): one hop through GAMA,
     /// exact links only, each board's tab scope, ordered own → GAMA → the other boards. Content still carries the lookup
-    /// lists' ids, so the model is joined through each row's <c>LegacyId</c>. Shadow serves the old links: the new ones
-    /// differ on purpose, so comparing them would only report the decision. See docs/business/curriculum.md.
+    /// lists' ids, so the model is joined through each row's <c>LegacyId</c>. See docs/business/curriculum.md.
     /// </summary>
     internal static class CurriculumLinking
     {
-        /// <summary>Added by the search (never taken from a visitor: it is not one of the search's query keys) when the
-        /// curriculum route is Native, so the content sources use the model.</summary>
+        /// <summary>Added by the search (never taken from a visitor: it is not one of the search's query keys),
+        /// so the content sources use the curriculum model.</summary>
         internal const string Flag = "_curriculum";
 
         /// <summary>A list's plan: the board's own topic keys when a topic is chosen, and the linked groups in order.</summary>
@@ -31,15 +29,10 @@ namespace GamaEdtech.Application.Service
         /// <summary>One linked group: its source (<see cref="CurriculumLinkSource"/>), its board, the topic keys it brings in.</summary>
         internal sealed record Group(string LinkSource, int? BoardLegacyId, IReadOnlyList<string> TopicKeys);
 
-        /// <summary>The query with the flag when the curriculum's website route is Native.</summary>
-        internal static string Mark(IMigrationRouter router, string query)
+        /// <summary>The query with the flag, so the content sources use the curriculum model.</summary>
+        internal static string Mark(string query)
         {
-            ArgumentNullException.ThrowIfNull(router);
-            if (router.GetRoute(MigrationDomain.Curriculum, MigrationFeatures.Website) != MigrationRoute.Native)
-            {
-                return query;
-            }
-
+            ArgumentNullException.ThrowIfNull(query);
             var separator = query.Length == 0 || query.EndsWith('&') || query.EndsWith('?') ? string.Empty : "&";
             return $"{query}{separator}{Flag}=1";
         }

@@ -29,7 +29,7 @@ namespace GamaEdtech.Application.Service
 
     public class GameService(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor,
         Lazy<IStringLocalizer<GameService>> localizer, Lazy<ILogger<GameService>> logger, Lazy<ITransactionService> transactionService
-        , Lazy<ICacheProvider> cacheProvider, Lazy<IMigrationRouter> migrationRouter, Lazy<IApplicationSettingsService> applicationSettingsService
+        , Lazy<ICacheProvider> cacheProvider, Lazy<IExamSource> examSource, Lazy<IApplicationSettingsService> applicationSettingsService
         , Lazy<ISubscriptionQuotaService> subscriptionQuotaService, Lazy<IJobScheduler> jobScheduler)
         : LocalizableServiceBase<GameService>(unitOfWorkProvider, httpContextAccessor, localizer, logger), IGameService
     {
@@ -267,7 +267,7 @@ namespace GamaEdtech.Application.Service
                     return new(OperationResult.Duplicate) { Errors = [new Error { Message = Localizer.Value["DuplicateTestSubmission"] }] };
                 }
 
-                var valid = await migrationRouter.Value.RunAsync(MigrationDomain.Exams, MigrationFeatures.Games, (IExamSource source) => source.ValidateTestAsync(requestDto));
+                var valid = await examSource.Value.ValidateTestAsync(requestDto);
                 if (valid.OperationResult is not OperationResult.Succeeded)
                 {
                     return new(valid.OperationResult) { Errors = valid.Errors };
@@ -341,7 +341,7 @@ namespace GamaEdtech.Application.Service
         {
             // Submitting is a write: it goes to whichever side owns exam writes (gama-api until exams are switched).
             requestDto.UserId ??= userId;
-            var ended = await migrationRouter.Value.RunWriteAsync(MigrationDomain.Exams, MigrationFeatures.Games, (IExamSource source) => source.EndExamAsync(requestDto));
+            var ended = await examSource.Value.EndExamAsync(requestDto);
             if (ended.OperationResult is not OperationResult.Succeeded || ended.Data is not { } resultId)
             {
                 return ended;
@@ -355,7 +355,7 @@ namespace GamaEdtech.Application.Service
             {
                 // The result is read now (one server-to-server call) so the exam is recorded and paid even if the student never
                 // opens the result page; the result page then finds it recorded.
-                var detail = await migrationRouter.Value.RunAsync(MigrationDomain.Exams, MigrationFeatures.Games, (IExamSource source) => source.GetExamResultDetailAsync(new() { ExamId = resultId, UserId = userId, SecretKey = requestDto.SecretKey }));
+                var detail = await examSource.Value.GetExamResultDetailAsync(new() { ExamId = resultId, UserId = userId, SecretKey = requestDto.SecretKey });
                 if (detail.Data is { Stats.Total: > 0 } result)
                 {
                     var spent = ExamTiming.FromStudent(timeSpentSeconds, ExamTiming.ParseWhole(result.ExamTime));

@@ -6,12 +6,9 @@ namespace GamaEdtech.Data.Dto.Content
     {
         public required long UserId { get; set; }
 
-        /// <summary>The downloading user's own gama-api legacy JWT, read from the request's Authorization header - required because gama-api prices/gates the download per caller.</summary>
-        public required string Token { get; set; }
-
         public required long Id { get; set; }
 
-        /// <summary>Which content this is, and which gama-api endpoint to resolve it from.</summary>
+        /// <summary>Which content this is (only past paper files are delivered).</summary>
         public required DownloadContentType ContentType { get; set; }
 
         /// <summary>gama-api's own file-type discriminator: pdf/word/answer/extra, set from <see cref="FileId"/> for the legacy route only.</summary>

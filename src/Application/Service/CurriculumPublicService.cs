@@ -21,7 +21,7 @@ namespace GamaEdtech.Application.Service
     using static GamaEdtech.Common.Core.Constants;
 
     public sealed class CurriculumPublicService(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor,
-        Lazy<ILogger<CurriculumPublicService>> logger, Lazy<IMigrationRouter> migrationRouter, Lazy<ICurriculumService> curriculumService)
+        Lazy<ILogger<CurriculumPublicService>> logger, Lazy<ICurriculumService> curriculumService)
         : ServiceBase<CurriculumPublicService>(unitOfWorkProvider, httpContextAccessor, logger), ICurriculumPublicService
     {
         private const int TreeTutorialsPerTopic = 20;
@@ -40,7 +40,6 @@ namespace GamaEdtech.Application.Service
             [CurriculumFilterKeys.Language] = "language",
         };
 
-        private bool Native => migrationRouter.Value.GetRoute(MigrationDomain.Curriculum, MigrationFeatures.Website) == MigrationRoute.Native;
 
         public Task<ResultData<CurriculumAnswerDto<IReadOnlyList<CurriculumPublicItemDto>>>> GetBoardsAsync() => AnswerAsync<IReadOnlyList<CurriculumPublicItemDto>>(async uow =>
             await uow.GetRepository<CurriculumBoard, int>().GetManyQueryable(t => t.IsEnabled).OrderBy(t => t.ListOrder).ThenBy(t => t.Name)
@@ -501,7 +500,7 @@ namespace GamaEdtech.Application.Service
                 var data = await read(UnitOfWorkProvider.Value.CreateUnitOfWork());
                 return data is null
                     ? new(OperationResult.NotFound) { Errors = [new() { Message = "Not found.", Reference = "notFound" }] }
-                    : new(OperationResult.Succeeded) { Data = new() { Native = Native, Data = data } };
+                    : new(OperationResult.Succeeded) { Data = new() { Native = true, Data = data } };
             }
             catch (Exception exc)
             {

@@ -21,7 +21,7 @@ namespace GamaEdtech.Application.Service
     using static GamaEdtech.Common.Core.Constants;
 
     public sealed class CurriculumCopyService(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor,
-        Lazy<ILogger<CurriculumCopyService>> logger, Lazy<IMigrationRouter> migrationRouter, Lazy<IJobScheduler> jobScheduler)
+        Lazy<ILogger<CurriculumCopyService>> logger)
         : ServiceBase<CurriculumCopyService>(unitOfWorkProvider, httpContextAccessor, logger), ICurriculumCopyService
     {
         internal const string Boards = "board";
@@ -45,14 +45,6 @@ namespace GamaEdtech.Application.Service
         {
             try
             {
-                if (migrationRouter.Value.GetWriteRoute(MigrationDomain.Curriculum) == MigrationRoute.Native)
-                {
-                    return new(OperationResult.NotValid)
-                    {
-                        Errors = [new() { Message = "The curriculum is edited here since Migration:WriteRoutes:Curriculum is Native; the copy no longer runs.", Reference = "notNative" }],
-                    };
-                }
-
                 Run run = new(UnitOfWorkProvider.Value.CreateUnitOfWork(), DateTimeOffset.UtcNow);
                 await run.CopyAsync();
                 return new(OperationResult.Succeeded) { Data = run.Result() };
@@ -62,20 +54,6 @@ namespace GamaEdtech.Application.Service
                 Logger.Value.LogException(exc);
                 return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message }] };
             }
-        }
-
-        public Task<ResultData<bool>> StartCopyAsync()
-        {
-            if (migrationRouter.Value.GetWriteRoute(MigrationDomain.Curriculum) == MigrationRoute.Native)
-            {
-                return Task.FromResult(new ResultData<bool>(OperationResult.NotValid)
-                {
-                    Errors = [new() { Message = "The copy no longer runs: Migration:WriteRoutes:Curriculum is Native.", Reference = "notNative" }],
-                });
-            }
-
-            jobScheduler.Value.Schedule<ICurriculumCopyService>(t => t.CopyAsync(), TimeSpan.Zero);
-            return Task.FromResult(new ResultData<bool>(OperationResult.Succeeded) { Data = true });
         }
 
         public async Task<ResultData<IReadOnlyList<CurriculumCopyIssueDto>>> GetIssuesAsync(string? kind)

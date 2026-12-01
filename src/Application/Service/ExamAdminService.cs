@@ -23,7 +23,7 @@ namespace GamaEdtech.Application.Service
     using static GamaEdtech.Common.Core.Constants;
 
     public sealed class ExamAdminService(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor,
-        Lazy<ILogger<ExamAdminService>> logger, Lazy<IMigrationRouter> migrationRouter, Lazy<IFileService> fileService)
+        Lazy<ILogger<ExamAdminService>> logger, Lazy<IFileService> fileService)
         : ServiceBase<ExamAdminService>(unitOfWorkProvider, httpContextAccessor, logger), IExamAdminService
     {
         private const int MaxPageSize = 100;
@@ -165,7 +165,7 @@ namespace GamaEdtech.Application.Service
                     return NotFound<ExamAdminDto>();
                 }
 
-                List<long> ids = [.. ExamCopyService.QuestionIdsOf(exam.QuestionIds)];
+                List<long> ids = [.. ContentFields.QuestionIdsOf(exam.QuestionIds)];
                 var questions = await uow.GetRepository<ExamQuestion>().GetManyQueryable(t => ids.Contains(t.Id)).ToDictionaryAsync(t => t.Id);
                 var names = await NamesAsync(uow, [exam], [.. questions.Values]);
                 var data = FillExam(new ExamAdminDto(), exam, names);
@@ -190,11 +190,6 @@ namespace GamaEdtech.Application.Service
         {
             try
             {
-                if (NotNative<bool>() is { } refused)
-                {
-                    return refused;
-                }
-
                 if (string.IsNullOrWhiteSpace(requestDto.Title) || requestDto.Title.Trim().Length > 500)
                 {
                     return Invalid<bool>("title", "The title is required, at most 500 characters.");
@@ -260,11 +255,6 @@ namespace GamaEdtech.Application.Service
         {
             try
             {
-                if (NotNative<bool>() is { } refused)
-                {
-                    return refused;
-                }
-
                 List<long> ids = [.. questionIds.Distinct()];
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
                 if (await uow.GetRepository<ExamQuestion>().GetManyQueryable(t => ids.Contains(t.Id)).CountAsync() != ids.Count)
@@ -370,11 +360,6 @@ namespace GamaEdtech.Application.Service
         {
             try
             {
-                if (NotNative<long>() is { } refused)
-                {
-                    return refused;
-                }
-
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
                 if (await CheckQuestionAsync(uow, requestDto) is { } invalid)
                 {
@@ -407,11 +392,6 @@ namespace GamaEdtech.Application.Service
         {
             try
             {
-                if (NotNative<bool>() is { } refused)
-                {
-                    return refused;
-                }
-
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
                 var question = await uow.GetRepository<ExamQuestion>().GetManyQueryable(t => t.Id == id, tracking: true).FirstOrDefaultAsync();
                 if (question is null)
@@ -447,11 +427,6 @@ namespace GamaEdtech.Application.Service
         {
             try
             {
-                if (NotNative<string>() is { } refused)
-                {
-                    return refused;
-                }
-
                 if (!ImageSlots.TryGetValue(slot ?? string.Empty, out var setImage))
                 {
                     return Invalid<string>("slot", "Unknown image place.");
@@ -513,11 +488,6 @@ namespace GamaEdtech.Application.Service
         {
             try
             {
-                if (NotNative<bool>() is { } refused)
-                {
-                    return refused;
-                }
-
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
                 var key = id.ToString(CultureInfo.InvariantCulture);
                 // A question an exam still uses is not deleted: its results and the exam would lose it.
@@ -562,7 +532,7 @@ namespace GamaEdtech.Application.Service
                     return new(OperationResult.Succeeded) { Data = true };
                 }
 
-                List<long> ids = [.. ExamCopyService.QuestionIdsOf(exam.QuestionIds)];
+                List<long> ids = [.. ContentFields.QuestionIdsOf(exam.QuestionIds)];
                 var now = DateTimeOffset.UtcNow;
                 _ = await uow.GetRepository<ExamQuestion>()
                     .GetManyQueryable(t => ids.Contains(t.Id) && t.OwnerUserId == owner && (t.Status == 0 || t.Status == 2))
@@ -580,11 +550,6 @@ namespace GamaEdtech.Application.Service
         {
             try
             {
-                if (NotNative<bool>() is { } refused)
-                {
-                    return refused;
-                }
-
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
                 var exam = await uow.GetRepository<Exam>().GetManyQueryable(t => t.Id == id, tracking: true).FirstOrDefaultAsync();
                 if (exam is null)
@@ -608,11 +573,6 @@ namespace GamaEdtech.Application.Service
         {
             try
             {
-                if (NotNative<bool>() is { } refused)
-                {
-                    return refused;
-                }
-
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
                 var question = await uow.GetRepository<ExamQuestion>().GetManyQueryable(t => t.Id == id, tracking: true).FirstOrDefaultAsync();
                 if (question is null)
@@ -855,13 +815,6 @@ namespace GamaEdtech.Application.Service
 
         private static int? Positive(int? value) => value is > 0 ? value : null;
 
-        private ResultData<T>? NotNative<T>() =>
-            migrationRouter.Value.GetWriteRoute(MigrationDomain.Exams) == MigrationRoute.Native
-                ? null
-                : new(OperationResult.NotValid)
-                {
-                    Errors = [new() { Message = "Exams are edited on gama-api until Migration:WriteRoutes:Exams is Native.", Reference = "notNative" }],
-                };
 
         private static ResultData<T> Invalid<T>(string reference, string message) => new(OperationResult.NotValid) { Errors = [new() { Message = message, Reference = reference }] };
 

@@ -3,9 +3,8 @@ namespace GamaEdtech.Data.Dto.Curriculum
     using System.Collections.Generic;
 
     /// <summary>
-    /// A public answer of the curriculum model. <see cref="Native"/> is <c>Migration:Routes:Curriculum.Website</c> being
-    /// Native: the website uses <see cref="Data"/> only then and keeps its own code otherwise, so the backend's route is the
-    /// one switch for both (Shadow sends the data with false, for checking).
+    /// A public answer of the curriculum model. <see cref="Native"/> is always true since 2026-12-01 (it was the website's
+    /// switch while the model was introduced); kept so the website's check still passes.
     /// </summary>
     public sealed class CurriculumAnswerDto<T>
     {

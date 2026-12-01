@@ -1,9 +1,10 @@
 # Exams: moving them off gama-api
 
 Exams (gama-api's `azmoons`, "آزمون"), their question bank (`azmoon_tests`), the attempts (`azmoon_data`) and the
-answers (`azmoon_results`) are being moved into this backend the same way as the past papers and tutorials
-(`docs/business/past-papers.md`, `docs/business/tutorials.md`): copy the data and files, answer from the copy behind a switch
-(`Shadow` first, sandbox first), then move the writes. See `docs/architecture/legacy-migration.md` for the switch.
+answers (`azmoon_results`) are served, taken and edited from this backend's own tables, copied from gama-api before it
+shut down, the same way as the past papers and tutorials (`docs/business/past-papers.md`, `docs/business/tutorials.md`).
+The copy and the switch were removed on 2026-12-01 (see `docs/architecture/legacy-migration.md`); the sections below
+keep the decisions and rules of the move.
 
 ## Decisions (2026-11-17)
 
@@ -29,13 +30,11 @@ answers (`azmoon_results`) are being moved into this backend the same way as the
 
 | Step | What | State |
 |---|---|---|
-| 1 | Tables `Exams`, `ExamQuestions`, `ExamAttempts`, `ExamAnswerSheets` and the repeating copy (`ImportExams`); the files copied | built |
-| 2 | The website's exam reads from the copy (`NativeExamSource`, `Migration:Routes:Exams.Website`): the exam page, a question's page, a random practice question, the search's exam tab and counts; the export (`Exams.ExamExport`) | built, not switched |
-| 3 | Results native, early, under their own switch (`Exams.Games` and `Exams.ExamAnalysis`): start/submit and grading here, the result page, a user's results, an exam's participants; the copy then leaves attempts and answer sheets alone | built, not switched |
-| 4 | Admin exam and question management (`ExamAdminService`, `admin/exams`, `admin/examquestions`; changes refused until `WriteRoutes:Exams` is `Native`) | built |
-| 5 | The website's exam pages and components call this backend; the test maker's writes through it | to do |
-| 5a | Native exam building for the MCP (`NativeExamSource.Builder.cs`, `NativePastPaperSource.Mcp.cs`) and the MCP sign-in on this backend's accounts (2026-11-23) | built, not switched |
-| 6 | Final copy (data and files), then `WriteRoutes:Exams` `Native`; the copy then only brings rows gama-api makes later (add-only) | to do |
+| 1 | Tables `Exams`, `ExamQuestions`, `ExamAttempts`, `ExamAnswerSheets`, filled from gama-api; the files copied | done |
+| 2 | The website's exam reads from these tables (`NativeExamSource`): the exam page, a question's page, a random practice question, the search's exam tab and counts; the export | live |
+| 3 | Results here: start/submit and grading, the result page, a user's results, an exam's participants | live |
+| 4 | Admin exam and question management (`ExamAdminService`, `admin/exams`, `admin/examquestions`) | live |
+| 5 | Exam building for the MCP and the exam builder API (`NativeExamSource.Builder.cs`) | live |
 
 ## What gama-api has (2026-11)
 
@@ -52,12 +51,10 @@ answers (`azmoon_results`) are being moved into this backend the same way as the
   `azmoon_insights`, `azmoon_results_enhanced`, `azmoon_tests_videos`, `azmoon_test_translations`, `azmoon_users_packages`
   (empty).
 
-## The copy (`ImportExams`, step 1)
+## The copy (`ImportExams`, removed)
 
-A Hangfire job every 15 minutes (`*/15 * * * *`), reading gama-api's database only, with the copy jobs' read-only account
-(`Migration:LegacyDatabase`), and only the columns it copies. It does nothing without that setting (a developer machine),
-never runs twice at once, and **once `Migration:WriteRoutes:Exams` is `Native` it only adds** (see "After the switch"
-below): a full copy then would put gama-api's older rows back over the changes made here.
+The copy ran every 15 minutes while the content team still worked on gama-api, and was removed on 2026-12-01 with the
+rest of gama-api's code. What it did, for the record:
 
 - **Exams and questions**: every row's id and change date (`up_date`, else `subdate`) is read, then only the new rows and
   those whose change date differs from the copy's are read in full, by id. gama-api stamps an edit from its site, but not
@@ -73,15 +70,13 @@ below): a full copy then would put gama-api's older rows back over the changes m
 - Rows gama-api no longer has are removed here too; ids are gama-api's (`DatabaseGenerated.None`), so links keep working
   and new rows made here after the switch continue above them.
 - Owners and users are linked by `CoreId` (the copy is the only place that reads it), the gama-api ids kept beside them.
-- A test server copies a sample: `Migration:LegacyDatabase:MaxExams` (the sandbox: 200) keeps the newest exams, the
-  questions they use, and their attempts and answers. Production leaves it unset and copies everything.
+- A test server copied a sample (the sandbox: the newest 200 exams, the questions they use, their attempts and answers);
+  production copied everything.
 
-Nothing reads these tables yet.
 
 ## Native reads (`NativeExamSource`, step 2)
 
-`IExamSource`'s native implementation answers the website's reads from the copy, in gama-api's shapes, where
-`Migration:Routes:Exams.{Feature}` says so (`Website`, `ExamExport`; the MCP import's calls stay `Legacy`):
+`IExamSource`'s implementation answers the website's reads from these tables, in gama-api's shapes:
 
 - **The exam page** (`GET exams/{id}`, `GetExamDetailsAsync`): published (status 1, 5 or 7) and not deleted, or the
   caller's own. The caller's own fields come from the signed-in user here (`ExamInformationRequestDto.UserId`; a source
@@ -89,7 +84,7 @@ Nothing reads these tables yet.
   window: no dates is open any time (`freetime`); with dates it opens at the start and closes at the end, and a day after
   the end it is open again without dates. `price` is gama-api's: taking it is free up to 500 questions (then half a unit
   each), the PDF a unit per question, rounded to ten. The metadata's keys (the paper it was built from) are merged in.
-  A view is counted per fetch that isn't the owner's (never in a shadow comparison). `fileSize` is 0 (unused).
+  A view is counted per fetch that isn't the owner's. `fileSize` is 0 (unused).
   The topics are decoded as gama-api's `topicsDecoder` sends them (as on a tutorial's page); a missing `edu_month` is
   `"0"`. An exam whose gama-api owner has no account here shows the past papers' fallback author
   (`Migration:PastPapers:FallbackOwnerUserId`), on the page and in the lists, so it always has an author.
@@ -109,11 +104,7 @@ Nothing reads these tables yet.
 
 ## Native results (step 3)
 
-Taking an exam and its results are native in the same `NativeExamSource`, as gama-api's `Exam_lib` does them. They follow
-the exam domain's `Games` feature (the submit and points already did) and `ExamAnalysis` (the analysis): **switching results
-means setting `Routes` and `WriteRoutes` of both `Exams.Games` and `Exams.ExamAnalysis` to `Native` together**, after one
-last `ImportExams`. From then on the copy leaves attempts and answer sheets alone (`WriteRoutes:Exams.Games` is `Native`):
-they are written here, while exams and questions keep coming from gama-api until their own switch.
+Taking an exam and its results are in the same `NativeExamSource`, as gama-api's `Exam_lib` did them.
 
 - **Start** (`GET exams/{id}/start`, a write): a published, open exam (gama-api's `isParticipable`: not deleted, public,
   started, not over); the caller's unfinished attempt is resumed, a new one gets the next id above gama-api's. Answers: the
@@ -140,13 +131,10 @@ they are written here, while exams and questions keep coming from gama-api until
 
 ## Native exam building (step 5a, 2026-11-23)
 
-The MCP (Claude, ChatGPT, Codex, the sandbox exam batch) builds exams on this backend once `Migration:Routes:Exams.Mcp`,
-`WriteRoutes:Exams.Mcp` (and `Exams`), `Routes:PastPapers.Mcp` and `Routes:Types.Mcp` are `Native`.
+The MCP (Claude, ChatGPT, Codex, the sandbox exam batch) builds exams on this backend.
 
 - **Sign-in**: this backend's own password, teachers and admins only; the MCP access token carries this backend's bearer
-  token (see `docs/api/authentication.md`, "MCP connector (OAuth)"). Nothing is sent to gama-api any more, so the MCP's
-  `Legacy` routes no longer work: **switch the MCP routes together with the sign-in deploy.** Teachers who only ever
-  had a gama-api password (the batch account and henry included) set one here first, with the forgotten-password flow.
+  token (see `docs/api/authentication.md`, "MCP connector (OAuth)"). Teachers who only ever had a gama-api password (the batch account and henry included) set one here first, with the forgotten-password flow.
 - **Caller**: every request DTO carries `UserId` (the MCP's signed-in user, `ExamImportRules.CallerId`); each change
   needs the caller to own the exam or question (`accessDenied` otherwise).
 - **Exams** (`NativeExamSource.Builder.cs`): one draft (status 6) per teacher (`alreadyInProgress`); a new id above the
@@ -170,9 +158,7 @@ The MCP (Claude, ChatGPT, Codex, the sandbox exam batch) builds exams on this ba
 `api/v1/examBuilder` (`ExamBuilderController`, teachers and admins) offers the same exam building over REST, for the
 website's test maker and the exam bots (the GAMA bot built exams through gama-api's own `exams`/`examTests` endpoints):
 the draft, its question list, publishing, questions and images, and the question bank (published questions and the
-caller's own, with the correct option, filtered by board, grade, subject and topic). It goes through `IMigrationRouter`
-as `Exams.TestMaker` (`IExamBuilderService`) and uses the native code above; its `Legacy` route sends the caller's
-bearer token to gama-api, which only works for a gama-api JWT session, so switch `Exams.TestMaker` with the rest. The
+caller's own, with the correct option, filtered by board, grade, subject and topic). It uses the code above (`IExamBuilderService`). The
 bots confirm an exam with `PUT admin/exams/{id}/status` (an admin, or a user granted that endpoint).
 
 A change to a question (`PUT questions/{id}`) rewrites all of its fields from the request, except images left out (kept).
@@ -187,29 +173,10 @@ row, 1 per row; the Word export reads it (whether the options are images is `Fil
 1. gama-api's separate admin override (`PUT examTests/{id}/viewType`) has no counterpart here yet. Before this, a save wrote
 "image options ? 1 : 0" into it; the 40 questions saved here on 2026-11-23 were recomputed with the rule.
 
-## After the switch: the add-only copy
-
-Once `WriteRoutes:Exams` is `Native`, `ImportExams` (still every 15 minutes) stops mirroring and only brings exams and
-questions gama-api **created** after the last full copy, for whoever still adds them there:
-
-- Set `Migration:LegacyDatabase:AddOnlyAfter:ExamId` and `:QuestionId` to gama-api's highest `azmoons.id` and
-  `azmoon_tests.id` at the last full copy. Without them the copy refuses (`NotValid`): every row up to them is already
-  here with gama-api's id.
-- A newer row gets **a new id here** (the next free one; gama-api keeps handing out ids this backend may already have used)
-  and keeps gama-api's in `LegacyId`. `LegacyId`'s filtered unique index stops a row from coming twice; a row that fails to
-  save (its id was taken meanwhile) is tried again next run.
-- A new exam's question list is mapped through those ids (an id up to the last full copy is kept as is, a newer one is
-  looked up by `LegacyId`, an unknown one is dropped). Its code is kept unless one here already has it.
-- A new question's images are fetched from gama-api's `uploads/azmoonImages` (`Core:Url`) into the `ExamImage`
-  container; one that can't be fetched is left empty and logged.
-- Later edits on gama-api to a row already here, attempts and answer sheets are not brought: those are written here.
-
 ## Admin (`ExamAdminService`, step 4)
 
 Admins, and anyone granted the endpoints (both controllers are `[DelegablePermission]`: user management, "Admin access",
-Admin / Exams and Admin / ExamQuestions), manage the copy. Reads work at any time; **every change answers `notNative` until
-`Migration:WriteRoutes:Exams` is `Native`**: until then the content team edits on gama-api and the 15-minute copy brings it
-here (a change made here would be overwritten).
+Admin / Exams and Admin / ExamQuestions), manage the exams and the question bank.
 
 - **Exams** (`admin/exams`): the list (any status; filters: status, board, grade, subject, exam type, owner, text = title,
   code or id; deleted ones on request), one exam with its questions in order; edit its settings (title, types, time, score

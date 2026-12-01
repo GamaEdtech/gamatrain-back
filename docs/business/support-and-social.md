@@ -385,10 +385,9 @@ show `ActiveThisWeek`/`ActiveThisMonth`; (2) a legacy-auth-bridge user (`docs/ap
 how active they actually were, likely misclassifying a large share of real users since the legacy
 bridge is still the frontend's primary auth path during the gama-api migration.
 
-Fixed by adding `IdentityService.TouchLastSeenAsync(long userId)`, called from both
-`ITokenService.VerifyTokenAsync` (native) and `VerifyLegacyTokenAsync` (legacy bridge) — the one
-chokepoint (`TokenAuthenticationHandler`) every authenticated request of either auth shape passes
-through, regardless of which token shape it used. Throttled via the Redis-backed `ICacheProvider`
+Fixed by adding `IdentityService.TouchLastSeenAsync(long userId)`, called from
+`ITokenService.VerifyTokenAsync` — the one chokepoint (`TokenAuthenticationHandler`) every authenticated request
+passes through (until 2026-12-01 also from `VerifyLegacyTokenAsync`, the removed legacy bridge). Throttled via the Redis-backed `ICacheProvider`
 (cache key `LastSeenTouch_{userId}`, `LastSeenTouchThrottle = 4 minutes`) so the actual SQL write
 (`ExecuteUpdateAsync` on just `LastLoginDate`) only happens roughly once per active user per
 throttle window, not on every request — most requests are a single fast Redis `GET` that short-

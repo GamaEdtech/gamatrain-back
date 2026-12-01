@@ -5,24 +5,20 @@ namespace GamaEdtech.Infrastructure.Interface
 
     using GamaEdtech.Common.Data;
     using GamaEdtech.Common.DataAnnotation;
-    using GamaEdtech.Common.Service.Factory;
     using GamaEdtech.Data.Dto.Exam;
     using GamaEdtech.Data.Dto.ExamBuilder;
     using GamaEdtech.Data.Dto.ExamImport;
     using GamaEdtech.Data.Dto.Game;
     using GamaEdtech.Data.Dto.Provider.Core;
-    using GamaEdtech.Domain.Enumeration;
 
     /// <summary>
-    /// The exams, their questions and results of <see cref="MigrationDomain.Exams"/>. Never call a source directly: go
-    /// through <c>IMigrationRouter</c> (see <see cref="ITaxonomySource"/> for the rules a source follows), with
-    /// <c>RunWriteAsync</c> for the calls under "Writes" below. The exam builder calls (used by the MCP exam import, see
-    /// IExamImportService) always take the caller's own token (<c>SecretKey</c>) and keep gama-api's field names; on
-    /// failure the error carries gama-api's error code in <c>Reference</c>, its <c>reason</c> (e.g.
-    /// <c>alreadyInProgress</c>) in <c>Info</c> and the HTTP status (when there was a response) in <c>Value</c>.
+    /// The exams, their questions and results, from this backend's tables. The exam builder calls (used by the MCP exam
+    /// import, see IExamImportService) take the caller's own token (<c>SecretKey</c>) and keep gama-api's old field names; on
+    /// failure the error carries an error code in <c>Reference</c>, its reason (e.g. <c>alreadyInProgress</c>) in
+    /// <c>Info</c>.
     /// </summary>
     [Injectable]
-    public interface IExamSource : IProvider<MigrationRoute>
+    public interface IExamSource
     {
         Task<ResultData<bool>> ValidateTestAsync([NotNull] TestTimeRequestDto requestDto);
 
@@ -43,7 +39,7 @@ namespace GamaEdtech.Infrastructure.Interface
 
         /// <summary>Submits a student's exam (gama-api: <c>Core:ExamEnd</c>, <c>exams/end/{id}</c>) with their token. <c>Data</c>
         /// is the result id whenever one is given, also when it is refused (an exam already submitted answers with its result).
-        /// A write: callers go through <c>IMigrationRouter.RunWriteAsync</c>.</summary>
+        ///</summary>
         Task<ResultData<long?>> EndExamAsync([NotNull] ExamEndRequestDto requestDto);
 
         Task<ResultData<ExamInformationResponseDto>> GetExamInformationAsync([NotNull] ExamInformationRequestDto requestDto);
@@ -64,7 +60,7 @@ namespace GamaEdtech.Infrastructure.Interface
 
         /// <summary>Starts the caller's attempt at an exam, or resumes their unfinished one (<c>exams/start/{id}</c>): the attempt id
         /// (<c>startID</c>), the exam, its questions without their answers and the seconds left, as gama-api sends its <c>data</c>.
-        /// Refused (<c>alreadyParticipated</c>, with the attempt id) once submitted. A write: route it with <c>RunWriteAsync</c>.</summary>
+        /// Refused (<c>alreadyParticipated</c>, with the attempt id) once submitted.</summary>
         Task<ResultData<JsonObject>> StartExamAsync([NotNull] ExamStartRequestDto requestDto);
 
         /// <summary>The caller's own results (<c>exams/results</c>), newest first: <c>num</c> and <c>list</c>.</summary>
@@ -107,7 +103,7 @@ namespace GamaEdtech.Infrastructure.Interface
         /// first, and how many there are.</summary>
         Task<ResultData<ListDataSource<ExamBankQuestionDto>>> SearchBankAsync([NotNull] ExamBankRequestDto requestDto);
 
-        // Writes: route these with IMigrationRouter.RunWriteAsync.
+        // Writes.
 
         /// <summary><c>POST upload</c>: the temporary file key a question's image fields take. gama-api moves the file when
         /// the question is saved, so a key works for one question only.</summary>

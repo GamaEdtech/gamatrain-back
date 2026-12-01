@@ -49,8 +49,6 @@ namespace GamaEdtech.Application.Service
     using Microsoft.Extensions.DependencyInjection;
     using Microsoft.Extensions.Localization;
     using Microsoft.Extensions.Logging;
-    using Microsoft.IdentityModel.JsonWebTokens;
-    using Microsoft.IdentityModel.Tokens;
 
     using NetTopologySuite.Geometries;
 
@@ -696,9 +694,8 @@ namespace GamaEdtech.Application.Service
 
         /// <summary>
         /// Keeps ApplicationUser.LastLoginDate (and therefore OnlineStatus, see identities/profiles/list) fresh off
-        /// real activity instead of only the moment of login - called from both VerifyTokenAsync and
-        /// VerifyLegacyTokenAsync, the one chokepoint (TokenAuthenticationHandler) every authenticated request of
-        /// either auth shape passes through. Throttled via the Redis-backed ICacheProvider so the SQL write only
+        /// real activity instead of only the moment of login - called from VerifyTokenAsync, the one chokepoint
+        /// (TokenAuthenticationHandler) every authenticated request passes through. Throttled via the Redis-backed ICacheProvider so the SQL write only
         /// happens roughly once per active user per LastSeenTouchThrottle window, not on every request. Deliberately
         /// swallows its own failures (cache or DB) rather than letting them propagate - a hiccup here must never
         /// turn into a failed authentication for an otherwise-valid request. Deliberately separate from
@@ -725,45 +722,6 @@ namespace GamaEdtech.Application.Service
             catch (Exception exc)
             {
                 Logger.Value.LogException(exc);
-            }
-        }
-
-        public async Task<VerifyTokenResponse?> VerifyLegacyTokenAsync([NotNull] string token)
-        {
-            try
-            {
-                var validation = await ValidateLegacyJwtAsync(token);
-                if (!validation.IsValid)
-                {
-                    return null;
-                }
-
-                _ = validation.Claims.TryGetValue("user_id", out var userIdClaim);
-                var coreId = userIdClaim?.ToString().ValueOf<long?>();
-                if (coreId is null)
-                {
-                    return null;
-                }
-
-                var user = await userManager.Value.Users.FirstOrDefaultAsync(t => t.CoreId == coreId);
-                if (user is null)
-                {
-                    return null;
-                }
-
-                var validationResult = ValidateUser<VerifyTokenResponse>(user);
-                if (validationResult.OperationResult is not OperationResult.Succeeded)
-                {
-                    return null;
-                }
-
-                await TouchLastSeenAsync(user.Id);
-                return new VerifyTokenResponse { Claims = await BuildUserClaimsAsync(user, user.Id.ToString(CultureInfo.InvariantCulture)) };
-            }
-            catch (Exception exc)
-            {
-                Logger.Value.LogException(exc);
-                return null;
             }
         }
 
@@ -799,28 +757,6 @@ namespace GamaEdtech.Application.Service
             claims.AddRange(permissions.Select(t => new Claim(PermissionConstants.PermissionPolicy, t)));
 
             return claims;
-        }
-
-        /// <summary>
-        /// Validates a gama-api (legacy) JWT's issuer/audience/expiry AND its HS256 signature against the shared
-        /// Core:JwtSigningSecret. Used by the legacy-auth-bridge (SyncLegacyAuthAsync, VerifyLegacyTokenAsync) -
-        /// both accept a token claiming to belong to some CoreId, so both must cryptographically verify it actually
-        /// came from gama-api, not just structurally resemble one of their tokens.
-        /// </summary>
-        private async Task<TokenValidationResult> ValidateLegacyJwtAsync(string? token)
-        {
-            var endpoint = configuration.Value.GetValue<string>("Core:Url");
-            var secret = configuration.Value.GetValue<string>("Core:JwtSigningSecret") ?? string.Empty;
-            return await new JsonWebTokenHandler().ValidateTokenAsync(token, new TokenValidationParameters
-            {
-                ValidateIssuer = true,
-                ValidIssuer = endpoint,
-                RequireExpirationTime = true,
-                ValidateActor = false,
-                ValidateIssuerSigningKey = true,
-                IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret)),
-                ValidAudience = endpoint,
-            });
         }
 
         public async Task<ResultData<bool>> RemoveUserTokenAsync([NotNull] RemoveUserTokenRequestDto requestDto)

@@ -8,7 +8,6 @@ namespace GamaEdtech.Test.Curriculum
     using GamaEdtech.Domain.Entity;
     using GamaEdtech.Domain.Entity.Curriculum;
     using GamaEdtech.Domain.Enumeration;
-    using GamaEdtech.Test.Application;
 
     using Microsoft.AspNetCore.Http;
     using Microsoft.Extensions.Configuration;
@@ -103,13 +102,13 @@ namespace GamaEdtech.Test.Curriculum
         }
 
         private TopicMatchAdminService Admin() => new(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>), new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
-            new(() => NullLogger<TopicMatchAdminService>.Instance), new(() => new PassThroughMigrationRouter { WriteRoute = MigrationRoute.Native }),
+            new(() => NullLogger<TopicMatchAdminService>.Instance),
             new(() => Fake.Create<IAiService>([])));
 
         private async Task CopyAsync()
         {
             var copied = await new CurriculumCopyService(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>), new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
-                new(() => NullLogger<CurriculumCopyService>.Instance), new(() => new PassThroughMigrationRouter()), new(() => new CurriculumCopyServiceTests.NoJobs())).CopyAsync();
+                new(() => NullLogger<CurriculumCopyService>.Instance)).CopyAsync();
             Assert.NotNull(copied.Data);
         }
     }
