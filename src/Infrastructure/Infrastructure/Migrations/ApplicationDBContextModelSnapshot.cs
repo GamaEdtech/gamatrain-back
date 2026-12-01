@@ -2032,8 +2032,6 @@ namespace GamaEdtech.Infrastructure.Migrations
 
                     b.HasIndex("Code");
 
-                    b.HasIndex("CoreOwnerId");
-
                     b.HasIndex("CurriculumLinkDate");
 
                     b.HasIndex("CurriculumSyllabusId");

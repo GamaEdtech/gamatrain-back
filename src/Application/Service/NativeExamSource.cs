@@ -40,7 +40,7 @@ namespace GamaEdtech.Application.Service
         : ServiceBase<NativeExamSource>(unitOfWorkProvider, httpContextAccessor, logger), IExamSource, IExamProfileContentService
     {
         // gama-api's statuses an exam is public in: 1 published, 5 cloned, 7 (an older published kind).
-        private static readonly byte[] PublicStatuses = [1, 5, 7];
+        private static readonly byte[] PublicStatuses = [.. PublishedExamSpecification.Statuses];
 
         // gama-api's exam types whose answers are a choice (normalAnswerTypes); any other is an "enhanced" (written) exam.
         private static readonly int[] NormalAnswerTypes = [1, 4, 5, 8, 9, 12, 13];
@@ -53,14 +53,19 @@ namespace GamaEdtech.Application.Service
 
         public MigrationRoute ProviderType => MigrationRoute.Native;
 
-        public async Task<ResultData<ListDataSource<PublicProfileExamDto>>> GetPublishedByOwnerAsync(long ownerUserId, long? coreOwnerId, int limit)
+        public async Task<ResultData<ListDataSource<PublicProfileExamDto>>> GetPublishedByOwnerAsync(long ownerUserId, int limit)
         {
             try
             {
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
                 var query = uow.GetRepository<Exam>().GetManyQueryable(new PublishedExamSpecification())
-                    .Where(t => t.OwnerUserId == ownerUserId || (coreOwnerId > 0 && t.CoreOwnerId == coreOwnerId));
+                    .Where(t => t.OwnerUserId == ownerUserId);
                 var count = await query.CountAsync();
+                if (count == 0)
+                {
+                    return new(OperationResult.Succeeded) { Data = new() { List = [], TotalRecordsCount = 0 } };
+                }
+
                 var rows = await query.OrderByDescending(t => t.CreationDate).ThenByDescending(t => t.Id)
                     .Take(limit)
                     .Select(t => new

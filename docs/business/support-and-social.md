@@ -403,8 +403,8 @@ trail of its own.
 (`src/Domain/Enumeration/ProfileVisibility.cs:9-15`: `Private`, `Public`,
 `ConnectionsOnly`) governs profile visibility. The check lives in
 `IdentityService`, not `ConnectionService`/`MessageService`:
-`ResolveVisibleProfileAsync` is the single handle/id resolution and access check used by the profile, published-content
-and related-teachers reads. It allows the request
+`ResolveVisibleProfileAsync` is the single handle/id resolution and access check used by the profile, content and
+related-teachers reads (the latter two through `IIdentityService.GetVisibleProfileAsync`). It allows the request
 through if the profile is `Public`, if the viewer *is* the profile owner, or — for
 `ConnectionsOnly` — if a confirmed `Connection` exists between them (`Private` always 404s for
 anyone but the owner); `GetProfilesListAsync` (`GET identities/profiles/list`) is simpler, hard-filtering
@@ -420,14 +420,16 @@ own signal, kept in sync from `Group` (see `docs/business/identity-and-access.md
 by default (`RegisterAsync`, `SyncLegacyAuthAsync`) with one exception — see
 `docs/business/identity-and-access.md`'s "New teacher accounts default to a Public profile" note.
 
-`GET identities/profiles/{handle}/published-content` uses the same `ProfileVisibility`/owner/confirmed-connection
+`GET identities/profiles/{handle}/content` uses the same `ProfileVisibility`/owner/confirmed-connection
 access rule as the profile itself. It returns the newest bounded preview (`limit`, 6 by default and at most 20 per
 category) and full category counts for content owned by that profile: confirmed, non-deleted past papers; public,
 non-deleted exams (legacy public statuses 1, 5 and 7); and confirmed posts whose publish date has arrived. Past-paper
-and exam ownership matches either the local `OwnerUserId` or the owner's linked legacy `CoreId`, so pre-migration
-content is not lost. Private posts are excluded; Premium posts remain discoverable and carry `VisibilityType` so the
+and exam ownership is `OwnerUserId` only, never `CoreOwnerId`: the profile lists exactly what the paper and exam pages
+credit to that user (a paper whose only owner is the fallback display account is listed nowhere). Each category costs
+one indexed `COUNT`, plus the preview query only when the count is not zero. Private posts are excluded; Premium posts remain discoverable and carry `VisibilityType` so the
 client can mark the paywall before navigation; draft, rejected, scheduled and deleted content never appears in this
-public response. `IdentityService` only resolves access and combines the three results: `PostService`,
+public response. `PublicProfileContentService` combines the three results after `IdentityService` resolves access;
+the reads run one after another, since they share request-scoped services. `PostService`,
 `NativePastPaperSource` and `NativeExamSource` own their respective published-by-owner query, projection and image URL
 mapping so content publication rules and storage layout do not leak into the profile domain.
 

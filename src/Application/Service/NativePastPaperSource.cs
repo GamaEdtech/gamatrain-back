@@ -47,14 +47,19 @@ namespace GamaEdtech.Application.Service
 
         public MigrationRoute ProviderType => MigrationRoute.Native;
 
-        public async Task<ResultData<ListDataSource<PublicProfilePastPaperDto>>> GetPublishedByOwnerAsync(long ownerUserId, long? coreOwnerId, int limit)
+        public async Task<ResultData<ListDataSource<PublicProfilePastPaperDto>>> GetPublishedByOwnerAsync(long ownerUserId, int limit)
         {
             try
             {
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
                 var query = uow.GetRepository<PastPaper>().GetManyQueryable(new PublishedPastPaperSpecification())
-                    .Where(t => t.OwnerUserId == ownerUserId || (coreOwnerId > 0 && t.CoreOwnerId == coreOwnerId));
+                    .Where(t => t.OwnerUserId == ownerUserId);
                 var count = await query.CountAsync();
+                if (count == 0)
+                {
+                    return new(OperationResult.Succeeded) { Data = new() { List = [], TotalRecordsCount = 0 } };
+                }
+
                 var rows = await query.OrderByDescending(t => t.CreationDate).ThenByDescending(t => t.Id)
                     .Take(limit)
                     .Select(t => new

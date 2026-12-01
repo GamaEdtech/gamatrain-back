@@ -1,29 +1,19 @@
-namespace GamaEdtech.Presentation.ViewModel.Identity
+namespace GamaEdtech.Data.Dto.Identity
 {
-    using System.Text.Json.Serialization;
-
-    using GamaEdtech.Common.Converter;
-    using GamaEdtech.Common.DataAnnotation;
     using GamaEdtech.Domain.Enumeration;
 
-    public sealed class PublicProfilePublishedContentRequestViewModel
-    {
-        [Display]
-        public int Limit { get; set; } = 6;
-    }
-
-    public sealed class PublicProfilePublishedContentResponseViewModel
+    public sealed class PublicProfileContentDto
     {
         public int TotalRecordsCount { get; set; }
         public int PastPaperCount { get; set; }
         public int ExamCount { get; set; }
         public int PostCount { get; set; }
-        public IReadOnlyList<PublicProfilePastPaperViewModel> PastPapers { get; set; } = [];
-        public IReadOnlyList<PublicProfileExamViewModel> Exams { get; set; } = [];
-        public IReadOnlyList<PublicProfilePostViewModel> Posts { get; set; } = [];
+        public IReadOnlyList<PublicProfilePastPaperDto> PastPapers { get; set; } = [];
+        public IReadOnlyList<PublicProfileExamDto> Exams { get; set; } = [];
+        public IReadOnlyList<PublicProfilePostDto> Posts { get; set; } = [];
     }
 
-    public sealed class PublicProfilePastPaperViewModel
+    public sealed class PublicProfilePastPaperDto
     {
         public long Id { get; set; }
         public string? Title { get; set; }
@@ -35,7 +25,7 @@ namespace GamaEdtech.Presentation.ViewModel.Identity
         public byte RefereeScore { get; set; }
     }
 
-    public sealed class PublicProfileExamViewModel
+    public sealed class PublicProfileExamDto
     {
         public long Id { get; set; }
         public string? Title { get; set; }
@@ -48,7 +38,7 @@ namespace GamaEdtech.Presentation.ViewModel.Identity
         public int? DurationMinutes { get; set; }
     }
 
-    public sealed class PublicProfilePostViewModel
+    public sealed class PublicProfilePostDto
     {
         public long Id { get; set; }
         public string? Title { get; set; }
@@ -56,11 +46,15 @@ namespace GamaEdtech.Presentation.ViewModel.Identity
         public string? Summary { get; set; }
         public string? ImageUri { get; set; }
         public DateTimeOffset PublishDate { get; set; }
-
-        [JsonConverter(typeof(EnumerationConverter<VisibilityType, byte>))]
         public VisibilityType VisibilityType { get; set; }
-
         public long ViewCount { get; set; }
         public int LikeCount { get; set; }
+    }
+
+    public sealed class PublicProfileContentRequestDto
+    {
+        public required string ProfileHandle { get; set; }
+        public required long UserId { get; set; }
+        public int Limit { get; set; }
     }
 }

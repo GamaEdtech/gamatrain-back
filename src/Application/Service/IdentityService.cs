@@ -62,16 +62,13 @@ namespace GamaEdtech.Application.Service
     public partial class IdentityService(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor, Lazy<IStringLocalizer<IdentityService>> localizer, Lazy<ILogger<IdentityService>> logger
             , Lazy<UserManager<ApplicationUser>> userManager, Lazy<IGenericFactory<IAuthenticationProvider, AuthenticationProvider>> genericFactory, Lazy<IApplicationSettingsService> applicationSettingsService
             , Lazy<SignInManager<ApplicationUser>> signInManager, Lazy<ICacheProvider> cacheProvider, Lazy<IConfiguration> configuration, Lazy<IEmailService> emailService, Lazy<IFileService> fileService
-            , Lazy<ISubscriptionQuotaService> subscriptionQuotaService, Lazy<IReferralService> referralService, Lazy<ITwoFactorService> twoFactorService
-            , Lazy<IPostProfileContentService> postProfileContentService, Lazy<IPastPaperProfileContentService> pastPaperProfileContentService
-            , Lazy<IExamProfileContentService> examProfileContentService)
+            , Lazy<ISubscriptionQuotaService> subscriptionQuotaService, Lazy<IReferralService> referralService, Lazy<ITwoFactorService> twoFactorService)
         : LocalizableServiceBase<IdentityService>(unitOfWorkProvider, httpContextAccessor, localizer, logger), IIdentityService, ITokenService, ISiteMapHandler
     {
         private const string RolesCacheKey = "Roles";
         private static readonly Expression<Func<ApplicationUser, VisibleProfile>> VisibleProfileProjection = t => new()
         {
             Id = t.Id,
-            CoreId = t.CoreId,
             Board = t.Board,
             IsTeacher = t.UserRoles!.Any(r => r.Role!.Name == nameof(Role.Teacher)),
             Handle = t.Handle,
@@ -1970,7 +1967,6 @@ namespace GamaEdtech.Application.Service
         private sealed class VisibleProfile
         {
             public long Id { get; set; }
-            public long? CoreId { get; set; }
             public int? Board { get; set; }
             public bool IsTeacher { get; set; }
             public string? Handle { get; set; }
@@ -2039,53 +2035,14 @@ namespace GamaEdtech.Application.Service
             }
         }
 
-        public async Task<ResultData<PublicProfilePublishedContentDto>> GetPublicProfilePublishedContentAsync([NotNull] PublicProfilePublishedContentRequestDto requestDto)
+        public async Task<ResultData<VisibleProfileDto>> GetVisibleProfileAsync([NotNull] string profileHandle, long viewerId)
         {
             try
             {
-                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
-                var profile = await ResolveVisibleProfileAsync(uow, requestDto.ProfileHandle, requestDto.UserId);
-                if (profile is null)
-                {
-                    return new(OperationResult.NotFound) { Errors = [new() { Message = Localizer.Value["UserNotFound"] },] };
-                }
-
-                var limit = Math.Clamp(requestDto.Limit, 1, 20);
-                var paperResult = await pastPaperProfileContentService.Value.GetPublishedByOwnerAsync(profile.Id, profile.CoreId, limit);
-                if (paperResult.OperationResult is not OperationResult.Succeeded)
-                {
-                    return new(paperResult.OperationResult) { Errors = paperResult.Errors };
-                }
-
-                var examResult = await examProfileContentService.Value.GetPublishedByOwnerAsync(profile.Id, profile.CoreId, limit);
-                if (examResult.OperationResult is not OperationResult.Succeeded)
-                {
-                    return new(examResult.OperationResult) { Errors = examResult.Errors };
-                }
-
-                var postResult = await postProfileContentService.Value.GetPublishedByOwnerAsync(profile.Id, limit);
-                if (postResult.OperationResult is not OperationResult.Succeeded)
-                {
-                    return new(postResult.OperationResult) { Errors = postResult.Errors };
-                }
-
-                var paperCount = paperResult.Data.TotalRecordsCount ?? 0;
-                var examCount = examResult.Data.TotalRecordsCount ?? 0;
-                var postCount = postResult.Data.TotalRecordsCount ?? 0;
-
-                return new(OperationResult.Succeeded)
-                {
-                    Data = new()
-                    {
-                        TotalRecordsCount = paperCount + examCount + postCount,
-                        PastPaperCount = paperCount,
-                        ExamCount = examCount,
-                        PostCount = postCount,
-                        PastPapers = paperResult.Data.List?.ToList() ?? [],
-                        Exams = examResult.Data.List?.ToList() ?? [],
-                        Posts = postResult.Data.List?.ToList() ?? [],
-                    },
-                };
+                var profile = await ResolveVisibleProfileAsync(UnitOfWorkProvider.Value.CreateUnitOfWork(), profileHandle, viewerId);
+                return profile is null
+                    ? new(OperationResult.NotFound) { Errors = [new() { Message = Localizer.Value["UserNotFound"] },] }
+                    : new(OperationResult.Succeeded) { Data = new() { Id = profile.Id, Board = profile.Board, IsTeacher = profile.IsTeacher } };
             }
             catch (Exception exc)
             {
@@ -2093,61 +2050,6 @@ namespace GamaEdtech.Application.Service
                 return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message },] };
             }
         }
-
-        public async Task<ResultData<PublicProfileRelatedTeachersDto>> GetPublicProfileRelatedTeachersAsync([NotNull] PublicProfileRelatedTeachersRequestDto requestDto)
-        {
-            try
-            {
-                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
-                var profile = await ResolveVisibleProfileAsync(uow, requestDto.ProfileHandle, requestDto.UserId);
-                if (profile is null)
-                {
-                    return new(OperationResult.NotFound) { Errors = [new() { Message = Localizer.Value["UserNotFound"] },] };
-                }
-
-                if (!CanShowRelatedTeachers(profile.IsTeacher, profile.Board))
-                {
-                    return new(OperationResult.Succeeded) { Data = new() };
-                }
-
-                var board = profile.Board.GetValueOrDefault();
-
-                var specification = new TeacherDirectorySpecification()
-                    .And(new BoardEqualsSpecification(board))
-                    .AndNot(new IdEqualsSpecification<ApplicationUser, long>(profile.Id));
-                var related = await GetProfilesListAsync(new()
-                {
-                    Specification = specification,
-                    PagingDto = new()
-                    {
-                        PageFilter = new()
-                        {
-                            Skip = 0,
-                            Size = Math.Clamp(requestDto.Limit, 1, 20),
-                            ReturnTotalRecordsCount = true,
-                        },
-                    },
-                });
-
-                return related.OperationResult is OperationResult.Succeeded
-                    ? new(OperationResult.Succeeded)
-                    {
-                        Data = new()
-                        {
-                            TotalRecordsCount = related.Data.TotalRecordsCount ?? 0,
-                            Teachers = related.Data.List?.ToList() ?? [],
-                        },
-                    }
-                    : new(related.OperationResult) { Errors = related.Errors };
-            }
-            catch (Exception exc)
-            {
-                Logger.Value.LogException(exc);
-                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message },] };
-            }
-        }
-
-        internal static bool CanShowRelatedTeachers(bool isTeacher, int? board) => isTeacher && board.GetValueOrDefault() > 0;
 
         public async Task<ResultData<bool>> ManageAvatarAsync([NotNull] ManageAvatarRequestDto requestDto)
         {

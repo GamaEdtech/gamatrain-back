@@ -1,6 +1,7 @@
 namespace GamaEdtech.Test.Application
 {
     using GamaEdtech.Application.Service;
+    using GamaEdtech.Common.Data.Enumeration;
     using GamaEdtech.Common.DataAccess.Specification;
     using GamaEdtech.Domain.Entity;
     using GamaEdtech.Domain.Enumeration;
@@ -42,16 +43,26 @@ namespace GamaEdtech.Test.Application
 
         [Theory]
         [MemberData(nameof(AllVisibilities))]
-        public void OwnerCanSeeTheirOwnProfile(ProfileVisibility visibility) =>
-            Assert.True(IdentityService.IsProfileVisible(visibility, owner: true, connected: false));
+        public void OwnerCanSeeTheirOwnProfile(byte visibility) =>
+            Assert.True(IdentityService.IsProfileVisible(ByValue<ProfileVisibility>(visibility), owner: true, connected: false));
 
         [Fact]
         public void StudentBoardCannotBeInferredFromRelatedTeachers()
         {
-            Assert.False(IdentityService.CanShowRelatedTeachers(isTeacher: false, board: 12));
-            Assert.False(IdentityService.CanShowRelatedTeachers(isTeacher: true, board: null));
-            Assert.True(IdentityService.CanShowRelatedTeachers(isTeacher: true, board: 12));
+            Assert.False(PublicProfileContentService.CanShowRelatedTeachers(isTeacher: false, board: 12));
+            Assert.False(PublicProfileContentService.CanShowRelatedTeachers(isTeacher: true, board: null));
+            Assert.False(PublicProfileContentService.CanShowRelatedTeachers(isTeacher: true, board: 0));
+            Assert.True(PublicProfileContentService.CanShowRelatedTeachers(isTeacher: true, board: 12));
         }
+
+        [Theory]
+        [InlineData(-5, 1)]
+        [InlineData(0, 1)]
+        [InlineData(6, 6)]
+        [InlineData(PublicProfileContentService.MaxLimit, PublicProfileContentService.MaxLimit)]
+        [InlineData(500, PublicProfileContentService.MaxLimit)]
+        public void PreviewLimitIsClampedNotRejected(int requested, int expected) =>
+            Assert.Equal(expected, PublicProfileContentService.ClampLimit(requested));
 
         [Theory]
         [InlineData((byte)1)]
@@ -76,8 +87,8 @@ namespace GamaEdtech.Test.Application
 
         [Theory]
         [MemberData(nameof(UnpublishedPaperStatuses))]
-        public void NonConfirmedPastPaperStatusesAreExcluded(PastPaperStatus status) =>
-            Assert.False(PublishedPaper(new() { Status = status }));
+        public void NonConfirmedPastPaperStatusesAreExcluded(byte status) =>
+            Assert.False(PublishedPaper(new() { Status = ByValue<PastPaperStatus>(status) }));
 
         [Fact]
         public void DeletedConfirmedPastPaperIsExcluded() =>
@@ -95,21 +106,25 @@ namespace GamaEdtech.Test.Application
         public void PremiumPostsRemainDiscoverableInProfilePreviews() =>
             Assert.True(PublishedPost(new() { Status = Status.Confirmed, PublishDate = DateTimeOffset.UtcNow.AddMinutes(-1), VisibilityType = VisibilityType.Premium }));
 
-        public static TheoryData<ProfileVisibility> AllVisibilities => new()
-        {
-            ProfileVisibility.Private,
-            ProfileVisibility.Public,
-            ProfileVisibility.ConnectionsOnly,
-        };
+        private static TEnum ByValue<TEnum>(byte value)
+            where TEnum : Enumeration<TEnum, byte> =>
+            EnumerationExtensions.GetAll<TEnum, byte>()!.Single(t => t!.Value == value)!;
 
-        public static TheoryData<PastPaperStatus> UnpublishedPaperStatuses => new()
-        {
-            PastPaperStatus.Pending,
-            PastPaperStatus.Rejected,
-            PastPaperStatus.NeedsChanges,
-            PastPaperStatus.Deactivated,
-            PastPaperStatus.Deleted,
-            PastPaperStatus.Edited,
-        };
+        public static TheoryData<byte> AllVisibilities =>
+        [
+            ProfileVisibility.Private.Value,
+            ProfileVisibility.Public.Value,
+            ProfileVisibility.ConnectionsOnly.Value,
+        ];
+
+        public static TheoryData<byte> UnpublishedPaperStatuses =>
+        [
+            PastPaperStatus.Pending.Value,
+            PastPaperStatus.Rejected.Value,
+            PastPaperStatus.NeedsChanges.Value,
+            PastPaperStatus.Deactivated.Value,
+            PastPaperStatus.Deleted.Value,
+            PastPaperStatus.Edited.Value,
+        ];
     }
 }

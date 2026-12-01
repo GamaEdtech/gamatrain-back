@@ -50,6 +50,11 @@
                     .AndNot(new VisibilityTypeEqualsSpecification(VisibilityType.Private));
                 var query = uow.GetRepository<Post>().GetManyQueryable(specification);
                 var count = await query.CountAsync();
+                if (count == 0)
+                {
+                    return new(OperationResult.Succeeded) { Data = new() { List = [], TotalRecordsCount = 0 } };
+                }
+
                 var rows = await query.OrderByDescending(t => t.PublishDate).ThenByDescending(t => t.Id)
                     .Take(limit)
                     .Select(t => new

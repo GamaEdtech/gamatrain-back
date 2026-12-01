@@ -39,7 +39,8 @@ namespace GamaEdtech.Presentation.Api.Controllers
     [Route("api/v{version:apiVersion}/[controller]")]
     [ApiVersion("1.0")]
     public class IdentitiesController(Lazy<ILogger<IdentitiesController>> logger, Lazy<IIdentityService> identityService, Lazy<IReferralService> referralService
-        , Lazy<IEndpointDataSource> endpointDataSource, Lazy<IProfileProgressService> profileProgressService)
+        , Lazy<IEndpointDataSource> endpointDataSource, Lazy<IProfileProgressService> profileProgressService
+        , Lazy<IPublicProfileContentService> publicProfileContentService)
         : ApiControllerBase<IdentitiesController>(logger)
     {
         [HttpPost("login"), Produces(typeof(ApiResponse<AuthenticationResponseViewModel>))]
@@ -741,23 +742,23 @@ namespace GamaEdtech.Presentation.Api.Controllers
             }
         }
 
-        [HttpGet("profiles/{handle}/published-content"), Produces(typeof(ApiResponse<PublicProfilePublishedContentResponseViewModel>))]
+        [HttpGet("profiles/{handle}/content"), Produces(typeof(ApiResponse<PublicProfileContentResponseViewModel>))]
         [Permission(policy: null)]
         [AllowAnonymous]
-        [Display(Name = "Get Published Content of a Public Profile")]
-        public async Task<IActionResult<PublicProfilePublishedContentResponseViewModel>> GetPublicProfilePublishedContent(
-            [FromRoute] string handle, [NotNull, FromQuery] PublicProfilePublishedContentRequestViewModel request)
+        [Display(Name = "Get Content of a Public Profile")]
+        public async Task<IActionResult<PublicProfileContentResponseViewModel>> GetPublicProfileContent(
+            [FromRoute] string handle, [NotNull, FromQuery] PublicProfileContentRequestViewModel request)
         {
             try
             {
-                var result = await identityService.Value.GetPublicProfilePublishedContentAsync(new()
+                var result = await publicProfileContentService.Value.GetContentAsync(new()
                 {
                     ProfileHandle = handle,
                     UserId = User.UserId(),
                     Limit = request.Limit,
                 });
 
-                return Ok<PublicProfilePublishedContentResponseViewModel>(new(result.Errors)
+                return Ok<PublicProfileContentResponseViewModel>(new(result.Errors)
                 {
                     Data = result.Data is null ? null : new()
                     {
@@ -806,7 +807,7 @@ namespace GamaEdtech.Presentation.Api.Controllers
             catch (Exception exc)
             {
                 Logger.Value.LogException(exc);
-                return Ok<PublicProfilePublishedContentResponseViewModel>(new(new Error { Message = exc.Message }));
+                return Ok<PublicProfileContentResponseViewModel>(new(new Error { Message = exc.Message }));
             }
         }
 
@@ -819,7 +820,7 @@ namespace GamaEdtech.Presentation.Api.Controllers
         {
             try
             {
-                var result = await identityService.Value.GetPublicProfileRelatedTeachersAsync(new()
+                var result = await publicProfileContentService.Value.GetRelatedTeachersAsync(new()
                 {
                     ProfileHandle = handle,
                     UserId = User.UserId(),

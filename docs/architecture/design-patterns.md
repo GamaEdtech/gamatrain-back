@@ -101,9 +101,14 @@ dependencies between services, e.g. `SchoolService` ⇄ `IdentityService`, since
 
 An endpoint that composes several domains must not reimplement each domain's publication filter, projection or
 storage URL mapping in the aggregator. Expose a narrow `[Injectable]` query contract from the owning domain and let
-the aggregator combine its `ResultData` responses. The public-profile published-content flow is the reference:
-`IdentityService` owns profile access and combines results, while `PostService`, `NativePastPaperSource` and
-`NativeExamSource` own their respective published-by-owner reads.
+the aggregator combine its `ResultData` responses. The public-profile content flow is the reference:
+`PublicProfileContentService` combines the results, `IdentityService.GetVisibleProfileAsync` owns profile access, and
+`PostService`, `NativePastPaperSource` and `NativeExamSource` own their respective published-by-owner reads.
+
+The aggregator is its own service, never a method on one of the services it calls. `Lazy<T>` dependencies are resolved
+eagerly by the container (`AddTransient(typeof(Lazy<>))`), so `Lazy<T>` does **not** break a cycle: when the profile
+content lived in `IdentityService`, `IdentityService` → `PostService` → `IIdentityService` stopped the app at startup.
+`PublicProfileContentWiringTests` resolves these services from the real container, so a new cycle there fails a test.
 
 ## 4. Provider / factory pattern for swappable external integrations
 
