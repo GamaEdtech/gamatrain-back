@@ -42,5 +42,9 @@ namespace GamaEdtech.Application.Interface
 
         /// <summary>Sets a paper's referee score, 0 to 5. Answers <c>{"id", "ref_score"}</c>.</summary>
         Task<ResultData<JsonObject>> SetScoreAsync(long id, byte score);
+
+        /// <summary>Sets a paper's own price multiplier (0 or more, below 100000; 0 makes its question paper, Word file and
+        /// mark scheme free, its extra files keep their type's price). Answers <c>{"id", "price_multiplier"}</c>.</summary>
+        Task<ResultData<JsonObject>> SetPriceMultiplierAsync(long id, decimal multiplier);
     }
 }

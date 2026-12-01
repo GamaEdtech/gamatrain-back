@@ -182,6 +182,38 @@ namespace GamaEdtech.Application.Service
             }
         }
 
+        public async Task<ResultData<JsonObject>> SetPriceMultiplierAsync(long id, decimal multiplier)
+        {
+            try
+            {
+                if (NotNative<JsonObject>() is { } refused)
+                {
+                    return refused;
+                }
+
+                if (multiplier is < 0 or >= 100000)
+                {
+                    return new(OperationResult.NotValid) { Errors = [new() { Message = "The price multiplier is 0 or more, below 100000." }] };
+                }
+
+                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+                var paper = await uow.GetRepository<PastPaper>().GetManyQueryable(t => t.Id == id && !t.IsDeleted, tracking: true).FirstOrDefaultAsync();
+                if (paper is null)
+                {
+                    return new(OperationResult.NotFound) { Errors = [new() { Message = "No result for this request." }] };
+                }
+
+                paper.PriceMultiplier = Math.Round(multiplier, 4);
+                _ = await uow.SaveChangesAsync();
+                return new(OperationResult.Succeeded) { Data = new() { ["id"] = paper.Id, ["price_multiplier"] = PastPaperOutput.Number(paper.PriceMultiplier) } };
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message }] };
+            }
+        }
+
         private IPastPaperSource Native => sources.Value.GetProvider(MigrationRoute.Native)
             ?? throw new InvalidOperationException("The native past paper source is not registered.");
 

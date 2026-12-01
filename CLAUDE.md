@@ -63,6 +63,11 @@ Non-negotiable build hygiene: `TreatWarningsAsErrors` + full analyzer set is on 
   affects that call's context. The contexts are disposed with the request (or job) scope; don't dispose a
   `UnitOfWork` yourself. (Corrected 2026-10-08: this used to say all calls in a request share one scoped context,
   and the MCP exam import lost its writes until it kept one unit of work per operation.)
+- **`Lazy<T>` does not break a dependency cycle.** The container registers `AddTransient(typeof(Lazy<>))`, so the wrapped
+  service is built with the `Lazy`. Two services that depend on each other (even through `Lazy<T>`) crash the app at
+  startup in Development and fail every request that resolves them in Production; unit tests that construct services by
+  hand don't see it. Put code that combines several services into its own service (see `PublicProfileContentService`)
+  and add the new service to a container-resolve test (`PublicProfileContentWiringTests`).
 - **The school "ranking `RankScore`" and the public "`Rating`" are deliberately separate concepts**
   (fixed 2026-07-10, see `docs/business/school-scoring-analysis.md`): `RankScore`/`CountryRank`/
   `StateRank`/`CityRank` (`SchoolService.UpdateSchoolScoreAsync`) are the internal ranking signal
