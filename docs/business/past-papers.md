@@ -400,6 +400,11 @@ multiplier: question paper, Word file, mark scheme = the paper's PriceMultiplier
   `price_multiplier` (`FillDocumentTypePriceMultipliers`, and the copy). After the write switch, saving an extra file type
   also writes it to its lookup item, and a new type gets its lookup item so files can use it
   (`CurriculumMirror.MirrorDocumentTypeAsync`).
+- **The paper's own multiplier** (`PastPapers.PriceMultiplier`, 1 by default) scales its question paper, Word file and mark
+  scheme on top of their type's price; extra files never use it. So a paper with a score and multiplier 0 has a free question
+  paper but a paid solved paper, as on gama-api (its paper page's admin tools, `tests/priceMultiplier`). Admins set it on
+  the admin paper page (`PUT admin/pastPapers/{id}/price-multiplier`, since 2026-12-01; before that only through a full
+  edit, with no field for it).
 - **Rounding** is PHP's `round(x, -1)`: to the nearest ten, halves away from zero.
 
 A change shows on the paper pages when their cache expires (5 minutes) and applies to the next download; a purchase
