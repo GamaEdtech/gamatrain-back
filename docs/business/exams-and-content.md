@@ -28,9 +28,8 @@ So a Subject can span multiple Grades and a Topic can belong to multiple
 Subjects — it's a network, not a strict tree, below the Board level.
 `BoardService`, `GradeService`, `SubjectService`, `TopicService` each expose
 uniform list/get/upsert/remove methods with no special business rules
-beyond CRUD, except `BoardService.SyncCoreBoardsAsync`
-(`BoardService.cs:183`), which syncs boards from an external "Core"
-provider.
+beyond CRUD. (`BoardService.SyncCoreBoardsAsync`, the daily copy of gama-api's
+boards, was removed on 2026-12-01: boards come from the curriculum.)
 
 ## Questions
 
@@ -47,15 +46,9 @@ deleting a question still referenced elsewhere.
 
 `ExamSerivce.cs` has exactly one public method, `ExportExamAsync`
 (`:33`, matching `IExamService.cs:12`). It does not create or manage exams
-locally — it fetches exam data from an **external "Core"/Game system** via
-`IExamSource.GetExamInformationAsync` (using an `ExamId` + `SecretKey`,
-forwarded to gama-api as `Authorization: Bearer {SecretKey}` — despite the
-name, this is the caller's own gama-api legacy JWT, not a static API secret;
-a naming holdover from when this backend and gama-api's were fully separate
-systems with no shared server-to-server credential. `ExamsController.Export`
-now sources it from the standard `Authorization` header via
-`TokenAuthenticationHandler.GetTokenFromHeader`, same as `DownloadsController`
-— no more separate `SecretKey` header) and renders it to PDF/Word/PowerPoint.
+locally — it reads the exam through `IExamSource.GetExamInformationAsync` (this backend's `Exams`/`ExamQuestions`,
+`NativeExamSource`; gama-api's until it shut down, and the gama-api details below are history) and renders it to
+PDF/Word/PowerPoint.
 An exam, per that external DTO, is
 composed of exam metadata (title, type, level, time limit, test count,
 author) plus a list of "Tests" (individual question items with up to 4
@@ -63,8 +56,8 @@ options and their correct option) —
 i.e. locally-authored `Question` entities are not the source for formal
 exams; those live in the external system.
 
-**Where the exam data comes from (changed 2026-09-24, bulk since 2026-10-01).**
-`CoreProvider.GetExamInformationAsync` makes two read-only gama-api calls,
+**Where the exam data came from while gama-api served it (changed 2026-09-24, bulk since 2026-10-01).**
+`CoreProvider.GetExamInformationAsync` (removed 2026-12-01) made two read-only gama-api calls,
 each with 3 attempts, since gama-api intermittently answers "Target resource
 is no longer available":
 1. `Core:Exam` (`exams/{id}`) returns the exam's details and its question
@@ -1239,8 +1232,7 @@ Google's index.
 ## Related content (2026-11-23)
 
 A paper, exam or tutorial page's "related" rows (`GET api/v1/search/related?source=&id=&request=`, cached) no longer come
-from gama-api as one answer. Each kind comes from its own source on its own route (`Migration:Routes:<Domain>.Website`),
-the way the search tabs do (`SearchService.RelatedRowsAsync`):
+from gama-api as one answer. Each kind comes from its own source, the way the search tabs do (`SearchService.RelatedRowsAsync`):
 
 | Row (`request`) | Source method | Rule (gama-api's `Recommendation_lib`) |
 |---|---|---|
@@ -1465,11 +1457,9 @@ Code: `Presentation/Mcp`, the MCP presentation layer (its own project next to th
 changes what the AI clients see), `ExamImportFlow.cs` (the steps and their wording), the widget, the OAuth
 `McpController` and its pages. Then `IExamImportService`/
 `ExamImportService` (the import), `ExamImportRules` (checks, and what a question is saved with),
-`ExamImportText` (markup to HTML), and the exam-builder methods of `IExamSource`/`IPastPaperSource` through
-`IMigrationRouter` (typed request DTOs in `Core/Data/Dto/ExamImport`, each with the caller's `UserId`; `SecretKey` was the
-caller's gama-api token for the `Legacy` source). Native: `NativeExamSource.Builder.cs` and `NativePastPaperSource.Mcp.cs`
-(since 2026-11-23, see `docs/business/exams-migration.md`, "Native exam building"); `Legacy`: `CoreProvider`, the only
-place that knows gama-api's field names (`section`, `base`, `lesson`, `answer_full`, `tests[]`...). The words the service
+`ExamImportText` (markup to HTML), and the exam-builder methods of `IExamSource`/`IPastPaperSource` (typed request DTOs in
+`Core/Data/Dto/ExamImport`, each with the caller's `UserId`), implemented by `NativeExamSource.Builder.cs` and
+`NativePastPaperSource.Mcp.cs` (see `docs/business/exams-migration.md`, "Native exam building"). The words the service
 and the flow share are constants on the DTOs, never re-typed: a question's save status and the issue codes the
 review reads (`ExamImportReportDto`), an exam's state and the sessions (`ExamImportDraftDto`).
 

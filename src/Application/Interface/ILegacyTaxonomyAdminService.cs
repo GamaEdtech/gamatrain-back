@@ -8,8 +8,8 @@ namespace GamaEdtech.Application.Interface
 
     /// <summary>
     /// The admin panel's lookup lists (boards, grades, subjects, courses, classifications, topics, papers, extra file types,
-    /// variants) in this backend's copy. Reading works at any time; adding, editing and deleting only once
-    /// <c>Migration:WriteRoutes:Types</c> is <c>Native</c> (then the copy from gama-api no longer runs).
+    /// variants). Read only: they are edited in Admin › Curriculum, which writes them here too (<c>CurriculumMirror</c>), so
+    /// adding, editing and deleting are refused (<c>curriculumNative</c>).
     /// </summary>
     [Injectable]
     public interface ILegacyTaxonomyAdminService

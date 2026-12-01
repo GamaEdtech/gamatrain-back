@@ -1,95 +1,26 @@
 # Content Delivery & Owner Commissions
 
 Business logic: `src/Application/Service/ContentDeliveryService.cs`. Contract:
-`src/Application/Interface/IContentDeliveryService.cs`. Provider:
-`src/Infrastructure/Interface/IContentDeliveryProvider.cs`,
-`src/Infrastructure/Infrastructure/Provider/ContentDelivery/GamaApiContentDeliveryProvider.cs`.
-Entity: `src/Domain/Entity/ContentOwnerCommission.cs`. Controller:
-`src/Presentation/Api/Controllers/DownloadsController.cs`. See
+`src/Application/Interface/IContentDeliveryService.cs`. Entity: `src/Domain/Entity/ContentOwnerCommission.cs`.
+Controller: `src/Presentation/Api/Controllers/DownloadsController.cs`. See
 `docs/business/payments-and-points.md` for the points ledger this feature charges against, and
 `docs/business/subscriptions.md` for the quota system it tries first.
 
-**Past papers from this backend (2026-11-16).** Once `Migration:WriteRoutes:PastPapers.Downloads` is `Native`, a
-`PastPaper` download skips gama-api and everything below: `PastPaperDownloadService` gives the file and its price from
-the copy, `IContentPurchaseService` charges it once (the purchase record replaces gama-api's `paid` flag), the link is a
-signed private-bucket link, and the commission goes to the paper's `OwnerUserId` with `Source = Native`. See
-`docs/business/past-papers.md`, "Downloads". `Multimedia` and `Exam` stay on gama-api.
-
-## The core idea
-
-Some downloadable content (gama-api's legacy PastPaper files) has an owner — the user who
-originally uploaded it — and gamatrain-back now acts as the accountant for a commission owed to
-that owner whenever someone else pays to download it. This is a genuinely new domain, not a
-`GameService` concern: `GameService.SpendPointsAsync` still only knows how to charge a user for a
-`ContentType`; it has no notion of an external source, a download URL, or an owner.
-`ContentDeliveryService` sits in front of it, orchestrating three things behind one API call:
-
-1. Check price/paid status first via a side-effect-free gama-api *detail* call — a separate
-   endpoint from the one that actually serves the file (see "Two gama-api calls per content type"
-   below). The one exception is PastPaper's `extra` file type, not broken out by its detail
-   endpoint, which falls straight to step 2 using whatever the download endpoint itself reports.
-2. Resolve the download from its source, charging the downloader first if a charge is needed and
-   only fetching/serving the URL once that's settled (or once gama-api already shows it paid, or
-   it's genuinely free).
-3. Accrue a commission for the content's owner, only if the source reports an owner **and** a
-   charge actually happened this call.
-
-## One endpoint, three content types, three gama-api endpoint *pairs*
-
-`POST api/v1/downloads` takes a `DownloadContentType` field — exactly `PastPaper`, `Multimedia`, or
-`Exam` — that selects which pair of gama-api endpoints to call: a side-effect-free *detail*
-endpoint first, then a download endpoint. All three content types are chargeable, but only
-PastPaper's download endpoint reports an owner this feature can accrue commission against (see
-"Commission accrual" below):
-
-| `DownloadContentType` | Detail endpoint (price/paid check) | Download endpoint (URL + charge trigger) | `FileType`/`ExtraId`? |
-|---|---|---|---|
-| `PastPaper` | `GET /tests/{id}` → `data.files.{pdf,word,answer}.{price,paid}` | `GET /tests/download/{id}/{type}[/{extraId}]` → `{url, name, ownerUID, price:{price,paid}}` | Yes — `FileType` required (`pdf`/`word`/`answer`/`extra`), `ExtraId` only for `type=extra` |
-| `Multimedia` | `GET /files/{id}` → `data.files.{price,paid}` (flat, one file per item) | `GET /files/download/{id}` → `{url, name}` only | No |
-| `Exam` | `GET /exams/{id}` → `data.price.pdf.{price,paid}` (`data.price.participation` is a different, unrelated action — taking the exam, not downloading it) | `GET /exams/download/{id}` → `{url, name}` only | No |
-
-Since 2026-11-25 the client names a past paper file only by `fileId` (its id in the paper's `files` list); the service
-turns it into gama-api's `FileType`/`ExtraId` from this backend's copy of the paper (`PastPaperDownloadService.
-GetLegacyNameAsync`) before this table applies, and a commission still records that name. See
-`docs/business/past-papers.md`, "Files".
-
-Confirmed live against real gama-api data (not just its `openapi.yaml`, which under-specifies
-response bodies for every endpoint in this table): none of the three *download* endpoints beyond
-`/tests/download` report an owner, and none of them report price/paid either — `/files/download`
-and `/exams/download` return only `{url, name}`. `GetDownloadUrlResponseDto.OwnerExternalId`/
-`Points`/`Paid` are therefore all nullable, and `ContentDeliveryService` treats their absence as the
-signal to skip charging/commission entirely from *that* response — not an error. This is why the
-price/paid decision is made from the *detail* endpoints instead (see below), not the download
-endpoints' own (mostly absent, and for PastPaper untrustworthy) reporting.
-
-### `DownloadContentType`, not the broader `ContentType`
-
-`src/Domain/Enumeration/DownloadContentType.cs` is a **dedicated 3-member enum** for this feature,
-deliberately separate from the pre-existing `ContentType` (`src/Domain/Enumeration/ContentType.cs`)
-used by the unrelated `games/spends` endpoint (`GameService.SpendPointsAsync`, unchanged by this
-feature — still charges `FeatureCodes.PastpaperDownload`/`TestDownload` and
-`TransactionType.DownloadPastPaper`/`DownloadTest` for its own `PastPaper`/`Test` distinction; a
-subscription plan can and does grant those two different quota limits, so this feature does not
-touch that logic at all).
-
-Using a narrower type here — rather than reusing `ContentType` and rejecting `Test` at runtime —
-means the **Swagger schema itself** only ever advertises the 3 supported values; a client can't
-even construct a request naming `Test`, and one that tries fails at model binding (`[Required]` on
-a `DownloadContentType?` that a `Test` string can't parse into) rather than needing a bespoke
-validation error. `ContentType.Test` (and `TransactionType.DownloadTest`, which it's paired with in
-`games/spends`) remain defined on the broader enum only because migration
-`20260621193350_TransactionType.cs` compiles a reference to both by name in a historical
-data-backfill statement — migrations are immutable, so neither can ever be removed, but this
-feature simply never references either.
-
+**Only past papers are delivered, all from this backend (since 2026-12-01).** A `PastPaper` download:
+`PastPaperDownloadService` gives the file and its price, `IContentPurchaseService` charges it once (the purchase record
+replaced gama-api's `paid` flag), the link is a signed private-bucket link, and the commission goes to the paper's
+`OwnerUserId` with `Source = Native`. See `docs/business/past-papers.md`, "Downloads". `Multimedia` and `Exam` files
+were gama-api's and answer `succeeded: false`. The gama-api path (`IContentDeliveryProvider`,
+`GamaApiContentDeliveryProvider`, the caller's forwarded legacy JWT and its 401 answers) was removed on 2026-12-01:
+**the sections from "The core idea" to "Gap in the above" below describe that removed path and are kept as history**;
+the commission, statistics, report and payout sections are current.
 `ContentDeliveryService.MapContentType` maps all three `DownloadContentType` members to their
 `ContentType` counterpart (`PastPaper`→`PastPaper`, `Multimedia`→`Multimedia`, `Exam`→`Exam`) when
 calling `GameService.SpendPointsAsync` and when writing `ContentOwnerCommission.ContentType` — a
 hardcoded, provably-correct mapping, expressed as a `switch` with `when` guards on `==` comparisons
 (not a plain if-chain or a nested ternary — this repo's analyzer set (`IDE0046` vs `S3358`) rejects
 both of those shapes for a 3-way smart-enum branch, so the `switch`/`when` form is the accepted
-idiom here; see the identical shape in `GameSerivce.MapContentType` and
-`GamaApiContentDeliveryProvider.GetContentPriceStatusAsync`).
+idiom here; see the identical shape in `GameSerivce.MapContentType`).
 
 ## Two gama-api calls per content type: a side-effect-free price check, then the download itself
 

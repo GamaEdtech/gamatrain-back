@@ -8,9 +8,7 @@ namespace GamaEdtech.Application.Interface
 
     /// <summary>
     /// The admin panel's exams and question bank, on this backend's copy: lists, one exam or question, editing, status, delete,
-    /// an exam's question order, adding a question. Reads work at any time; every change is refused (<c>notNative</c>) until
-    /// <c>Migration:WriteRoutes:Exams</c> is <c>Native</c> (exams are edited on gama-api until then, and the copy would overwrite
-    /// a change made here). See docs/business/exams-migration.md, "Admin".
+    /// an exam's question order, adding a question. See docs/business/exams-migration.md, "Admin".
     /// </summary>
     [Injectable]
     public interface IExamAdminService

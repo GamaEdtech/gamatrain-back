@@ -16,8 +16,7 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
 
     /// <summary>
     /// The admin panel's past papers, from this backend's copy: the list, a paper, adding one for a teacher, editing, deleting,
-    /// reviewing, scoring and its price multiplier. Changes are refused (<c>notNative</c>) while <c>Migration:WriteRoutes:PastPapers.Teacher</c> is
-    /// not <c>Native</c>. Answers are in gama-api's shape, as the teacher's. See docs/business/past-papers.md, "Admin review".
+    /// reviewing, scoring and its price multiplier. Answers are in gama-api's shape, as the teacher's. See docs/business/past-papers.md, "Admin review".
     /// </summary>
     [Common.DataAnnotation.Area(nameof(Admin), "Admin")]
     [Route("api/v{version:apiVersion}/[area]/[controller]")]

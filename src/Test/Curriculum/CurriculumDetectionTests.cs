@@ -4,7 +4,6 @@ namespace GamaEdtech.Test.Curriculum
     using GamaEdtech.Common.DataAccess.Context;
     using GamaEdtech.Common.DataAccess.Repositories;
     using GamaEdtech.Common.DataAccess.UnitOfWork;
-    using GamaEdtech.Test.Application;
 
     using Microsoft.AspNetCore.Http;
     using Microsoft.Extensions.Configuration;
@@ -73,7 +72,7 @@ namespace GamaEdtech.Test.Curriculum
             using var context = provider.GetRequiredService<TestApplicationDBContext>();
             CurriculumTestData.Seed(context);
             _ = await new CurriculumCopyService(new(provider.GetRequiredService<IUnitOfWorkProvider>), new(provider.GetRequiredService<IHttpContextAccessor>),
-                new(() => NullLogger<CurriculumCopyService>.Instance), new(() => new PassThroughMigrationRouter()), new(() => new CurriculumCopyServiceTests.NoJobs())).CopyAsync();
+                new(() => NullLogger<CurriculumCopyService>.Instance)).CopyAsync();
 
             var boards = await PastPaperDetectService.LoadCoverBoardsAsync(provider.GetRequiredService<IUnitOfWorkProvider>().CreateUnitOfWork());
             var cambridge = Assert.Single(boards);

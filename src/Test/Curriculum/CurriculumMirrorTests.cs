@@ -8,7 +8,6 @@ namespace GamaEdtech.Test.Curriculum
     using GamaEdtech.Domain.Entity;
     using GamaEdtech.Domain.Entity.Curriculum;
     using GamaEdtech.Domain.Enumeration;
-    using GamaEdtech.Test.Application;
 
     using Microsoft.AspNetCore.Http;
     using Microsoft.Extensions.Configuration;
@@ -52,7 +51,7 @@ namespace GamaEdtech.Test.Curriculum
         [Fact]
         public async Task ABoardMadeAfterTheSwitchGetsLookupIdsContentCanUse()
         {
-            var admin = Admin(MigrationRoute.Native, MigrationRoute.Native);
+            var admin = Admin();
             var board = (await admin.SaveBoardAsync(new() { Slug = "necta", Name = "NECTA", IsEnabled = true }, AdminId)).Data;
             var level = (await admin.SaveQualificationAsync(new() { BoardId = board, Slug = "csee", Name = "CSEE (Form 4)" }, AdminId)).Data;
             var syllabus = (await admin.SaveSyllabusAsync(new() { QualificationId = level, Slug = "031-physics", Name = "Physics", Code = "031" }, AdminId)).Data;
@@ -93,28 +92,17 @@ namespace GamaEdtech.Test.Curriculum
             });
             _ = await context.SaveChangesAsync();
             _ = await new CurriculumContentService(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>), new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
-                new(() => NullLogger<CurriculumContentService>.Instance), new(() => new PassThroughMigrationRouter())).LinkAsync();
+                new(() => NullLogger<CurriculumContentService>.Instance)).LinkAsync();
             var placed = context.Set<PastPaper>().Single(t => t.Id == 50);
             Assert.Equal((board, syllabus, paper.Id), (placed.CurriculumBoardId, placed.CurriculumSyllabusId, placed.CurriculumPaperId));
             Assert.Equal(topics[1].Id, context.Set<CurriculumContentTopic>().Single(t => t.ContentId == 50).TopicId);
         }
 
         [Fact]
-        public async Task TheCurriculumsWritesWaitForTheListsOwn()
-        {
-            var refused = await Admin(MigrationRoute.Native, MigrationRoute.Legacy).SaveBoardAsync(new() { Slug = "ib", Name = "IB" }, AdminId);
-            Assert.Equal("typesNotNative", refused.Errors!.Single().Reference);
-
-            // Before the switch nothing is mirrored.
-            var before = (await Admin(MigrationRoute.Legacy, MigrationRoute.Legacy).SaveBoardAsync(new() { Slug = "ib", Name = "IB" }, AdminId)).Data;
-            Assert.Null(context.Set<CurriculumBoard>().Single(t => t.Id == before).LegacyId);
-        }
-
-        [Fact]
         public async Task ASchoolsBoardsKeepItsCurriculumBoardsInStep()
         {
             _ = await new CurriculumCopyService(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>), new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
-                new(() => NullLogger<CurriculumCopyService>.Instance), new(() => new PassThroughMigrationRouter()), new(() => new CurriculumCopyServiceTests.NoJobs())).CopyAsync();
+                new(() => NullLogger<CurriculumCopyService>.Instance)).CopyAsync();
             var uow = serviceProvider.GetRequiredService<IUnitOfWorkProvider>().CreateUnitOfWork();
             _ = Assert.Single(context.Set<SchoolQualification>());
 
@@ -135,7 +123,7 @@ namespace GamaEdtech.Test.Curriculum
         public async Task ASchoolsBoardsSetByCodeAreItsCurriculumBoards()
         {
             _ = await new CurriculumCopyService(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>), new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
-                new(() => NullLogger<CurriculumCopyService>.Instance), new(() => new PassThroughMigrationRouter()), new(() => new CurriculumCopyServiceTests.NoJobs())).CopyAsync();
+                new(() => NullLogger<CurriculumCopyService>.Instance)).CopyAsync();
             var uow = serviceProvider.GetRequiredService<IUnitOfWorkProvider>().CreateUnitOfWork();
             var gama = context.Set<CurriculumBoard>().Single(t => t.LegacyId == 7131).Id;
 
@@ -174,13 +162,13 @@ namespace GamaEdtech.Test.Curriculum
             insert.Metadata = """{"price_multiplier":0.5,"icon":"mdi-file"}""";
             _ = await context.SaveChangesAsync();
             _ = await new CurriculumCopyService(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>), new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
-                new(() => NullLogger<CurriculumCopyService>.Instance), new(() => new PassThroughMigrationRouter()), new(() => new CurriculumCopyServiceTests.NoJobs())).CopyAsync();
+                new(() => NullLogger<CurriculumCopyService>.Instance)).CopyAsync();
             var copied = context.Set<CurriculumDocumentType>().Single(t => t.LegacyId == 6351);
             Assert.Equal(0.5m, copied.PriceMultiplier);
             Assert.Null(context.Set<CurriculumDocumentType>().Single(t => t.Code == "qp").PriceMultiplier);
 
             // After the switch an admin changes it, and adds a type: pricing reads both from the lookup items.
-            var admin = Admin(MigrationRoute.Native, MigrationRoute.Native);
+            var admin = Admin();
             Assert.True((await admin.SaveDocumentTypeAsync(new() { Id = copied.Id, Code = copied.Code, Name = "Insert", ListOrder = 1, PriceMultiplier = 0.25m })).Data > 0);
             var audio = (await admin.SaveDocumentTypeAsync(new() { Code = "audio", Name = "Audio", ListOrder = 5, PriceMultiplier = 0.6m })).Data;
             var items = context.Set<LegacyTaxonomyItem>().ToDictionary(t => t.Id);
@@ -197,7 +185,7 @@ namespace GamaEdtech.Test.Curriculum
         public async Task EveryFileIsPricedByItsDocumentTypesMultiplier()
         {
             _ = await new CurriculumCopyService(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>), new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
-                new(() => NullLogger<CurriculumCopyService>.Instance), new(() => new PassThroughMigrationRouter()), new(() => new CurriculumCopyServiceTests.NoJobs())).CopyAsync();
+                new(() => NullLogger<CurriculumCopyService>.Instance)).CopyAsync();
             var uow = serviceProvider.GetRequiredService<IUnitOfWorkProvider>().CreateUnitOfWork();
 
             // Nothing set: a question paper is the paper's multiplier, an extra file its old lookup item's (free at 0), else 1.
@@ -223,7 +211,7 @@ namespace GamaEdtech.Test.Curriculum
         public async Task AFileStartsFromItsDocumentTypesBasePriceElseItsFormats()
         {
             _ = await new CurriculumCopyService(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>), new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
-                new(() => NullLogger<CurriculumCopyService>.Instance), new(() => new PassThroughMigrationRouter()), new(() => new CurriculumCopyServiceTests.NoJobs())).CopyAsync();
+                new(() => NullLogger<CurriculumCopyService>.Instance)).CopyAsync();
             var uow = serviceProvider.GetRequiredService<IUnitOfWorkProvider>().CreateUnitOfWork();
             Dictionary<string, int> formats = new(StringComparer.Ordinal) { ["pdf"] = 50, ["docx"] = 100 };
 
@@ -252,11 +240,7 @@ namespace GamaEdtech.Test.Curriculum
         public void APriceMultiplierIsSetInTheMetadataKeepingTheRest(string? metadata, double? multiplier, string? expected) =>
             Assert.Equal(expected, CurriculumMirror.PriceMetadata(metadata, multiplier is double m ? (decimal)m : null));
 
-        private CurriculumAdminService Admin(MigrationRoute curriculumWrites, MigrationRoute typesWrites) => new(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>),
-            new(serviceProvider.GetRequiredService<IHttpContextAccessor>), new(() => NullLogger<CurriculumAdminService>.Instance),
-            new(() => new PassThroughMigrationRouter
-            {
-                WriteRoutes = new Dictionary<string, MigrationRoute> { [nameof(MigrationDomain.Curriculum)] = curriculumWrites, [nameof(MigrationDomain.Types)] = typesWrites },
-            }));
+        private CurriculumAdminService Admin() => new(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>),
+            new(serviceProvider.GetRequiredService<IHttpContextAccessor>), new(() => NullLogger<CurriculumAdminService>.Instance));
     }
 }

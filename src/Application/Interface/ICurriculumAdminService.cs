@@ -9,9 +9,8 @@ namespace GamaEdtech.Application.Interface
     /// <summary>
     /// The admin screens of the curriculum model: boards and their profile (filters, tab scopes, order of the other boards,
     /// series types, variant kinds, SEO templates), qualifications, subjects, syllabi, papers, document types, topic trees
-    /// and topic links. A row copied from the lookup lists (it has a <c>LegacyId</c>) is refused (<c>notNative</c>) until
-    /// <c>Migration:WriteRoutes:Curriculum</c> is <c>Native</c>, because the copy would overwrite the edit; rows made here
-    /// and the profile settings (which are not copied) can always be edited. See docs/business/curriculum.md.
+    /// and topic links. A save also writes the row to the lookup lists (<c>CurriculumMirror</c>), which content still points
+    /// at. See docs/business/curriculum.md.
     /// </summary>
     [Injectable]
     public interface ICurriculumAdminService

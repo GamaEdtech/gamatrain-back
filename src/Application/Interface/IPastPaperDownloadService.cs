@@ -4,7 +4,6 @@ namespace GamaEdtech.Application.Interface
     using GamaEdtech.Common.DataAnnotation;
     using GamaEdtech.Data.Dto.PastPaper;
     using GamaEdtech.Data.Dto.Provider.ContentDelivery;
-    using GamaEdtech.Domain.Enumeration;
 
     /// <summary>
     /// A past paper's files served from this backend (gama-api's <c>tests/download</c> rules, on the copy): which file a
@@ -28,11 +27,8 @@ namespace GamaEdtech.Application.Interface
         /// on gama-api), or all of them for the paper's owner or an admin.</summary>
         Task<ResultData<GetPaperOwnershipResponseDto>> GetOwnershipAsync(long userId, long paperId);
 
-        /// <summary>gama-api's name for a file of the paper (<c>pdf</c>/<c>word</c>/<c>answer</c>, or <c>extra</c> and its id),
-        /// for the routes that still ask gama-api; null when the paper has no such file.</summary>
+        /// <summary>gama-api's old name for a file of the paper (<c>pdf</c>/<c>word</c>/<c>answer</c>, or <c>extra</c> and its
+        /// id), which a commission records; null when the paper has no such file.</summary>
         Task<(string Type, long? ExtraId)?> GetLegacyNameAsync(long paperId, long fileId);
-
-        /// <summary>The ids of the paper's stored files of these kinds (gama-api reports ownership by kind).</summary>
-        Task<IReadOnlyList<long>> GetFileIdsAsync(long paperId, IEnumerable<PastPaperFileKind> kinds);
     }
 }

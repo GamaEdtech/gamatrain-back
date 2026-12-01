@@ -9,7 +9,6 @@ namespace GamaEdtech.Test.Application
     using GamaEdtech.Data.Dto.Provider.Ai;
     using GamaEdtech.Data.Dto.Taxonomy;
     using GamaEdtech.Domain.Entity;
-    using GamaEdtech.Domain.Entity.Identity;
     using GamaEdtech.Domain.Enumeration;
 
     using Microsoft.AspNetCore.Http;
@@ -23,7 +22,6 @@ namespace GamaEdtech.Test.Application
     using static GamaEdtech.Common.Core.Constants;
 
     using Fake = GamaEdtech.Test.ExamImport.McpSignOutTests.Fake;
-    using GamaApiDbFake = GamaEdtech.Test.Application.PastPaperImportTests.GamaApiDbFake;
     using TestApplicationDBContext = GamaEdtech.Test.Application.ExamAnalysisServiceTests.TestApplicationDBContext;
 
     /// <summary>
@@ -49,9 +47,7 @@ namespace GamaEdtech.Test.Application
 
         private readonly ServiceProvider serviceProvider;
         private readonly TestApplicationDBContext context;
-        private readonly Dictionary<string, List<Dictionary<string, object?>>> gamaApiDb = new(StringComparer.Ordinal);
         private readonly List<ChatCompletionRequestDto> aiRequests = [];
-        private MigrationRoute writes = MigrationRoute.Native;
         private string aiAnswer = """
             {"matches":[
               {"candidate_topic_id": 30001, "confidence": 95, "reasoning": "Both teach forces."},
@@ -94,28 +90,6 @@ namespace GamaEdtech.Test.Application
         }
 
         [Fact]
-        public async Task TheCopyMirrorsGamaApisMatches()
-        {
-            _ = context.Set<ApplicationUser>().Add(new() { Id = 56, UserName = "u56", NormalizedUserName = "U56", CoreId = 5138, ProfileVisibility = ProfileVisibility.Private, Enabled = true });
-            _ = context.Set<TopicMatch>().Add(Match(900, GamaForces, IgcseEnergy));
-            _ = await context.SaveChangesAsync();
-            gamaApiDb["topic_found_matches"] = [Row(1, GamaForces, IgcseForces, status: 1, reviewer: 5138), Row(2, GamaForces, IgcseMotion)];
-
-            var result = await Import().ImportAsync();
-
-            Assert.Equal((2, 2, 0, 1), (result.Data!.Read, result.Data.Added, result.Data.Updated, result.Data.Removed));
-            context.ChangeTracker.Clear();
-            var approved = await context.Set<TopicMatch>().SingleAsync(t => t.Id == 1);
-            Assert.Equal((TopicMatchStatus.Approved, 56L, 5138L, GamaPhysics, IgcsePhysics, (byte)95), (approved.Status, approved.ReviewedByUserId!.Value, approved.CoreReviewedBy!.Value, approved.GamaSubjectId, approved.ExternalSubjectId, approved.Confidence));
-            Assert.False(await context.Set<TopicMatch>().AnyAsync(t => t.Id == 900));
-
-            // A second run changes nothing; once reviewed here, the copy stops.
-            Assert.Equal(0, (await Import().ImportAsync()).Data!.Updated);
-            writes = MigrationRoute.Native;
-            Assert.Equal(OperationResult.NotValid, (await Import(MigrationRoute.Native).ImportAsync()).OperationResult);
-        }
-
-        [Fact]
         public async Task ApprovingLinksTheTopicsAndTakingItBackUnlinksThem()
         {
             _ = context.Set<TopicMatch>().Add(Match(1, GamaForces, IgcseForces));
@@ -143,21 +117,6 @@ namespace GamaEdtech.Test.Application
 
             Assert.True((await service.RemoveAsync(1)).Data);
             Assert.False(await context.Set<TopicMatch>().AnyAsync());
-        }
-
-        [Fact]
-        public async Task NothingChangesUntilTopicMatchesAreReviewedHere()
-        {
-            _ = context.Set<TopicMatch>().Add(Match(1, GamaForces, IgcseForces));
-            _ = await context.SaveChangesAsync();
-            writes = MigrationRoute.Legacy;
-            var service = Admin();
-
-            Assert.Equal("notNative", (await service.ApproveAsync(1, 56)).Errors!.Single().Reference);
-            Assert.Equal("notNative", (await service.SuggestAsync(GamaForces)).Errors!.Single().Reference);
-            Assert.Equal("notNative", (await service.AddAsync(new() { GamaTopicId = GamaForces, ExternalTopicId = IgcseMotion })).Errors!.Single().Reference);
-            Assert.False(await context.Set<LegacyTaxonomyRelation>().AnyAsync());
-            Assert.Equal(1, (await service.GetListAsync(new())).Data!.Total);
         }
 
         [Fact]
@@ -229,19 +188,10 @@ namespace GamaEdtech.Test.Application
             serviceProvider.Dispose();
         }
 
-        private TopicMatchImportService Import(MigrationRoute? route = null) => new(
-            new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>),
-            new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
-            new(() => NullLogger<TopicMatchImportService>.Instance),
-            new(() => GamaApiDbFake.Create(gamaApiDb, () => true)),
-            new(() => new ConfigurationBuilder().Build()),
-            new(() => new PassThroughMigrationRouter { WriteRoute = route ?? MigrationRoute.Legacy }));
-
         private TopicMatchAdminService Admin() => new(
             new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>),
             new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
             new(() => NullLogger<TopicMatchAdminService>.Instance),
-            new(() => new PassThroughMigrationRouter { WriteRoute = writes }),
             new(() => Fake.Create<IAiService>(new()
             {
                 ["CompleteAsync"] = args =>
@@ -263,22 +213,6 @@ namespace GamaEdtech.Test.Application
             SyncDate = DateTimeOffset.UtcNow,
         };
 
-        private static Dictionary<string, object?> Row(long id, int gamaTopic, int externalTopic, int status = 0, long? reviewer = null) => new()
-        {
-            ["id"] = id,
-            ["gama_topic_id"] = gamaTopic,
-            ["gama_lesson_id"] = GamaPhysics,
-            ["external_topic_id"] = externalTopic,
-            ["external_lesson_id"] = IgcsePhysics,
-            ["confidence"] = 95,
-            ["reasoning"] = "Same content.",
-            ["ai_model"] = "gpt-4.1-mini",
-            ["status"] = status,
-            ["reviewed_by"] = reviewer,
-            ["sub_date"] = new DateTime(2026, 9, 1, 0, 0, 0, DateTimeKind.Unspecified),
-            ["up_date"] = null,
-        };
-
         private static LegacyTaxonomyItem Item(int id, short kind, string title, string parent = "", int order = 1, string? metadata = null) => new()
         {
             Id = id,
@@ -288,7 +222,7 @@ namespace GamaEdtech.Test.Application
             ListOrder = order,
             Metadata = metadata,
             SyncDate = DateTimeOffset.UtcNow,
-            Parents = [.. LegacyTaxonomySyncService.ParentKeys(parent).Select(t => new LegacyTaxonomyItemParent { ParentKey = t })],
+            Parents = [.. ContentFields.ParentKeys(parent).Select(t => new LegacyTaxonomyItemParent { ParentKey = t })],
         };
 
         private void Seed()

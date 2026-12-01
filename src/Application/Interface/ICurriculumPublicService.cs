@@ -10,7 +10,7 @@ namespace GamaEdtech.Application.Interface
     /// <summary>
     /// What the website reads from the curriculum model (phase 3): boards and what is under them, a board's filter panel with
     /// live counts, SEO titles and descriptions, the lesson tree, schools by board, and the landing pages. Every answer says
-    /// whether the website should use it (<c>Migration:Routes:Curriculum.Website</c> Native). See docs/business/curriculum.md.
+    /// the website should use it (<c>native</c>, always true now). See docs/business/curriculum.md.
     /// </summary>
     [Injectable]
     public interface ICurriculumPublicService

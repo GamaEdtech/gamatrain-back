@@ -6,30 +6,29 @@ namespace GamaEdtech.Application.Service
     using GamaEdtech.Application.Interface;
     using GamaEdtech.Common.Data;
     using GamaEdtech.Data.Dto.PastPaper;
-    using GamaEdtech.Domain.Enumeration;
     using GamaEdtech.Infrastructure.Interface;
 
-    public sealed class TeacherPastPaperService(Lazy<IMigrationRouter> migrationRouter) : ITeacherPastPaperService
+    public sealed class TeacherPastPaperService(Lazy<IPastPaperSource> pastPaperSource) : ITeacherPastPaperService
     {
         public Task<ResultData<JsonObject>> GetPapersAsync([NotNull] TeacherPaperRequestDto requestDto) =>
-            migrationRouter.Value.RunAsync(MigrationDomain.PastPapers, MigrationFeatures.Teacher, (IPastPaperSource source) => source.GetOwnPapersAsync(requestDto));
+            pastPaperSource.Value.GetOwnPapersAsync(requestDto);
 
         public Task<ResultData<JsonObject>> GetPaperAsync([NotNull] TeacherPaperRequestDto requestDto) =>
-            migrationRouter.Value.RunAsync(MigrationDomain.PastPapers, MigrationFeatures.Teacher, (IPastPaperSource source) => source.GetOwnPaperAsync(requestDto));
+            pastPaperSource.Value.GetOwnPaperAsync(requestDto);
 
         public Task<ResultData<JsonObject>> GetFileLinkAsync([NotNull] TeacherPaperRequestDto requestDto) =>
-            migrationRouter.Value.RunAsync(MigrationDomain.PastPapers, MigrationFeatures.Teacher, (IPastPaperSource source) => source.GetOwnPaperFileLinkAsync(requestDto));
+            pastPaperSource.Value.GetOwnPaperFileLinkAsync(requestDto);
 
         public Task<ResultData<JsonNode>> UploadAsync([NotNull] TeacherPaperUploadDto requestDto) =>
-            migrationRouter.Value.RunWriteAsync(MigrationDomain.PastPapers, MigrationFeatures.Teacher, (IPastPaperSource source) => source.UploadPaperFileAsync(requestDto));
+            pastPaperSource.Value.UploadPaperFileAsync(requestDto);
 
         public Task<ResultData<JsonNode>> AddAsync([NotNull] TeacherPaperRequestDto requestDto) =>
-            migrationRouter.Value.RunWriteAsync(MigrationDomain.PastPapers, MigrationFeatures.Teacher, (IPastPaperSource source) => source.AddPaperAsync(requestDto));
+            pastPaperSource.Value.AddPaperAsync(requestDto);
 
         public Task<ResultData<JsonNode>> EditAsync([NotNull] TeacherPaperRequestDto requestDto) =>
-            migrationRouter.Value.RunWriteAsync(MigrationDomain.PastPapers, MigrationFeatures.Teacher, (IPastPaperSource source) => source.EditPaperAsync(requestDto));
+            pastPaperSource.Value.EditPaperAsync(requestDto);
 
         public Task<ResultData<JsonNode>> DeleteAsync([NotNull] TeacherPaperRequestDto requestDto) =>
-            migrationRouter.Value.RunWriteAsync(MigrationDomain.PastPapers, MigrationFeatures.Teacher, (IPastPaperSource source) => source.DeletePaperAsync(requestDto));
+            pastPaperSource.Value.DeletePaperAsync(requestDto);
     }
 }

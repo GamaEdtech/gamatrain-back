@@ -95,7 +95,7 @@ Concretely, from the `.csproj` `ProjectReference`s:
 | `Presentation/ViewModel` | Request/response view models with `GamaEdtech.Common.DataAnnotation` validation attributes (e.g. `[Display]`), one folder per feature. |
 | `Presentation/Mcp` | The MCP presentation layer (2026-10-09): the exam import's MCP tools and widget, the `McpToken` handler, the OAuth `McpController` and its pages, registered by `AddGamaMcp()` and mapped by `MapGamaMcp()`. Depends on `Application/Interface` only (plus the view models), like the REST API. |
 | `Presentation/Api` | ASP.NET Core host: `Startup.cs`, `Program.cs`, public `Controllers/`, and `Areas/Admin` + `Areas/Finance` controllers. |
-| `Test` | xUnit project; currently 5 files (`TestBase.cs`, `IdentityServiceUnitTest.cs`, `CoreProviderUnitTest.cs`, `LocationsControllerUnitTest.cs`, `Usings.cs`) that build a real host (`Startup.Services`) against a live SQL Server — effectively integration tests, not unit tests, and not run in CI. |
+| `Test` | xUnit project; its host-based tests (`TestBase.cs`, `IdentityServiceUnitTest.cs`, `LocationsControllerUnitTest.cs`) build a real host (`Startup.Services`) against a live SQL Server — effectively integration tests, not unit tests, and not run in CI. |
 
 ## Request flow
 

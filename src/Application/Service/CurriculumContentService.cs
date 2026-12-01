@@ -20,15 +20,16 @@ namespace GamaEdtech.Application.Service
     using static GamaEdtech.Common.Core.Constants;
 
     public sealed class CurriculumContentService(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor,
-        Lazy<ILogger<CurriculumContentService>> logger, Lazy<IMigrationRouter> migrationRouter)
+        Lazy<ILogger<CurriculumContentService>> logger)
         : ServiceBase<CurriculumContentService>(unitOfWorkProvider, httpContextAccessor, logger), ICurriculumContentService
     {
         private const int BatchSize = 1000;
 
         public CurriculumStatusDto GetStatus() => new()
         {
-            ReadNative = migrationRouter.Value.GetRoute(MigrationDomain.Curriculum, MigrationFeatures.Website) == MigrationRoute.Native,
-            WriteNative = migrationRouter.Value.GetWriteRoute(MigrationDomain.Curriculum) == MigrationRoute.Native,
+            // Always on since gama-api is gone; kept in the answer for the admin panel.
+            ReadNative = true,
+            WriteNative = true,
         };
 
         public async Task<ResultData<int>> LinkAsync(int maxRows = 20000)

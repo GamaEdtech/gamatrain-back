@@ -31,12 +31,11 @@ namespace GamaEdtech.Application.Service
     /// Past papers from this backend's copy (<c>PastPapers</c>, <c>PastPaperFiles</c>, the types copy, the base prices and
     /// our users), answering the website's three calls exactly as gama-api does: a paper's page (<c>tests/{id}</c>), the
     /// paper lists and the subject directory (<c>tests/search</c>), and the exam page's paper link, and the MCP's paper reads
-    /// (NativePastPaperSource.Mcp.cs). Used only when <c>Migration:Routes:PastPapers</c> (or <c>PastPapers.Website</c>/<c>.Mcp</c>)
-    /// says so. Reads never use <c>CoreId</c>; the owner is <c>DisplayOwnerUserId</c>. Pictures are our
+    /// (NativePastPaperSource.Mcp.cs). Reads never use <c>CoreId</c>; the owner is <c>DisplayOwnerUserId</c>. Pictures are our
     /// CDN's. See docs/business/past-papers.md, "Native paper page and lists".
     /// </summary>
     public sealed partial class NativePastPaperSource(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor,
-        Lazy<ILogger<NativePastPaperSource>> logger, Lazy<IFileService> fileService, Lazy<IMigrationRouter> migrationRouter,
+        Lazy<ILogger<NativePastPaperSource>> logger, Lazy<IFileService> fileService, Lazy<IExamSource> examSource,
         Lazy<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider> dataProtectionProvider,
         Lazy<IPastPaperDownloadService> pastPaperDownloadService, Lazy<IContentPurchaseService> contentPurchaseService)
         : ServiceBase<NativePastPaperSource>(unitOfWorkProvider, httpContextAccessor, logger), IPastPaperSource, IPastPaperProfileContentService
@@ -45,7 +44,6 @@ namespace GamaEdtech.Application.Service
         private const int MaxPerPage = 50;
         private const int MaxPerPageMore = 1000;
 
-        public MigrationRoute ProviderType => MigrationRoute.Native;
 
         public async Task<ResultData<ListDataSource<PublicProfilePastPaperDto>>> GetPublishedByOwnerAsync(long ownerUserId, int limit)
         {
@@ -107,9 +105,8 @@ namespace GamaEdtech.Application.Service
                     return NoResult<JsonObject>();
                 }
 
-                // gama-api counts a view each time a paper's page is fetched (here: once per cache refresh of the page). A
-                // shadow comparison answers like it would but writes nothing: gama-api has counted this view already.
-                if (MigrationRouter.InShadowCall || await CountViewAsync(uow, id))
+                // gama-api counts a view each time a paper's page is fetched (here: once per cache refresh of the page).
+                if (await CountViewAsync(uow, id))
                 {
                     paper.ViewCount++;
                 }
@@ -249,12 +246,6 @@ namespace GamaEdtech.Application.Service
                 return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message }] };
             }
         }
-
-        // The MCP import's reads stay on gama-api (Migration:Routes:PastPapers.Mcp is Legacy) until they are built here.
-
-
-
-
 
         /// <summary>Adds one view to the paper in one statement (no read-modify-write race). Best effort: a failed count is
         /// logged and never fails the page.</summary>
@@ -941,17 +932,15 @@ namespace GamaEdtech.Application.Service
 
         /// <summary>
         /// gama-api's page lists the exams built from the paper with their status (the website links the published one) in
-        /// place of the raw <c>exam_id</c>; with none found, <c>exam_id</c> stays as written. Exams are not moved here: their
-        /// status is read from wherever <c>Migration:Routes:Exams</c> serves them (gama-api), and an exam that cannot be read is
-        /// left out, as gama-api leaves out one that does not exist.
+        /// place of the raw <c>exam_id</c>; with none found, <c>exam_id</c> stays as written. An exam that cannot be read is
+        /// left out, as gama-api left out one that does not exist.
         /// </summary>
         private async Task AddExamsAsync(JsonObject data, string? examIds)
         {
             JsonArray exams = [];
             foreach (var examId in ExamIds(examIds))
             {
-                var exam = await migrationRouter.Value.RunAsync(MigrationDomain.Exams, MigrationFeatures.Website,
-                    (IExamSource source) => source.GetExamDetailsAsync(new() { ExamId = examId, SecretKey = null }));
+                var exam = await examSource.Value.GetExamDetailsAsync(new() { ExamId = examId, SecretKey = null });
                 if (exam.OperationResult is OperationResult.Succeeded && exam.Data?["status"] is JsonNode status)
                 {
                     exams.Add(new JsonObject { ["id"] = Invariant(examId), ["status"] = status.ToString() });

@@ -6,14 +6,12 @@ namespace GamaEdtech.Test.Application
     using GamaEdtech.Common.DataAccess.Context;
     using GamaEdtech.Common.DataAccess.Repositories;
     using GamaEdtech.Common.DataAccess.UnitOfWork;
-    using GamaEdtech.Common.Service.Factory;
     using GamaEdtech.Data.Dto.ApplicationSettings;
     using GamaEdtech.Data.Dto.Content;
     using GamaEdtech.Data.Dto.ContentPurchase;
     using GamaEdtech.Data.Dto.PastPaper;
     using GamaEdtech.Domain.Entity;
     using GamaEdtech.Domain.Enumeration;
-    using GamaEdtech.Infrastructure.Interface;
 
     using Microsoft.AspNetCore.Http;
     using Microsoft.Extensions.Configuration;
@@ -28,9 +26,8 @@ namespace GamaEdtech.Test.Application
     using TestApplicationDBContext = GamaEdtech.Test.Application.ExamAnalysisServiceTests.TestApplicationDBContext;
 
     /// <summary>
-    /// A past paper download once <c>Migration:WriteRoutes:PastPapers.Downloads</c> is Native: charged once through the
-    /// pay-once purchases, the link made only after the charge, a failed link refunded, the owner's commission, and
-    /// gama-api never called.
+    /// A past paper download: charged once through the pay-once purchases, the link made only after the charge, a failed
+    /// link refunded, and the owner's commission.
     /// </summary>
     public sealed class NativePaperDownloadTests : IDisposable
     {
@@ -120,7 +117,6 @@ namespace GamaEdtech.Test.Application
         private static DownloadContentRequestDto Request(long fileId) => new()
         {
             UserId = Downloader,
-            Token = "token",
             Id = 45830,
             ContentType = DownloadContentType.PastPaper,
             FileId = fileId,
@@ -142,11 +138,6 @@ namespace GamaEdtech.Test.Application
             new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
             new(() => null!),
             new(() => NullLogger<ContentDeliveryService>.Instance),
-            new(() => Fake.Create<IGenericFactory<IContentDeliveryProvider, ContentSource>>(new()
-            {
-                ["GetProvider"] = _ => throw new InvalidOperationException("gama-api must not be called"),
-            })),
-            new(() => Fake.Create<IGameService>([])),
             new(() => Fake.Create<IApplicationSettingsService>(new()
             {
                 ["GetApplicationSettingsAsync"] = _ => Task.FromResult(new ResultData<ApplicationSettingsDto>(OperationResult.Succeeded)
@@ -154,7 +145,6 @@ namespace GamaEdtech.Test.Application
                     Data = new() { ContentOwnerCommissionPercent = 20 },
                 }),
             })),
-            new(() => new PassThroughMigrationRouter { WriteRoute = MigrationRoute.Native }),
             new(() => Fake.Create<IPastPaperDownloadService>(new()
             {
                 ["GetFileAsync"] = _ => Task.FromResult(new ResultData<PastPaperDownloadDto>(OperationResult.Succeeded) { Data = file }),

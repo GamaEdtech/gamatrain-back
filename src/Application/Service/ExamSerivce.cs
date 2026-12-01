@@ -36,7 +36,7 @@ namespace GamaEdtech.Application.Service
     using static GamaEdtech.Common.Core.Constants;
 
     public partial class ExamSerivce(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor,
-        Lazy<IStringLocalizer<ExamSerivce>> localizer, Lazy<ILogger<ExamSerivce>> logger, Lazy<IMigrationRouter> migrationRouter
+        Lazy<IStringLocalizer<ExamSerivce>> localizer, Lazy<ILogger<ExamSerivce>> logger, Lazy<IExamSource> examSource, Lazy<IPastPaperSource> pastPaperSource
         , Lazy<IWebHostEnvironment> environment, Lazy<IHeadlessBrowserRenderProvider> headlessBrowserRenderProvider
         , Lazy<IHttpClientFactory> httpClientFactory, Lazy<IFileService> fileService
         , Lazy<IContentPurchaseService> contentPurchaseService, Lazy<IApplicationSettingsService> applicationSettingsService
@@ -47,11 +47,11 @@ namespace GamaEdtech.Application.Service
         {
             try
             {
-                var info = await migrationRouter.Value.RunAsync(MigrationDomain.Exams, MigrationFeatures.ExamExport, (IExamSource source) => source.GetExamInformationAsync(new()
+                var info = await examSource.Value.GetExamInformationAsync(new()
                 {
                     ExamId = requestDto.ExamId,
                     SecretKey = requestDto.SecretKey,
-                }));
+                });
                 if (info.OperationResult is not OperationResult.Succeeded)
                 {
                     return new(info.OperationResult) { Errors = info.Errors };
@@ -315,7 +315,7 @@ namespace GamaEdtech.Application.Service
         {
             try
             {
-                var count = await migrationRouter.Value.RunAsync(MigrationDomain.Exams, MigrationFeatures.ExamExport, (IExamSource source) => source.GetExamQuestionCountAsync(new() { ExamId = examId, SecretKey = secretKey }));
+                var count = await examSource.Value.GetExamQuestionCountAsync(new() { ExamId = examId, SecretKey = secretKey });
                 if (count.OperationResult is not OperationResult.Succeeded)
                 {
                     return new(count.OperationResult) { Errors = count.Errors };
@@ -362,16 +362,13 @@ namespace GamaEdtech.Application.Service
         private static readonly TimeSpan ExamPageExtrasLifetime = TimeSpan.FromHours(6);
 
         public Task<ResultData<JsonObject>> StartExamAsync(long userId, long examId, string? secretKey)
-            => migrationRouter.Value.RunWriteAsync(MigrationDomain.Exams, MigrationFeatures.Games,
-                (IExamSource source) => source.StartExamAsync(new() { ExamId = examId, SecretKey = secretKey, UserId = userId > 0 ? userId : null }));
+            => examSource.Value.StartExamAsync(new() { ExamId = examId, SecretKey = secretKey, UserId = userId > 0 ? userId : null });
 
         public Task<ResultData<JsonObject>> GetUserResultsAsync(long userId, string? secretKey, string? query)
-            => migrationRouter.Value.RunAsync(MigrationDomain.Exams, MigrationFeatures.Games,
-                (IExamSource source) => source.GetUserResultsAsync(new() { SecretKey = secretKey, UserId = userId > 0 ? userId : null, Query = query }));
+            => examSource.Value.GetUserResultsAsync(new() { SecretKey = secretKey, UserId = userId > 0 ? userId : null, Query = query });
 
         public Task<ResultData<JsonObject>> GetParticipantsAsync(long userId, long examId, string? secretKey, string? query)
-            => migrationRouter.Value.RunAsync(MigrationDomain.Exams, MigrationFeatures.Games,
-                (IExamSource source) => source.GetParticipantsAsync(new() { ExamId = examId, SecretKey = secretKey, UserId = userId > 0 ? userId : null, Query = query }));
+            => examSource.Value.GetParticipantsAsync(new() { ExamId = examId, SecretKey = secretKey, UserId = userId > 0 ? userId : null, Query = query });
 
         public async Task<ResultData<ExamPageDto>> GetExamPageAsync(long examId, string? secretKey, long? userId = null)
         {
@@ -382,7 +379,7 @@ namespace GamaEdtech.Application.Service
 
                 // The exam is live on every call, never cached: part of it is the caller's own (their result), and gama-api
                 // counts the views. The cached extras are read at the same time, so a cached page costs one gama-api call.
-                var examTask = migrationRouter.Value.RunAsync(MigrationDomain.Exams, MigrationFeatures.Website, (IExamSource source) => source.GetExamDetailsAsync(new() { ExamId = examId, SecretKey = secretKey, UserId = userId }));
+                var examTask = examSource.Value.GetExamDetailsAsync(new() { ExamId = examId, SecretKey = secretKey, UserId = userId });
                 var cachedTask = GetCachedExamPageExtrasAsync(cacheKey);
                 var exam = await examTask;
                 if (exam.Data is null)
@@ -430,11 +427,11 @@ namespace GamaEdtech.Application.Service
             {
                 var candidateIds = ExamPageSamples.CandidateIds(exam["tests"], SampleCandidateCount).ToList();
                 var questionTask = candidateIds.Count > 0
-                    ? migrationRouter.Value.RunAsync(MigrationDomain.Exams, MigrationFeatures.Website, (IExamSource source) => source.GetExamSampleTestsAsync(candidateIds))
+                    ? examSource.Value.GetExamSampleTestsAsync(candidateIds)
                     : Task.FromResult(new ResultData<IReadOnlyList<CoreExamTestResponse>>(OperationResult.Failed));
                 var paperId = ExamPageSamples.PaperId(exam);
                 var paperTask = paperId > 0
-                    ? migrationRouter.Value.RunAsync(MigrationDomain.PastPapers, MigrationFeatures.Website, (IPastPaperSource source) => source.GetPaperLinkAsync(paperId))
+                    ? pastPaperSource.Value.GetPaperLinkAsync(paperId)
                     : Task.FromResult(new ResultData<ExamPaperLinkDto>(OperationResult.Failed));
 
                 var questions = await questionTask;

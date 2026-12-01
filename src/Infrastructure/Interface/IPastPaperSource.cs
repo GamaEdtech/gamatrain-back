@@ -5,20 +5,16 @@ namespace GamaEdtech.Infrastructure.Interface
 
     using GamaEdtech.Common.Data;
     using GamaEdtech.Common.DataAnnotation;
-    using GamaEdtech.Common.Service.Factory;
     using GamaEdtech.Data.Dto.Exam;
     using GamaEdtech.Data.Dto.ExamImport;
     using GamaEdtech.Data.Dto.PastPaper;
-    using GamaEdtech.Domain.Enumeration;
 
     /// <summary>
-    /// The past papers of <see cref="MigrationDomain.PastPapers"/>. Never call a source directly: go through
-    /// <c>IMigrationRouter</c> (see <see cref="ITaxonomySource"/> for the rules a source follows). The calls that take a
-    /// <c>SecretKey</c> act as that gama-api user; on failure the error carries gama-api's error code in <c>Reference</c>,
-    /// its <c>reason</c> in <c>Info</c> and the HTTP status (when there was a response) in <c>Value</c>.
+    /// The past papers, from this backend's tables. The calls that take a <c>SecretKey</c> act as that user; on failure the
+    /// error carries an error code in <c>Reference</c> and its reason in <c>Info</c>.
     /// </summary>
     [Injectable]
-    public interface IPastPaperSource : IProvider<MigrationRoute>
+    public interface IPastPaperSource
     {
         /// <summary>A published past paper's id, title and slug, anonymously (<c>tests/{id}</c>, <c>Core:TestDetails</c>).</summary>
         Task<ResultData<ExamPaperLinkDto>> GetPaperLinkAsync(long paperId);
@@ -49,7 +45,7 @@ namespace GamaEdtech.Infrastructure.Interface
         Task<ResultData<JsonObject>> GetOwnPaperFileLinkAsync([NotNull] TeacherPaperRequestDto requestDto);
 
         /// <summary>gama-api's <c>POST upload</c> for a paper's file: <c>[{"file": {"name": key}}]</c>, the key the add or edit then
-        /// names the file by. A write: route it with <c>IMigrationRouter.RunWriteAsync</c>, as the add and edit that use the key.</summary>
+        /// names the file by.</summary>
         Task<ResultData<JsonNode>> UploadPaperFileAsync([NotNull] TeacherPaperUploadDto requestDto);
 
         /// <summary>gama-api's <c>POST tests</c>: adds a paper for the caller from <see cref="TeacherPaperRequestDto.Body"/>, waiting
@@ -78,8 +74,7 @@ namespace GamaEdtech.Infrastructure.Interface
         /// <summary>
         /// <c>GET tests/download/{id}/{type}[/{extraId}]</c>: gama-api's temporary download link (about an hour) to one of a
         /// paper's files. One call per second (gama-api answers <c>gone</c> to more). It charges a caller who neither manages
-        /// the paper nor has the file for free, so call it only for those, and route it as a write
-        /// (<c>IMigrationRouter.RunWriteAsync</c>): it must never be repeated by the shadow comparison.
+        /// the paper nor has the file for free, so call it only for those.
         /// </summary>
         Task<ResultData<Uri>> GetPastPaperFileUrlAsync([NotNull] ExamImportPaperFileRequestDto requestDto);
     }

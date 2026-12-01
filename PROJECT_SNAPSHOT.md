@@ -105,6 +105,17 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **gama-api's code removed (2026-12-01).** gama-api was shut down for good on 2026-11-26; this change removes every path
+  to it: the migration switch (`IMigrationRouter`, `Migration:Routes`/`WriteRoutes`, the shadow comparison),
+  `CoreProvider` and the gama-api download provider, the MySQL reader of gama-api's database and its copy jobs
+  (`ImportPastPapers`, `ImportPastPaperPurchases`, `ImportTutorials`, `ImportTopicMatches`, `ImportExams`,
+  `SyncLegacyTaxonomy`, `SyncCoreBoards`), the `CopyCurriculum` job and button, and the acceptance of gama-api JWTs as bearer tokens.
+  Services call their native source directly, and every admin screen writes here (no more `notNative`). A search of a
+  type only gama-api had (multimedia, Q&A) answers no rows; downloads serve past papers only. Kept on purpose: the lookup
+  lists (`LegacyTaxonomy*`, still what content stores ids of, written by `CurriculumMirror`), the daily purchase link
+  (`LinkPastPaperPurchases`) and the `CoreId` columns. Next: move content onto the curriculum's own rows and drop the
+  lookup tables. See `docs/architecture/legacy-migration.md`.
+
 - **Past paper form fills itself from the PDF (2026-11-25).** An uploaded PDF's first pages are read (PdfPig): its printed
   headings say what file it is (mark scheme, insert, confidential instructions, transcript, pre-release material), and
   the question paper's Cambridge codes give the board, grade, subject, paper, variant, session and title, mapped to the

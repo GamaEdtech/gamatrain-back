@@ -16,7 +16,6 @@ namespace GamaEdtech.Test.Application
     using GamaEdtech.Domain.Entity;
     using GamaEdtech.Domain.Entity.Identity;
     using GamaEdtech.Domain.Enumeration;
-    using GamaEdtech.Infrastructure.Interface;
 
     using Microsoft.AspNetCore.DataProtection;
     using Microsoft.AspNetCore.Http;
@@ -237,20 +236,12 @@ namespace GamaEdtech.Test.Application
         [Fact]
         public async Task AReviewSetsTheStatusAndTheNotesTheTeacherSees()
         {
-            var writes = MigrationRoute.Legacy;
-            PastPaperAdminService Admin() => new(
+            PastPaperAdminService admin = new(
                 new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>),
                 new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
                 new(() => NullLogger<PastPaperAdminService>.Instance),
-                new(() => new PassThroughMigrationRouter { WriteRoute = writes }),
-                new(() => new SourceFactory(source)),
+                new(() => source),
                 new(() => throw new NotSupportedException("The review doesn't read files.")));
-
-            // While papers change on gama-api, the review is gama-api's panel's.
-            Assert.Equal("notNative", (await Admin().ReviewAsync(new() { Id = 45830, Status = 1 })).Errors!.Single().Reference);
-
-            writes = MigrationRoute.Native;
-            var admin = Admin();
             Assert.Equal(OperationResult.NotValid, (await admin.ReviewAsync(new() { Id = 45830, Status = 3 })).OperationResult);
             Assert.Equal(3, (int)(await admin.ReviewAsync(new() { Id = 45830, Status = 3, Notes = ["Add the answers", " "] })).Data!["status"]!);
             var edit = (await source.GetOwnPaperAsync(new() { UserId = Teacher, Token = "t", Id = 45830 })).Data!["edit"]!;
@@ -316,13 +307,11 @@ namespace GamaEdtech.Test.Application
         [Fact]
         public async Task ApprovingAnEditReplacesThePublishedVersionAndRejectingKeepsIt()
         {
-            var writes = MigrationRoute.Native;
             PastPaperAdminService admin = new(
                 new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>),
                 new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
                 new(() => NullLogger<PastPaperAdminService>.Instance),
-                new(() => new PassThroughMigrationRouter { WriteRoute = writes }),
-                new(() => new SourceFactory(source)),
+                new(() => source),
                 new(() => storage));
             var removed = ((StorageFake)storage).Removed;
             await SetStatusAsync(45830, PastPaperStatus.Confirmed);
@@ -356,11 +345,6 @@ namespace GamaEdtech.Test.Application
 
             // The admin panel lists the papers with an edit waiting.
             Assert.Equal(0, (int)(await source.GetOwnPapersAsync(new() { UserId = OtherTeacher, Token = "t", Manager = true, Query = "pending_edit=1" })).Data!["num"]!);
-        }
-
-        private sealed class SourceFactory(IPastPaperSource native) : GamaEdtech.Common.Service.Factory.IGenericFactory<IPastPaperSource, MigrationRoute>
-        {
-            public IPastPaperSource? GetProvider(MigrationRoute providerType, bool returnFirstItemIfNotMatch = false) => providerType == MigrationRoute.Native ? native : null;
         }
 
         [Fact]

@@ -12,7 +12,6 @@ namespace GamaEdtech.Application.Service
     using GamaEdtech.Data.Dto.ExamImport;
     using GamaEdtech.Data.Dto.Taxonomy;
     using GamaEdtech.Domain.Entity;
-    using GamaEdtech.Domain.Enumeration;
     using GamaEdtech.Infrastructure.Interface;
 
     using Microsoft.AspNetCore.Http;
@@ -23,16 +22,14 @@ namespace GamaEdtech.Application.Service
     using static GamaEdtech.Common.Core.Constants;
 
     /// <summary>
-    /// The Types domain answered from this backend's copy of gama-api's lookup lists (<see cref="LegacyTaxonomyItem"/>),
-    /// with gama-api's rules: deleted items are left out, a list is ordered by its list order, and "under a parent" means
-    /// the parent is one of the item's parent keys. Used only when <c>Migration:Routes:Types</c> says so. It does not
-    /// read the current request (the shadow comparison calls it off the request).
+    /// The lookup lists (<see cref="LegacyTaxonomyItem"/>), with gama-api's old rules: deleted items are left out, a list
+    /// is ordered by its list order, and "under a parent" means the parent is one of the item's parent keys.
     /// </summary>
     public sealed class NativeTaxonomySource(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor,
         Lazy<ILogger<NativeTaxonomySource>> logger)
         : ServiceBase<NativeTaxonomySource>(unitOfWorkProvider, httpContextAccessor, logger), ITaxonomySource
     {
-        // The MCP import's option kinds, as gama-api's list and the request field that is its parent (see CoreProvider).
+        // The MCP import's option kinds, as gama-api's list and the request field that is its parent .
         private static readonly Dictionary<string, (string List, Func<ExamImportOptionsRequestDto, TaxonomyListRequestDto> Request)> ExamOptions = new(StringComparer.Ordinal)
         {
             ["board"] = ("section", _ => new() { Type = "section" }),
@@ -44,15 +41,6 @@ namespace GamaEdtech.Application.Service
             ["classification"] = ("test_type", t => new() { Type = "test_type", SectionId = t.ParentId }),
         };
 
-        public MigrationRoute ProviderType => MigrationRoute.Native;
-
-        public async Task<ResultData<IEnumerable<KeyValuePair<int, string?>>>> GetBoardsAsync()
-        {
-            var items = await GetTypeItemsAsync(new() { Type = "section" });
-            return items.OperationResult is OperationResult.Succeeded
-                ? new(OperationResult.Succeeded) { Data = [.. items.Data!.Select(t => new KeyValuePair<int, string?>(t.Id, t.Title))] }
-                : new(items.OperationResult) { Errors = items.Errors };
-        }
 
         public async Task<ResultData<IEnumerable<ExamImportOptionDto>>> GetExamOptionsAsync([NotNull] ExamImportOptionsRequestDto requestDto)
         {

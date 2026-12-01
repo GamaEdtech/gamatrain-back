@@ -10,7 +10,6 @@ namespace GamaEdtech.Application.Service
     using GamaEdtech.Common.Data.Enumeration;
     using GamaEdtech.Common.DataAccess.UnitOfWork;
     using GamaEdtech.Common.Service;
-    using GamaEdtech.Common.Service.Factory;
     using GamaEdtech.Data.Dto.PastPaper;
     using GamaEdtech.Domain.Entity;
     using GamaEdtech.Domain.Enumeration;
@@ -23,7 +22,7 @@ namespace GamaEdtech.Application.Service
     using static GamaEdtech.Common.Core.Constants;
 
     public sealed class PastPaperAdminService(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor,
-        Lazy<ILogger<PastPaperAdminService>> logger, Lazy<IMigrationRouter> migrationRouter, Lazy<IGenericFactory<IPastPaperSource, MigrationRoute>> sources,
+        Lazy<ILogger<PastPaperAdminService>> logger, Lazy<IPastPaperSource> pastPaperSource,
         Lazy<IFileService> fileService)
         : ServiceBase<PastPaperAdminService>(unitOfWorkProvider, httpContextAccessor, logger), IPastPaperAdminService
     {
@@ -31,17 +30,17 @@ namespace GamaEdtech.Application.Service
         private static readonly byte[] ReviewStatuses = [0, 1, 2, 3, 4];
 
         public Task<ResultData<JsonObject>> GetPapersAsync(long userId, string? query) =>
-            Native.GetOwnPapersAsync(new() { UserId = userId, Token = string.Empty, Query = query, Manager = true });
+            pastPaperSource.Value.GetOwnPapersAsync(new() { UserId = userId, Token = string.Empty, Query = query, Manager = true });
 
         public Task<ResultData<JsonObject>> GetPaperAsync(long userId, long id) =>
-            Native.GetOwnPaperAsync(new() { UserId = userId, Token = string.Empty, Id = id, Manager = true });
+            pastPaperSource.Value.GetOwnPaperAsync(new() { UserId = userId, Token = string.Empty, Id = id, Manager = true });
 
         public async Task<ResultData<JsonObject>> GetFileLinkAsync(long id, long fileId, bool pending = false)
         {
             try
             {
                 // Any status, deleted papers too: the review reads what the teacher sent. Not a download: nothing is charged or
-                // counted, and it doesn't follow Migration:WriteRoutes:PastPapers.Downloads.
+                // counted.
                 return await PastPaperFileLink.GetAsync(UnitOfWorkProvider.Value.CreateUnitOfWork(), fileService.Value, id, fileId, pending);
             }
             catch (Exception exc)
@@ -52,35 +51,30 @@ namespace GamaEdtech.Application.Service
         }
 
         public Task<ResultData<JsonNode>> UploadAsync([NotNull] TeacherPaperUploadDto requestDto) =>
-            WhenNativeAsync(() => Native.UploadPaperFileAsync(requestDto));
+            pastPaperSource.Value.UploadPaperFileAsync(requestDto);
 
         public Task<ResultData<JsonNode>> AddAsync([NotNull] TeacherPaperRequestDto requestDto)
         {
             requestDto.Manager = true;
-            return WhenNativeAsync(() => Native.AddPaperAsync(requestDto));
+            return pastPaperSource.Value.AddPaperAsync(requestDto);
         }
 
         public Task<ResultData<JsonNode>> EditAsync([NotNull] TeacherPaperRequestDto requestDto)
         {
             requestDto.Manager = true;
-            return WhenNativeAsync(() => Native.EditPaperAsync(requestDto));
+            return pastPaperSource.Value.EditPaperAsync(requestDto);
         }
 
         public Task<ResultData<JsonNode>> DeleteAsync([NotNull] TeacherPaperRequestDto requestDto)
         {
             requestDto.Manager = true;
-            return WhenNativeAsync(() => Native.DeletePaperAsync(requestDto));
+            return pastPaperSource.Value.DeletePaperAsync(requestDto);
         }
 
         public async Task<ResultData<JsonObject>> ReviewAsync([NotNull] PastPaperReviewDto requestDto)
         {
             try
             {
-                if (NotNative<JsonObject>() is { } refused)
-                {
-                    return refused;
-                }
-
                 if (!ReviewStatuses.Contains(requestDto.Status))
                 {
                     return new(OperationResult.NotValid) { Errors = [new() { Message = "The status is not a review's." }] };
@@ -154,11 +148,6 @@ namespace GamaEdtech.Application.Service
         {
             try
             {
-                if (NotNative<JsonObject>() is { } refused)
-                {
-                    return refused;
-                }
-
                 if (score > 5)
                 {
                     return new(OperationResult.NotValid) { Errors = [new() { Message = "The score is 0 to 5." }] };
@@ -186,11 +175,6 @@ namespace GamaEdtech.Application.Service
         {
             try
             {
-                if (NotNative<JsonObject>() is { } refused)
-                {
-                    return refused;
-                }
-
                 if (multiplier is < 0 or >= 100000)
                 {
                     return new(OperationResult.NotValid) { Errors = [new() { Message = "The price multiplier is 0 or more, below 100000." }] };
@@ -213,20 +197,5 @@ namespace GamaEdtech.Application.Service
                 return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message }] };
             }
         }
-
-        private IPastPaperSource Native => sources.Value.GetProvider(MigrationRoute.Native)
-            ?? throw new InvalidOperationException("The native past paper source is not registered.");
-
-        private Task<ResultData<JsonNode>> WhenNativeAsync(Func<Task<ResultData<JsonNode>>> call) =>
-            NotNative<JsonNode>() is { } refused ? Task.FromResult(refused) : call();
-
-        /// <summary>A refusal while gama-api is still where papers change, or none.</summary>
-        private ResultData<T>? NotNative<T>() =>
-            migrationRouter.Value.GetWriteRoute(MigrationDomain.PastPapers, MigrationFeatures.Teacher) == MigrationRoute.Native
-                ? null
-                : new(OperationResult.NotValid)
-                {
-                    Errors = [new() { Message = "Papers are managed on gama-api until Migration:WriteRoutes:PastPapers.Teacher is Native.", Reference = "notNative" }],
-                };
     }
 }

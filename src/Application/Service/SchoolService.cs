@@ -44,8 +44,7 @@ namespace GamaEdtech.Application.Service
 
     public class SchoolService(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor, Lazy<IStringLocalizer<SchoolService>> localizer, Lazy<IEmailService> emailService
         , Lazy<ILogger<SchoolService>> logger, Lazy<IFileService> fileService, Lazy<IContributionService> contributionService, Lazy<IIdentityService> identityService, Lazy<IApplicationSettingsService> applicationSettingsService
-        , Lazy<IConfiguration> configuration, Lazy<ITagService> tagService, Lazy<IReactionService> reactionService, Lazy<ILocationService> locationService, Lazy<IBoardService> boardService, Lazy<IContentLocalizationService> contentLocalizationService
-        , Lazy<IMigrationRouter>? migrationRouter = null)
+        , Lazy<IConfiguration> configuration, Lazy<ITagService> tagService, Lazy<IReactionService> reactionService, Lazy<ILocationService> locationService, Lazy<IBoardService> boardService, Lazy<IContentLocalizationService> contentLocalizationService)
         : LocalizableServiceBase<SchoolService>(unitOfWorkProvider, httpContextAccessor, localizer, logger), ISchoolService, ISiteMapHandler
     {
         /// <summary>Up to this many schools a map tile lists each one; above it the tile answers with area counts.</summary>
@@ -532,10 +531,8 @@ namespace GamaEdtech.Application.Service
                         ContainerType = ContainerType.School,
                     }),
                     Tags = school.Tags,
-                    // Once the website reads the curriculum model, a school's boards are its curriculum boards.
-                    Boards = migrationRouter?.Value.GetRoute(MigrationDomain.Curriculum, MigrationFeatures.Website) == MigrationRoute.Native
-                        ? await CurriculumMirror.SchoolBoardsAsync(uow, school.Id)
-                        : school.Boards,
+                    // A school's boards are its curriculum boards.
+                    Boards = await CurriculumMirror.SchoolBoardsAsync(uow, school.Id),
                     Description = localizedValues.Data?.Find(t => t.ContentId == school.Id && t.Name == nameof(School.Description))?.Value ?? school.Description,
                     ViewCount = school.ViewCount,
                     CountryRank = school.CountryRank,

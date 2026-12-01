@@ -253,7 +253,7 @@
             RecurringJob.AddOrUpdate<ISchoolService>("RemoveOldRejectedSchoolImages", t => t.RemoveOldRejectedSchoolImagesAsync(), Cron.Daily(0, 15));
             RecurringJob.AddOrUpdate<ISchoolService>("RemoveOldConfirmedSchoolImageFiles", t => t.RemoveOldConfirmedSchoolImageFilesAsync(), Cron.Daily(0, 45));
             RecurringJob.RemoveIfExists("FetchCoreBoards");
-            RecurringJob.AddOrUpdate<IBoardService>("SyncCoreBoards", t => t.SyncCoreBoardsAsync(), Cron.Daily(0, 20));
+            RecurringJob.RemoveIfExists("SyncCoreBoards");
             RecurringJob.AddOrUpdate<IIdentityService>("UpdateOrphanUsers", t => t.UpdateOrphanUsersAsync(), Cron.Daily(0, 25));
             RecurringJob.AddOrUpdate<IGlobalService>("GenerateSiteMap", t => t.GenerateSiteMapAsync(), Cron.Daily(0, 30));
             RecurringJob.AddOrUpdate<IPostService>("UpdatePostCommentReactions", t => t.UpdatePostCommentReactionsAsync(null), Cron.Daily(0, 35));
@@ -279,33 +279,17 @@
 
             // Reads and podcast listens are personal history: rows older than UserActivity:RetentionDays (default 365) go daily.
             RecurringJob.AddOrUpdate<IUserActivityService>("DeleteOldUserActivities", t => t.DeleteOldAsync(), "30 3 * * *");
-            // Copies gama-api's past papers into PastPapers (read-only on gama-api). Run by hand from the Hangfire dashboard,
-            // never on a schedule; nothing reads the copy until the past paper domain is switched. See docs/business/past-papers.md.
-            RecurringJob.AddOrUpdate<IPastPaperImportService>("ImportPastPapers", t => t.ImportAsync(), Cron.Never());
+            // The copies from gama-api (removed 2026-12-01 with gama-api itself): drop their entries from Hangfire.
+            foreach (var job in new[] { "ImportPastPapers", "ImportTutorials", "ImportTopicMatches", "ImportExams", "SyncLegacyTaxonomy", "CopyCurriculum", "ImportPastPaperPurchases" })
+            {
+                RecurringJob.RemoveIfExists(job);
+            }
 
-            // Copies gama-api's tutorials and their images' rows (read-only on gama-api), by hand like ImportPastPapers; it
-            // stops by itself once tutorials are edited here. See docs/business/tutorials.md.
-            RecurringJob.AddOrUpdate<ITutorialImportService>("ImportTutorials", t => t.ImportAsync(), Cron.Never());
-            // Copies gama-api's suggested topic matches (read-only on gama-api), by hand; it stops by itself once they are
-            // reviewed here (WriteRoutes:Types.TopicMatches Native). See docs/business/tutorials.md, "Topic matching".
-            RecurringJob.AddOrUpdate<ITopicMatchImportService>("ImportTopicMatches", t => t.ImportAsync(), Cron.Never());
-            // Copies gama-api's exams, questions, attempts and answer sheets (read-only on gama-api) every 15 minutes while exams
-            // are still written there; only changed rows are read. It stops by itself once WriteRoutes:Exams is Native and does
-            // nothing without the gama-api database setting. See docs/business/exams-migration.md.
-            RecurringJob.AddOrUpdate<IExamCopyService>("ImportExams", t => t.CopyAsync(), "*/15 * * * *");
             // Checks the copied paper files in the private bucket and records their sizes. By hand, never scheduled.
             RecurringJob.AddOrUpdate<IPastPaperFileCheckService>("CheckPastPaperFiles", t => t.CheckAsync(), Cron.Never());
-            // Copies gama-api's lookup lists (types) for the paper page's titles. By hand, never scheduled: it reads every list
-            // of a live site. See docs/architecture/legacy-migration.md.
-            RecurringJob.AddOrUpdate<ILegacyTaxonomySyncService>("SyncLegacyTaxonomy", t => t.SyncAsync(), Cron.Never());
-            // Fills the curriculum model from the copied lookup lists and school boards (phase 2), daily so new lookup items
-            // reach it; rerunnable, and refused once the curriculum is edited here. See docs/business/curriculum.md.
-            RecurringJob.AddOrUpdate<ICurriculumCopyService>("CopyCurriculum", t => t.CopyAsync(), Cron.Daily(1, 30));
             // Keeps papers, tutorials and exams placed in the curriculum model (phase 5): what is new or changed since the last pass.
             RecurringJob.AddOrUpdate<ICurriculumContentService>("LinkCurriculumContent", t => t.LinkAsync(20000), "*/15 * * * *");
-            // Copies the past paper files bought on gama-api (read-only on gama-api), by hand like ImportPastPapers. The daily
-            // link only reads this database: it turns copied purchases into ownership once their buyer has an account here.
-            RecurringJob.AddOrUpdate<IPastPaperPurchaseImportService>("ImportPastPaperPurchases", t => t.ImportAsync(), Cron.Never());
+            // Turns the purchases copied from gama-api into ownership once their buyer has an account here.
             RecurringJob.AddOrUpdate<IPastPaperPurchaseImportService>("LinkPastPaperPurchases", t => t.LinkAsync(), Cron.Daily(1, 15));
 
             _ = BackgroundJob.Schedule<ISchoolService>(t => t.UpdateSchoolCommentsRatingAsync(), DateTimeOffset.Now.AddMinutes(5));

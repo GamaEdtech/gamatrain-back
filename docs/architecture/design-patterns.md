@@ -142,13 +142,11 @@ config).
   `Provider/Captcha/`, `Provider/CurrencyConverter/`, `Provider/Authentication/` (Google OAuth),
   `Provider/Ai/` (`OpenAiProvider` behind `IAiProvider`, keyed by `AiProviderType`; features call it only
   through `IAiService.CompleteAsync`, which picks the provider from `Ai:Type`),
-  `Provider/ContentDelivery/` (currently one implementation, `GamaApiContentDeliveryProvider`, keyed
-  by `ContentSource` — see `docs/business/content-delivery.md`), all under
-  `src/Infrastructure/Infrastructure/Provider/`.
+  all under `src/Infrastructure/Infrastructure/Provider/`.
 
-The same factory also carries the move off gama-api: each migrating domain has a source interface keyed by
-`MigrationRoute` (`ITaxonomySource`, `IPastPaperSource`, `IExamSource`), with `CoreProvider` as its `Legacy` implementation, and callers reach it
-only through `IMigrationRouter` — see [`legacy-migration.md`](legacy-migration.md).
+The content sources (`ITaxonomySource`, `IPastPaperSource`, `IExamSource`, `ITutorialSource`) are not providers: each has
+one implementation (the `Native*` classes) and is injected directly. Until 2026-12-01 they were keyed by a migration
+route with gama-api's `CoreProvider` as the other implementation — see [`legacy-migration.md`](legacy-migration.md).
 
 **Rule:** when adding a new external integration with multiple possible backends, define
 `I<Kind>Provider : IProvider<TEnum>` in `Infrastructure/Interface`, add one implementation class per backend

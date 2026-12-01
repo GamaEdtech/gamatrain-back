@@ -37,18 +37,20 @@ namespace GamaEdtech.Common.Identity
 
             var identityService = Context.RequestServices.GetRequiredService<ITokenService>();
 
-            // Temporary: if it's not the opaque {userId}|{token} shape, try it as a gama-api (legacy) JWT instead.
-            // Kept for website sessions started on gama-api and the MCP; remove with the rest of the legacy-auth bridge.
+            // The opaque {userId}|{token} shape only (gama-api's JWTs were accepted until 2026-12-01).
             var data = token.Split(DelimiterAlternate, 2, StringSplitOptions.RemoveEmptyEntries);
-            var result = data.Length == 2
-                ? await identityService.VerifyTokenAsync(new VerifyTokenRequest
-                {
-                    Token = data[1],
-                    UserId = data[0],
-                    TokenProvider = PermissionConstants.ApiDataProtectorTokenProvider,
-                    Purpose = PermissionConstants.ApiDataProtectorTokenProviderAccessToken,
-                })
-                : await identityService.VerifyLegacyTokenAsync(token);
+            if (data.Length != 2)
+            {
+                return AuthenticateResult.NoResult();
+            }
+
+            var result = await identityService.VerifyTokenAsync(new VerifyTokenRequest
+            {
+                Token = data[1],
+                UserId = data[0],
+                TokenProvider = PermissionConstants.ApiDataProtectorTokenProvider,
+                Purpose = PermissionConstants.ApiDataProtectorTokenProviderAccessToken,
+            });
             if (result?.Claims is null)
             {
                 return AuthenticateResult.NoResult();

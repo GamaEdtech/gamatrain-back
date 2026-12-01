@@ -39,7 +39,6 @@ namespace GamaEdtech.Test.Application
 
         private readonly ServiceProvider serviceProvider;
         private readonly TestApplicationDBContext context;
-        private MigrationRoute writes = MigrationRoute.Native;
 
         public ExamAdminServiceTests()
         {
@@ -106,24 +105,6 @@ namespace GamaEdtech.Test.Application
             Assert.Equal([1L, 3L], (await service.GetParticipationsAsync(new() { Status = 1 })).Data!.Items.Select(t => t.Id));
             Assert.Equal([2L, 1L], (await service.GetParticipationsAsync(new() { Text = "Lombrozo" })).Data!.Items.Select(t => t.Id));
             Assert.Equal([2L], (await service.GetParticipationsAsync(new() { From = now.AddDays(-1.5) })).Data!.Items.Select(t => t.Id));
-        }
-
-        [Fact]
-        public async Task NothingChangesUntilExamsAreWrittenHere()
-        {
-            writes = MigrationRoute.Legacy;
-            var service = Service();
-
-            Assert.Equal("notNative", (await service.UpdateExamAsync(2540, new() { Title = "x", SubjectId = Biology })).Errors!.Single().Reference);
-            Assert.Equal("notNative", (await service.SetExamStatusAsync(2540, 1)).Errors!.Single().Reference);
-            Assert.Equal("notNative", (await service.DeleteExamAsync(2540)).Errors!.Single().Reference);
-            Assert.Equal("notNative", (await service.SetExamQuestionsAsync(2540, [77448])).Errors!.Single().Reference);
-            Assert.Equal("notNative", (await service.CreateQuestionAsync(56, Question())).Errors!.Single().Reference);
-            Assert.Equal("notNative", (await service.UpdateQuestionAsync(77448, Question())).Errors!.Single().Reference);
-            Assert.Equal("notNative", (await service.DeleteQuestionAsync(77450)).Errors!.Single().Reference);
-            Assert.Equal("notNative", (await service.SetQuestionImageAsync(77448, "a", Png())).Errors!.Single().Reference);
-            Assert.Equal("notNative", (await service.RemoveQuestionImageAsync(77448, "a")).Errors!.Single().Reference);
-            Assert.Equal(OperationResult.Succeeded, (await service.GetExamAsync(2540)).OperationResult);
         }
 
         [Fact]
@@ -233,7 +214,6 @@ namespace GamaEdtech.Test.Application
             new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>),
             new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
             new(() => NullLogger<ExamAdminService>.Instance),
-            new(() => new PassThroughMigrationRouter { WriteRoute = writes }),
             new(() => files ?? CdnFake.Create()));
 
         private void Seed()

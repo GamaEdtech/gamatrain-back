@@ -45,14 +45,9 @@ The website's sign-in, registration, password reset, Google sign-in and user typ
 left and were **removed on 2026-11-23**.
 
 The MCP sign-in moved to this backend's own password the same day (teachers and admins only; see
-`docs/business/exams-migration.md`, "Native exam building"), so nothing here signs in to gama-api any more. One piece
-stays:
-
-- **A raw gama-api JWT is still accepted as a bearer token** (`ITokenService.VerifyLegacyTokenAsync`, resolved to the
-  user linked by `CoreId`), so a website session started on gama-api keeps working until the token expires. Such a
-  session can't be revoked here (no server-side store); the website just forgets it at logout. See
-  [`docs/api/authentication.md`](../api/authentication.md), "Legacy-auth bridge", for the required
-  `Core:JwtSigningSecret` (real signature verification).
+`docs/business/exams-migration.md`, "Native exam building"), so nothing here signs in to gama-api any more. The last
+piece, accepting a raw gama-api JWT as a bearer token, was removed on 2026-12-01 (see
+[`docs/api/authentication.md`](../api/authentication.md), "Legacy-auth bridge").
 
 ## User dashboard (`identities/dashboard`)
 
@@ -136,7 +131,7 @@ login/action itself. This only fires going forward — it does not itself backfi
 for users who predate it; that was a separate one-time operation, see "One-time backfill for
 existing users" below.
 
-`CoreProvider.cs` reads this off gama-api's own response via `info?.Group.ValueOf<int?>()` — on
+`CoreProvider.cs` (removed 2026-12-01) read this off gama-api's own response via `info?.Group.ValueOf<int?>()` — on
 gama-api's side it's apparently a real enum/smart-enum type; this app only ever sees and stores
 the flattened raw integer, never gama-api's own type definition, which is why this repo has no
 local named constants for it beyond the confirmed `5`/`6`.

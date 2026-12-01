@@ -17,8 +17,7 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
     /// The curriculum model's admin screens (phase 1: nothing visitors see reads it yet): boards and their profile,
     /// qualifications, subjects, syllabi, papers, document types, topic trees and links, SEO templates, and previews of the
     /// filter panel, the linked lists and the SEO texts. Admins and anyone given the delegated permission, like the topic
-    /// matches: a board edit never touches money or users. Copied rows are refused (<c>notNative</c>) until
-    /// <c>Migration:WriteRoutes:Curriculum</c> is <c>Native</c>. See docs/business/curriculum.md.
+    /// matches: a board edit never touches money or users. See docs/business/curriculum.md.
     /// </summary>
     [Common.DataAnnotation.Area(nameof(Admin), "Admin")]
     [Route("api/v{version:apiVersion}/[area]/[controller]")]
@@ -252,11 +251,6 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
         #endregion
 
         #region The copy (phase 2)
-
-        /// <summary>Starts the copy from the lookup lists in the background (also <c>CopyCurriculum</c> in /hangfire).</summary>
-        [HttpPost("copy"), Produces<ApiResponse<bool>>()]
-        public Task<IActionResult<bool>> StartCopy() => AnswerAsync(copyService.Value.StartCopyAsync);
-
         /// <summary>Each copied list against its source, and how much of the content finds its place in the model.</summary>
         [HttpGet("copy/check"), Produces<ApiResponse<CurriculumCheckDto>>()]
         public Task<IActionResult<CurriculumCheckDto>> CheckCopy() => AnswerAsync(() => copyService.Value.CheckAsync());

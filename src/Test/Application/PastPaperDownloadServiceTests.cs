@@ -167,7 +167,6 @@ namespace GamaEdtech.Test.Application
             new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>),
             new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
             new(() => NullLogger<PastPaperAdminService>.Instance),
-            new(() => new PassThroughMigrationRouter()),
             new(() => throw new NotSupportedException("The file links use no paper source.")),
             new(() => SignedLinksFake.Create(links)));
 

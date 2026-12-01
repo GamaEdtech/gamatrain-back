@@ -7,7 +7,6 @@ namespace GamaEdtech.Test.Curriculum
     using GamaEdtech.Data.Dto.Curriculum;
     using GamaEdtech.Domain.Entity.Curriculum;
     using GamaEdtech.Domain.Enumeration;
-    using GamaEdtech.Test.Application;
 
     using Microsoft.AspNetCore.Http;
     using Microsoft.Extensions.Configuration;
@@ -81,21 +80,16 @@ namespace GamaEdtech.Test.Curriculum
         }
 
         [Fact]
-        public async Task ACopiedRowIsLeftToTheCopyUntilWritesSwitch()
+        public async Task ACopiedRowIsEditedHere()
         {
             _ = context.Set<CurriculumBoard>().Add(new() { Slug = "cambridge", Name = "Cambridge", LegacyId = 6627, CreationDate = DateTimeOffset.UtcNow });
             _ = await context.SaveChangesAsync();
             var id = context.Set<CurriculumBoard>().Single().Id;
             CurriculumBoardDto edit = new() { Id = id, Slug = "cambridge", Name = "Cambridge International" };
 
-            var refused = await Admin().SaveBoardAsync(edit, AdminId);
-            Assert.Equal("notNative", refused.Errors?.Single().Reference);
-
-            // Its profile is not copied, so it can be set up before the switch.
             Assert.True((await Admin().SaveBoardFiltersAsync(id, [new() { Key = CurriculumFilterKeys.Paper, Label = "Paper", Style = CurriculumFilterStyle.Chips, IsEnabled = true }])).Data);
-
-            Assert.Equal(id, (await Admin(MigrationRoute.Native).SaveBoardAsync(edit, AdminId)).Data);
-            Assert.Equal(OperationResult.NotValid, (await Admin(MigrationRoute.Native).DeleteBoardAsync(id)).OperationResult);
+            Assert.Equal(id, (await Admin().SaveBoardAsync(edit, AdminId)).Data);
+            Assert.Equal(OperationResult.NotValid, (await Admin().DeleteBoardAsync(id)).OperationResult);
         }
 
         [Fact]
@@ -137,9 +131,8 @@ namespace GamaEdtech.Test.Curriculum
             Assert.Equal(OperationResult.NotValid, (await admin.DeleteSeoTemplateAsync(global)).OperationResult);
         }
 
-        private CurriculumAdminService Admin(MigrationRoute? writes = null) => new(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>),
-            new(serviceProvider.GetRequiredService<IHttpContextAccessor>), new(() => NullLogger<CurriculumAdminService>.Instance),
-            new(() => new PassThroughMigrationRouter() { WriteRoute = writes ?? MigrationRoute.Legacy }));
+        private CurriculumAdminService Admin() => new(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>),
+            new(serviceProvider.GetRequiredService<IHttpContextAccessor>), new(() => NullLogger<CurriculumAdminService>.Instance));
 
         private CurriculumService Reader() => new(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>),
             new(serviceProvider.GetRequiredService<IHttpContextAccessor>), new(() => NullLogger<CurriculumService>.Instance));

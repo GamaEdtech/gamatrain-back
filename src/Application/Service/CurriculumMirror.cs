@@ -13,12 +13,11 @@ namespace GamaEdtech.Application.Service
     using Microsoft.EntityFrameworkCore;
 
     /// <summary>
-    /// Keeps the old ids working once the curriculum model is the one edited (phase 7). Every past paper, tutorial, exam,
-    /// form and list still speaks the lookup lists' ids, so a row made or renamed in Admin › Curriculum after
-    /// <c>Migration:WriteRoutes:Curriculum</c> is Native is also written to <c>LegacyTaxonomyItems</c> (a new id after the
-    /// highest, as <c>admin/types</c> does), and gets that id as its <c>LegacyId</c>. A board created in the admin can then
-    /// have papers, exams, tutorials and schools like any other. It needs <c>WriteRoutes:Types</c> Native too, so gama-api's
-    /// copy can never bring the same id. And a school's boards keep its <c>SchoolQualifications</c> in step.
+    /// Keeps the old ids working now that the curriculum model is the one edited (phase 7). Every past paper, tutorial, exam,
+    /// form and list still speaks the lookup lists' ids, so a row made or renamed in Admin › Curriculum is also written to
+    /// <c>LegacyTaxonomyItems</c> (a new id after the highest), and gets that id as its <c>LegacyId</c>. A board created in
+    /// the admin can then have papers, exams, tutorials and schools like any other. And a school's boards keep its
+    /// <c>SchoolQualifications</c> in step. Goes when content moves onto the curriculum's own ids.
     /// See docs/business/curriculum.md, "After the write switch".
     /// </summary>
     internal static class CurriculumMirror
