@@ -44,6 +44,22 @@ nothing may: data copied from it is owned and edited here.
   titles disappeared. Those topics need a curriculum home (or the content cleaned of them) before the pages can move.
   Done on 2026-12-02 by re-tagging the content to today's topics (`docs/business/curriculum.md`, "Content on deleted
   topics").
+  Then put back (second attempt): pages take every title, subject picture, topic unit flag and order from the curriculum
+  by `LegacyId` (`CurriculumLookup`). A topic is a unit by the curriculum's `IsUnit` (gama-api's `**` mark and metadata test
+  missed some units, so a few more topics show as units than before); titles lose the leading space many lookup titles had;
+  "nv" (no variant) is no longer sent as a variant title; topics have no page range (none had one).
+  Phase 4 (2026-12-02): writes and checks read the curriculum too. Exam and tutorial admin check that a board, grade,
+  subject and topic exist (and name them) by old id in the curriculum, a teacher's paper takes `IsPaper` from the
+  curriculum's paper or resource type, paper detection matches boards, grades, subjects, paper types, variants and extra
+  file types against the curriculum's lists, and pricing no longer falls back to an old lookup item's
+  `price_multiplier` (every extra file type has its own on production). A tutorial's `TopicOrder` is its last topic's
+  place in the curriculum list (migration `RenumberTutorialTopicOrder`).
+  Phase 3 (2026-12-02): topic links are the curriculum's only. Searches always follow `CurriculumTopicLinks` (the
+  `_curriculum` query flag is gone), a place the curriculum doesn't know is only itself, and topic matching reads topics,
+  subjects and titles from the curriculum and writes only `CurriculumTopicLinks`; `LegacyTaxonomyRelations` is no longer
+  read or written.
+  Phase 2 (2026-12-02): the website's lists come from the curriculum too ("Lookup lists" below); the papers on "nv" (7813,
+  6,262 on production) are stored as having no variant (migration `LinkResourceTypesToBoards`).
 - **Purchases made on gama-api** (`LegacyPastPaperPurchases`): copied before the shutdown, for buyers who don't have an
   account here yet. The daily `LinkPastPaperPurchases` job turns each into a `ContentPurchases` row once its buyer signs
   up (matched by `CoreId`). See `docs/business/past-papers.md`.
@@ -55,10 +71,17 @@ nothing may: data copied from it is owned and edited here.
 
 ## Lookup lists: what the native source does
 
-`NativeTaxonomySource` answers `types/list` (the website's dropdowns, `GET Search/types`) with gama-api's old rules:
-deleted items are left out; a list is ordered by its list order (then id); "under a parent" means the parent is one of
-the item's parent keys; a subject's key is `course,grade` with course 0 when none is given; a list that needs a parent
-fails without one. Each item is sent as gama-api sent it: its columns as text, a subject's `parent2`/`metadata`, a
-topic's `season` (its `**` marks taken off the title), a classification's `is_paper`. The lists it holds are `section`,
-`base`, `course`, `lesson`, `topic`, `test_type`, `exam_type`, `test_extra_file` and `variant`; any other list name is
-refused. Answers are cached like the search (5 minutes, Redis and Cloudflare).
+`NativeTaxonomySource` answers `types/list` (the website's dropdowns, `GET Search/types`). Since 2026-12-02 (route 1,
+phase 2) it reads the curriculum, listing only rows with an old id (`LegacyId`), which is still the id content and the
+website use: `section` the boards, `base` a board's qualifications, `lesson` a qualification's syllabuses ("Name (Code)",
+under the key `0,grade`; a course other than 0 has none, since courses are gone), `topic` a syllabus's topics in tree order
+(a unit, then its chapters; `season` is the curriculum's `IsUnit`), `test_type` a board's papers (one per old id, however
+many of its subjects have it) then the resource types it offers (`CurriculumBoardResourceTypes`), `exam_type` the exam
+types, `test_extra_file` the document types with an old id, `variant` the variant options (one per old id). gama-api's
+fields and rules are kept: every column as text, a subject's `parent2`/`metadata` (now always `"0"`/`""`), a
+classification's `is_paper`, a list that needs a parent fails without one, `is_paper`/`is_school` filters. Differences from
+the old lists: items under deleted boards, grades and subjects are gone (only reachable by id, never from the menus),
+`list_order` of a topic is its place in the list, a classification's `parent` lists the boards that have it, and
+`is_paper=0` keeps every resource type the board offers (gama-api kept only those whose first parent was that board).
+The tutorial lesson tree and the dashboard's subject list use the same rows. Answers are cached like the search (5
+minutes, Redis and Cloudflare).

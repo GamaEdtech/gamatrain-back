@@ -58,6 +58,7 @@ namespace GamaEdtech.Test.Application
             _ = services.AddSingleton<IUnitOfWorkProvider, UnitOfWorkProvider>();
             serviceProvider = services.BuildServiceProvider();
             context = serviceProvider.GetRequiredService<TestApplicationDBContext>();
+            context.MirrorLookupsToCurriculum = true;
 
             source = new(
                 new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>),
@@ -83,7 +84,7 @@ namespace GamaEdtech.Test.Application
             Assert.Equal("Forces | Newton's laws", (string?)data["pageTitle"]);
 
             // The season first (its marks taken off), each with its page range.
-            Assert.Equal("""[{"id":"10541","order":"1","title":"Mechanics","season":true,"pages":{"from":null,"to":null}},{"id":"10543","order":"2","title":"Forces","season":false,"pages":{"from":"3","to":"9"}}]""",
+            Assert.Equal("""[{"id":"10541","order":"1","title":"Mechanics","season":true,"pages":{"from":null,"to":null}},{"id":"10543","order":"2","title":"Forces","season":false,"pages":{"from":null,"to":null}}]""",
                 data["topic_info"]!.ToJsonString());
 
             // gama-api's image links point at our storage; the script is removed.
@@ -181,12 +182,12 @@ namespace GamaEdtech.Test.Application
         {
             // A tutorial of another board on topic 20001, linked to chapter 10543.
             _ = context.Set<LegacyTaxonomyItem>().Add(Item(OtherBoardTopic, LegacyTaxonomyKinds.Topic, "Forces (other board)", 0, "7000"));
-            _ = context.Set<LegacyTaxonomyRelation>().Add(new() { Id = 1, FromId = Chapter1, ToId = OtherBoardTopic, SyncDate = DateTimeOffset.UtcNow });
             _ = AddTutorial(1865, $"{OtherBoardTopic}", "Other board forces", subject: 7000, day: 20);
             _ = await context.SaveChangesAsync();
-            context.ChangeTracker.Clear();
+            await CurriculumLinkTestData.LinkAsync(context, Chapter1, OtherBoardTopic, 7000);
 
-            Assert.Equal(["1865", "1863", "1862"], await IdsAsync($"topic={Chapter1}"));
+            // The board's own first, then the linked board's (newest change first within each).
+            Assert.Equal(["1863", "1862", "1865"], await IdsAsync($"topic={Chapter1}"));
             // The subject's list takes the topics imported into it too.
             Assert.Contains("1865", await IdsAsync($"lesson={Physics}"));
             Assert.DoesNotContain("1865", await IdsAsync($"lesson={Physics}&title=Newton"));

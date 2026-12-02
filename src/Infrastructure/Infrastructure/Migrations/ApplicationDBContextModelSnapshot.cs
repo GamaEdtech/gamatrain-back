@@ -1033,6 +1033,33 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.ToTable("CurriculumBoardLinkOrders");
                 });
 
+            modelBuilder.Entity("GamaEdtech.Domain.Entity.Curriculum.CurriculumBoardResourceType", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("Id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BoardId")
+                        .HasColumnType("int")
+                        .HasColumnName("BoardId");
+
+                    b.Property<int>("ResourceTypeId")
+                        .HasColumnType("int")
+                        .HasColumnName("ResourceTypeId");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ResourceTypeId");
+
+                    b.HasIndex("BoardId", "ResourceTypeId")
+                        .IsUnique();
+
+                    b.ToTable("CurriculumBoardResourceTypes");
+                });
+
             modelBuilder.Entity("GamaEdtech.Domain.Entity.Curriculum.CurriculumBoardTab", b =>
                 {
                     b.Property<int>("Id")
@@ -6483,6 +6510,21 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("OtherBoardId")
                         .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GamaEdtech.Domain.Entity.Curriculum.CurriculumBoardResourceType", b =>
+                {
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumBoard", null)
+                        .WithMany()
+                        .HasForeignKey("BoardId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumResourceType", null)
+                        .WithMany()
+                        .HasForeignKey("ResourceTypeId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

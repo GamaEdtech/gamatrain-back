@@ -432,8 +432,7 @@ namespace GamaEdtech.Application.Service
             if (Int("test_type") is int paperType)
             {
                 paper.CorePaperTypeId = paperType;
-                paper.IsPaper = await uow.GetRepository<LegacyTaxonomyItem, int>().GetManyQueryable(t => t.Id == paperType)
-                    .Select(t => t.IsPaper).FirstOrDefaultAsync() == true;
+                paper.IsPaper = (await CurriculumLookup.LoadAsync(uow, [paperType])).GetValueOrDefault(paperType)?.IsPaper == true;
             }
 
             if (body.ContainsKey("topics") || add)

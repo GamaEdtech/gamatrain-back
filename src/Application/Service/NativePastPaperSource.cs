@@ -13,8 +13,8 @@ namespace GamaEdtech.Application.Service
     using GamaEdtech.Common.Service;
     using GamaEdtech.Data.Dto.Exam;
     using GamaEdtech.Data.Dto.Identity;
-    using GamaEdtech.Data.Dto.Taxonomy;
     using GamaEdtech.Domain.Entity;
+    using GamaEdtech.Domain.Entity.Curriculum;
     using GamaEdtech.Domain.Entity.Identity;
     using GamaEdtech.Domain.Enumeration;
     using GamaEdtech.Domain.Specification.PastPaper;
@@ -348,14 +348,13 @@ namespace GamaEdtech.Application.Service
         private async Task<JsonObject> ResourcesDirectoryAsync(IUnitOfWork uow, Dictionary<string, string?> search)
         {
             var lesson = Number(search, "lesson");
-            var classifications = await uow.GetRepository<LegacyTaxonomyItem, int>()
-                .GetManyQueryable(t => t.Kind == LegacyTaxonomyKinds.Classification && !t.IsDeleted)
-                .OrderBy(t => t.ListOrder).ThenBy(t => t.Id)
-                .Select(t => new { t.Id, t.Title, t.IsPaper })
-                .ToListAsync();
+            // The kinds of resource that are not past papers (worksheets, predicted papers...), in the curriculum's order.
+            var classifications = (await uow.GetRepository<CurriculumResourceType, int>().GetManyQueryable(t => t.LegacyId != null)
+                .Select(t => new { Id = t.LegacyId!.Value, Title = t.Name, t.ListOrder }).ToListAsync())
+                .OrderBy(t => t.ListOrder).ThenBy(t => t.Id).ToList();
 
             JsonArray list = [];
-            foreach (var classification in classifications.Where(t => t.IsPaper != true))
+            foreach (var classification in classifications)
             {
                 Dictionary<string, string?> groupSearch = new(search, StringComparer.Ordinal)
                 {
@@ -390,7 +389,7 @@ namespace GamaEdtech.Application.Service
             string? lessonPic = null;
             if (lesson is long subjectId)
             {
-                var subject = await uow.GetRepository<LegacyTaxonomyItem, int>().GetManyQueryable(t => t.Id == subjectId).Select(t => new { t.Title, t.Picture }).FirstOrDefaultAsync();
+                var subject = (await CurriculumLookup.LoadAsync(uow, [(int)subjectId])).GetValueOrDefault((int)subjectId);
                 lessonTitle = subject?.Title;
                 lessonPic = SubjectPictureUrl(subject?.Picture);
             }
@@ -439,12 +438,11 @@ namespace GamaEdtech.Application.Service
                 query = query.Where(t => t.CoreTeacherId == teacher);
             }
 
-            // The deepest place filter (topic, else subject, else grade, else board) brings in its linked topics: from the
-            // curriculum model once its route is Native (one hop through GAMA, the board's tab scope, ranked), else gama-api's.
+            // The deepest place filter (topic, else subject, else grade, else board) brings in its linked topics from the
+            // curriculum (one hop through GAMA, the board's tab scope, ranked); a place the curriculum doesn't know is only itself.
             var topic = Number(search, "topic");
             var tab = search.GetValueOrDefault("is_paper") == "0" ? CurriculumContentTab.StudyMaterials : CurriculumContentTab.PastPapers;
-            if (CurriculumLinking.IsOn(search)
-                && await CurriculumLinking.PlanAsync(uow, tab, Number(search, "section"), Number(search, "base"), Number(search, "lesson"), topic) is { } plan)
+            if (await CurriculumLinking.PlanAsync(uow, tab, Number(search, "section"), Number(search, "base"), Number(search, "lesson"), topic) is { } plan)
             {
                 var own = topic is long ownTopic
                     ? TopicMatching.TopicIn<PastPaper>(nameof(PastPaper.CoreTopicIds), [ownTopic.ToString(CultureInfo.InvariantCulture), .. plan.OwnTopicKeys])
@@ -455,43 +453,7 @@ namespace GamaEdtech.Application.Service
             }
             else
             {
-                if (topic is long topicId)
-                {
-                    List<long> topics = [topicId, .. await TopicMatching.LinkedAsync(uow, topicId)];
-                    List<string> keys = [.. topics.Select(t => t.ToString(CultureInfo.InvariantCulture))];
-                    query = query.Where(TopicMatching.TopicIn<PastPaper>(nameof(PastPaper.CoreTopicIds), keys));
-                }
-                else
-                {
-                    var filterId = Number(search, "lesson") ?? Number(search, "base") ?? Number(search, "section");
-                    var imported = filterId is long id ? await TopicMatching.ImportedTopicsAsync(uow, id) : [];
-                    List<string?> importedKeys = [.. imported.Select(t => t.ToString(CultureInfo.InvariantCulture))];
-
-                    var own = query;
-                    if (Number(search, "lesson") is long lesson)
-                    {
-                        own = own.Where(t => t.CoreSubjectId == lesson);
-                    }
-                    else
-                    {
-                        if (Number(search, "section") is long section)
-                        {
-                            own = own.Where(t => t.CoreBoardId == section);
-                        }
-
-                        if (Number(search, "course") is long course)
-                        {
-                            own = own.Where(t => t.CoreCourseId == course);
-                        }
-
-                        if (Number(search, "base") is long grade)
-                        {
-                            own = own.Where(t => t.CoreGradeId == grade);
-                        }
-                    }
-
-                    query = importedKeys.Count > 0 ? own.Union(query.Where(t => importedKeys.Contains(t.CoreTopicIds!))) : own;
-                }
+                query = query.Where(topic is long topicId ? TopicMatching.TopicIn<PastPaper>(nameof(PastPaper.CoreTopicIds), [topicId.ToString(CultureInfo.InvariantCulture)]) : OwnPlace(search));
             }
 
             if (Number(search, "test_type") is long paperType)
@@ -723,7 +685,7 @@ namespace GamaEdtech.Application.Service
 
         // ---- What every answer needs: lookup items, owners, prices ----
 
-        private sealed record Context(IReadOnlyDictionary<long, LegacyTaxonomyItem> Items, IReadOnlyDictionary<long, OwnerInfo> Owners,
+        private sealed record Context(IReadOnlyDictionary<long, LookupItem> Items, IReadOnlyDictionary<long, OwnerInfo> Owners,
             IReadOnlyDictionary<string, int> BasePrices, PastPaperTypePrices TypePrices);
 
         private sealed record OwnerInfo(string? FirstName, string? LastName, GenderType? Gender, string? AvatarId, string? Handle);
@@ -740,7 +702,7 @@ namespace GamaEdtech.Application.Service
             }
 
             List<int> itemIds = [.. ids.Select(t => (int)t)];
-            var items = await uow.GetRepository<LegacyTaxonomyItem, int>().GetManyQueryable(t => itemIds.Contains(t.Id)).ToDictionaryAsync(t => (long)t.Id);
+            var items = (await CurriculumLookup.LoadAsync(uow, itemIds)).ToDictionary(t => (long)t.Key, t => t.Value);
 
             List<long> ownerIds = [.. papers.SelectMany(t => new[] { t.DisplayOwnerUserId, t.OwnerUserId }).OfType<long>().Distinct()];
             var owners = await uow.GetRepository<ApplicationUser>().GetManyQueryable(t => ownerIds.Contains(t.Id))
@@ -757,7 +719,7 @@ namespace GamaEdtech.Application.Service
             List<int> itemIds = [.. ids.Distinct().Select(t => (int)t)];
             return itemIds.Count == 0
                 ? []
-                : await uow.GetRepository<LegacyTaxonomyItem, int>().GetManyQueryable(t => itemIds.Contains(t.Id)).ToDictionaryAsync(t => (long)t.Id, t => t.Title ?? string.Empty);
+                : (await CurriculumLookup.LoadAsync(uow, itemIds)).ToDictionary(t => (long)t.Key, t => t.Value.Title ?? string.Empty);
         }
 
 
@@ -1007,7 +969,7 @@ namespace GamaEdtech.Application.Service
         }
 
         /// <summary>gama-api's <c>topicsDecoder</c>: each topic's id, order, title (season marks removed) and page range,
-        /// sorted by order.</summary>
+        /// sorted by order. The curriculum keeps no page range (no topic had one), so it is always empty.</summary>
         private static JsonArray Topics(string? field, Context context)
         {
             List<(int Order, JsonObject Node)> topics = [];
@@ -1019,43 +981,22 @@ namespace GamaEdtech.Application.Service
                 }
 
                 var title = item.Title ?? string.Empty;
-                var season = PastPaperOutput.IsSeason(item.Metadata);
-                if (season || title.StartsWith("**", StringComparison.Ordinal))
-                {
-                    season = true;
-                    title = title.Replace("**", string.Empty, StringComparison.Ordinal);
-                }
+                // A unit is what the curriculum says it is (IsUnit, the one source of truth; gama-api used a "**" title mark
+                // or a metadata test, which missed some units); a leftover "**" mark is taken off the title.
+                var season = item.IsUnit;
+                title = title.Replace("**", string.Empty, StringComparison.Ordinal).Trim();
 
-                var (from, to) = PageRange(item.Metadata);
                 topics.Add((item.ListOrder, new JsonObject
                 {
                     ["id"] = Invariant(id),
                     ["order"] = Invariant(item.ListOrder),
                     ["title"] = title,
                     ["season"] = season,
-                    ["pages"] = new JsonObject { ["from"] = from, ["to"] = to },
+                    ["pages"] = new JsonObject { ["from"] = null, ["to"] = null },
                 }));
             }
 
             return [.. topics.OrderBy(t => t.Order).Select(t => (JsonNode)t.Node)];
-        }
-
-        private static (JsonNode? From, JsonNode? To) PageRange(string? metadata)
-        {
-            if (string.IsNullOrWhiteSpace(metadata))
-            {
-                return (null, null);
-            }
-
-            try
-            {
-                var json = JsonNode.Parse(metadata) as JsonObject;
-                return (json?["startPage"]?.DeepClone(), json?["endPage"]?.DeepClone());
-            }
-            catch (System.Text.Json.JsonException)
-            {
-                return (null, null);
-            }
         }
 
         private static IEnumerable<long> TopicIds(string? field) => (field ?? string.Empty)
@@ -1080,7 +1021,7 @@ namespace GamaEdtech.Application.Service
                 // mark scheme by the paper's too).
                 var pages = PastPaperTypePrices.Pages(file.Kind, file.PageCount, file.Length, questionPages);
                 var price = context.TypePrices.Price(context.BasePrices, file.Kind, file.CoreTypeId, Extension(file.Path), pages,
-                    paper.RefereeScore, paper.PriceMultiplier, type?.Metadata);
+                    paper.RefereeScore, paper.PriceMultiplier);
                 files.Add(new JsonObject
                 {
                     ["id"] = file.Id,

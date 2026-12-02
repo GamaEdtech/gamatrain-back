@@ -402,12 +402,20 @@ namespace GamaEdtech.Application.Service
                 typeIds.Add(edit.GradeId.Value);
             }
 
-            var items = await uow.GetRepository<LegacyTaxonomyItem, int>().GetManyQueryable(t => typeIds.Contains(t.Id) && !t.IsDeleted)
-                .Select(t => new { t.Id, t.Kind, t.ListOrder }).ToDictionaryAsync(t => t.Id);
+            var items = await CurriculumLookup.LoadAsync(uow, typeIds);
             bool Is(int? id, short kind) => id is int value && items.TryGetValue(value, out var item) && item.Kind == kind;
             var valid = Is(edit.BoardId, LegacyTaxonomyKinds.Board) && Is(edit.SubjectId, LegacyTaxonomyKinds.Subject)
                 && (edit.GradeId is not > 0 || Is(edit.GradeId, LegacyTaxonomyKinds.Grade)) && topicIds.All(t => Is(t, LegacyTaxonomyKinds.Topic));
-            int? topicOrder = valid && topicIds.Count > 0 ? items[topicIds[^1]].ListOrder : null;
+
+            // The last topic's place in its subject's list (a unit, then its chapters), which orders the tutorials by topic.
+            int? topicOrder = null;
+            if (valid && topicIds.Count > 0)
+            {
+                var place = (await NativeTaxonomySource.RowsAsync(uow, LegacyTaxonomyKinds.Topic, edit.SubjectId!.Value.ToString(CultureInfo.InvariantCulture)))
+                    .Find(t => t.Id == topicIds[^1]);
+                topicOrder = place?.ListOrder ?? items[topicIds[^1]].ListOrder;
+            }
+
             return valid
                 ? new(null, topicOrder)
                 : new([new() { Message = "A board, grade, subject or topic does not exist.", Reference = "wrongType" }], null);
@@ -492,8 +500,7 @@ namespace GamaEdtech.Application.Service
             }
 
             List<int> typeIds = [.. ids];
-            var types = await uow.GetRepository<LegacyTaxonomyItem, int>().GetManyQueryable(t => typeIds.Contains(t.Id))
-                .Select(t => new { t.Id, t.Title }).ToDictionaryAsync(t => t.Id, t => t.Title);
+            var types = (await CurriculumLookup.LoadAsync(uow, typeIds)).ToDictionary(t => t.Key, t => t.Value.Title);
 
             List<long> ownerIds = [.. tutorials.Select(t => t.OwnerUserId ?? t.DisplayOwnerUserId).OfType<long>().Distinct()];
             var owners = await uow.GetRepository<ApplicationUser>().GetManyQueryable(t => ownerIds.Contains(t.Id))

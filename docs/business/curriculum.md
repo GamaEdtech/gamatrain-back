@@ -41,6 +41,7 @@ content point at it.
 | `CurriculumVariantKinds` / `CurriculumVariantOptions` | Zone 1/2/3, time zone TZ1/TZ2, set 65/2/3... A board with none shows no variant filter |
 | `CurriculumDocumentTypes` | qp, ms, insert, audio... with label and icon |
 | `CurriculumExamTypes` | What kind of exam an exam is: Paper 1, Topical, Multiple Choice, Olympiad... (gama-api's `exam_type`, lookup list 22, which the copy never brought over; filled on 2026-12-01 with each type's old id in `LegacyId`, the id exams store in `CoreExamTypeId`) |
+| `CurriculumBoardResourceTypes` | The resource types a board offers (Worksheets for Cambridge, Edexcel, AQA, OCR and GAMA; Student Books for Edexcel only): the board's classification list on the website after its papers. Since 2026-12-02, filled from the old list's parents and the boards whose papers use each type; not editable in the admin yet |
 | `CurriculumTopics` | A syllabus's units and chapters, in order (two levels) |
 | `CurriculumTopicLinks` | A reviewed link between a GAMA topic and another board's topic, `Exact` or `Partial` |
 | `CurriculumSeoTemplates` | Title and description templates per page kind, default (no board) or a board's own |
@@ -197,7 +198,8 @@ Dropping the old tables is a separate change (see `docs/architecture/legacy-migr
 
 - **Exact or partial.** A reviewer approves a match as `Exact` (the default; lists bring in each other's content) or
   `Partial` (only "related" on a page): `POST admin/topicmatches/{id}/approve?kind=`. The kind is stored on the match
-  (`TopicMatches.Kind`). Only an exact approval also writes gama-api's kind of link (`LegacyTaxonomyRelations`).
+  (`TopicMatches.Kind`). Until 2026-12-02 an exact approval also wrote gama-api's kind of link (`LegacyTaxonomyRelations`);
+  since then only the curriculum's link is written, and the lists read nothing else.
 - **The curriculum's link follows at once.** Approving creates the `CurriculumTopicLinks` row with the match's kind, and
   taking it back removes it, before the write switch too; the copy never makes a pair twice.
 - **The subjects compared come from the model.** A GAMA syllabus is compared
@@ -245,6 +247,12 @@ Their curriculum link is cleared so `LinkCurriculumContent` places them again wi
 Left unplaced on purpose: the papers of the deleted IB and Kangaroo boards (12), the deleted paper types End Term, Mid
 Term and Coursebook (35 papers), a junk variant (2 papers), and topic ids that are deleted (matching them by name would
 be a guess). Courses (lookup list 5) are used by no content and get no curriculum home.
+
+Placed later (migration `PlaceLeftoverContent`, 2026-12-02), so that every id content uses has a curriculum row: the 9 IB
+papers moved to the IB board the board builder had made (its Diploma Programme level with Physics and Biology added,
+keeping the old ids); the 3 Kangaroo papers got a hidden Kangaroo board with their level and three subjects; "Coursebook"
+papers moved to the Coursebooks resource type; "End Term" and "Mid Term" became resource types; the 2 tutorials on a
+deleted subject keep their board and grade only. Deleted topics: see "Content on deleted topics".
 
 ## Content on deleted topics (2026-12-02)
 

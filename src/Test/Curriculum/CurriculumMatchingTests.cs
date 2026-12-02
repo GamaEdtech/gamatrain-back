@@ -84,7 +84,8 @@ namespace GamaEdtech.Test.Curriculum
             Assert.DoesNotContain(context.Set<CurriculumTopicLink>(), t => t.MasterTopicId == gama && t.TopicId == cambridge);
             Assert.True((await admin.ApproveAsync(1, 7, CurriculumLinkKind.Exact)).Data);
             Assert.Equal(CurriculumLinkKind.Exact, context.Set<CurriculumTopicLink>().Single(t => t.MasterTopicId == gama && t.TopicId == cambridge).Kind);
-            Assert.Contains(context.Set<LegacyTaxonomyRelation>(), t => t.FromId == GamaChapter && t.ToId == CambridgeUnit);
+            // The old lists' links are never written: the curriculum's are the only ones read.
+            Assert.DoesNotContain(context.Set<LegacyTaxonomyRelation>(), t => t.FromId == GamaChapter && t.ToId == CambridgeUnit);
         }
 
         [Fact]

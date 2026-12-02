@@ -709,21 +709,192 @@ namespace GamaEdtech.Test.Application
         {
             public bool FailOnSave { get; set; }
 
+            /// <summary>When on, each lookup item a test saves also gets its curriculum row, as the curriculum copy made them, so
+            /// fixtures written as lookup items still give the pages their titles (pages read the curriculum since 2026-12-02).</summary>
+            public bool MirrorLookupsToCurriculum { get; set; }
+
             /// <summary>Thrown by the next async save only, as a database would for a lost race.</summary>
             public Exception? FailNextSaveWith { get; set; }
 
             public override int SaveChanges()
-                => FailOnSave ? throw new InvalidOperationException("Save failed") : base.SaveChanges();
-
-            public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
             {
+                MirrorLookups();
+                if (FailOnSave)
+                {
+                    throw new InvalidOperationException("Save failed");
+                }
+
+                var saved = base.SaveChanges();
+                return LinkMirroredParents() ? saved + base.SaveChanges() : saved;
+            }
+
+            public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+            {
+                MirrorLookups();
                 if (FailNextSaveWith is { } next)
                 {
                     FailNextSaveWith = null;
-                    return Task.FromException<int>(next);
+                    throw next;
                 }
 
-                return FailOnSave ? Task.FromException<int>(new InvalidOperationException("Save failed")) : base.SaveChangesAsync(cancellationToken);
+                if (FailOnSave)
+                {
+                    throw new InvalidOperationException("Save failed");
+                }
+
+                var saved = await base.SaveChangesAsync(cancellationToken);
+                return LinkMirroredParents() ? saved + await base.SaveChangesAsync(cancellationToken) : saved;
+            }
+
+            /// <summary>Puts the mirrored grades, subjects and topics under the rows of their lookup items' parents (a board, a
+            /// "0,grade", a subject), once both are saved; the lists and the lesson tree follow those links.</summary>
+            private bool LinkMirroredParents()
+            {
+                if (!MirrorLookupsToCurriculum)
+                {
+                    return false;
+                }
+
+                var parents = Set<LegacyTaxonomyItem>().AsNoTracking().Where(t => t.Kind == 2 || t.Kind == 4 || t.Kind == 6 || t.Kind == 11).ToDictionary(t => t.Id, t => t.Parent ?? string.Empty);
+                int? Of<T>(int? legacyId, Func<T, int?> legacy, Func<T, int> id)
+                    where T : class
+                {
+                    var parent = legacyId is int item && parents.TryGetValue(item, out var key) ? key.Split('+')[0].Split(',')[^1] : null;
+                    return int.TryParse(parent, System.Globalization.CultureInfo.InvariantCulture, out var parentId)
+                        ? Set<T>().AsEnumerable().Where(t => legacy(t) == parentId).Select(t => (int?)id(t)).FirstOrDefault()
+                        : null;
+                }
+
+                var changed = false;
+                foreach (var grade in Set<Domain.Entity.Curriculum.CurriculumQualification>().Where(t => t.BoardId == 0).ToList())
+                {
+                    if (Of<Domain.Entity.Curriculum.CurriculumBoard>(grade.LegacyId, t => t.LegacyId, t => t.Id) is int board)
+                    {
+                        (grade.BoardId, changed) = (board, true);
+                    }
+                }
+
+                foreach (var subject in Set<Domain.Entity.Curriculum.CurriculumSyllabus>().Where(t => t.QualificationId == 0).ToList())
+                {
+                    if (Of<Domain.Entity.Curriculum.CurriculumQualification>(subject.LegacyId, t => t.LegacyId, t => t.Id) is int grade)
+                    {
+                        (subject.QualificationId, changed) = (grade, true);
+                    }
+                }
+
+                foreach (var topic in Set<Domain.Entity.Curriculum.CurriculumTopic>().Where(t => t.SyllabusId == 0).ToList())
+                {
+                    if (Of<Domain.Entity.Curriculum.CurriculumSyllabus>(topic.LegacyId, t => t.LegacyId, t => t.Id) is int subject)
+                    {
+                        (topic.SyllabusId, changed) = (subject, true);
+                    }
+                }
+
+                // A paper type goes under a syllabus of its board; a resource type is offered by each of its boards.
+                foreach (var paper in Set<Domain.Entity.Curriculum.CurriculumPaper>().Where(t => t.SyllabusId == 0).ToList())
+                {
+                    var board = Of<Domain.Entity.Curriculum.CurriculumBoard>(paper.LegacyId, t => t.LegacyId, t => t.Id);
+                    var syllabus = board is null ? null : (from q in Set<Domain.Entity.Curriculum.CurriculumQualification>().AsEnumerable()
+                                                           where q.BoardId == board
+                                                           join y in Set<Domain.Entity.Curriculum.CurriculumSyllabus>().AsEnumerable() on q.Id equals y.QualificationId
+                                                           orderby y.Id
+                                                           select (int?)y.Id).FirstOrDefault();
+                    if (syllabus is int id)
+                    {
+                        (paper.SyllabusId, changed) = (id, true);
+                    }
+                }
+
+                var offered = Set<Domain.Entity.Curriculum.CurriculumBoardResourceType>().AsEnumerable().Select(t => (t.BoardId, t.ResourceTypeId)).ToHashSet();
+                foreach (var resource in Set<Domain.Entity.Curriculum.CurriculumResourceType>().Where(t => t.LegacyId != null).ToList())
+                {
+                    foreach (var key in parents.GetValueOrDefault(resource.LegacyId!.Value, string.Empty).Split('+', StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        var board = int.TryParse(key, System.Globalization.CultureInfo.InvariantCulture, out var legacy)
+                            ? Set<Domain.Entity.Curriculum.CurriculumBoard>().AsEnumerable().FirstOrDefault(t => t.LegacyId == legacy)?.Id
+                            : null;
+                        if (board is int boardId && offered.Add((boardId, resource.Id)))
+                        {
+                            _ = Set<Domain.Entity.Curriculum.CurriculumBoardResourceType>().Add(new() { BoardId = boardId, ResourceTypeId = resource.Id });
+                            changed = true;
+                        }
+                    }
+                }
+
+                return changed;
+            }
+
+            private void MirrorLookups()
+            {
+                if (!MirrorLookupsToCurriculum)
+                {
+                    return;
+                }
+
+                var now = DateTimeOffset.UtcNow;
+                foreach (var item in ChangeTracker.Entries<LegacyTaxonomyItem>().Where(t => t.State == Microsoft.EntityFrameworkCore.EntityState.Added).Select(t => t.Entity).ToList())
+                {
+                    var title = item.Title?.Trim() ?? string.Empty;
+                    var slug = $"item-{item.Id}";
+                    switch (item.Kind)
+                    {
+                        case 1:
+                            _ = Set<Domain.Entity.Curriculum.CurriculumBoard>().Add(new() { LegacyId = item.Id, Name = title, Slug = slug, ListOrder = item.ListOrder, CreationDate = now });
+                            break;
+                        case 2:
+                            _ = Set<Domain.Entity.Curriculum.CurriculumQualification>().Add(new() { LegacyId = item.Id, Name = title, Slug = slug, ListOrder = item.ListOrder, CreationDate = now });
+                            break;
+                        case 4:
+                            // "Physics (0625)" is the name and the code, as the copy split them.
+                            var open = title.EndsWith(')') ? title.LastIndexOf('(') : -1;
+                            _ = Set<Domain.Entity.Curriculum.CurriculumSyllabus>().Add(new()
+                            {
+                                LegacyId = item.Id,
+                                Name = open > 0 ? title[..open].Trim() : title,
+                                Code = open > 0 ? title[(open + 1)..^1].Trim() : null,
+                                Picture = item.Picture,
+                                Slug = slug,
+                                ListOrder = item.ListOrder,
+                                CreationDate = now,
+                            });
+                            break;
+                        case 11:
+                            _ = Set<Domain.Entity.Curriculum.CurriculumTopic>().Add(new()
+                            {
+                                LegacyId = item.Id,
+                                Name = item.Title,
+                                IsUnit = item.IsSeason is true || PastPaperOutput.IsSeason(item.Metadata) || title.StartsWith("**", StringComparison.Ordinal),
+                                ListOrder = item.ListOrder,
+                                CreationDate = now,
+                            });
+                            break;
+                        case 6 when item.IsPaper is true:
+                            _ = Set<Domain.Entity.Curriculum.CurriculumPaper>().Add(new() { LegacyId = item.Id, Name = title, ShortLabel = title, ListOrder = item.ListOrder });
+                            break;
+                        case 6:
+                            _ = Set<Domain.Entity.Curriculum.CurriculumResourceType>().Add(new() { LegacyId = item.Id, Name = title, Slug = slug, ListOrder = item.ListOrder });
+                            break;
+                        case 20:
+                            var multiplier = PastPaperPricing.ExtraTypeMultiplier(item.Metadata);
+                            _ = Set<Domain.Entity.Curriculum.CurriculumDocumentType>().Add(new()
+                            {
+                                LegacyId = item.Id,
+                                Code = slug,
+                                Name = title,
+                                ListOrder = item.ListOrder,
+                                PriceMultiplier = multiplier == 1 ? null : multiplier,
+                            });
+                            break;
+                        case 22:
+                            _ = Set<Domain.Entity.Curriculum.CurriculumExamType>().Add(new() { LegacyId = item.Id, Name = title, ListOrder = item.ListOrder });
+                            break;
+                        case 29:
+                            _ = Set<Domain.Entity.Curriculum.CurriculumVariantOption>().Add(new() { LegacyId = item.Id, Label = title, Code = title, ListOrder = item.ListOrder });
+                            break;
+                        default:
+                            break;
+                    }
+                }
             }
         }
     }

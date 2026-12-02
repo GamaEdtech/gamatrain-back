@@ -74,6 +74,7 @@ namespace GamaEdtech.Test.Application
             _ = services.AddSingleton<IUnitOfWorkProvider, UnitOfWorkProvider>();
             serviceProvider = services.BuildServiceProvider();
             context = serviceProvider.GetRequiredService<TestApplicationDBContext>();
+            context.MirrorLookupsToCurriculum = true;
             Seed();
         }
 
@@ -93,25 +94,28 @@ namespace GamaEdtech.Test.Application
         public async Task ApprovingLinksTheTopicsAndTakingItBackUnlinksThem()
         {
             _ = context.Set<TopicMatch>().Add(Match(1, GamaForces, IgcseForces));
-            _ = context.Set<LegacyTaxonomyRelation>().Add(new() { Id = 40, FromId = 1, ToId = 2, SyncDate = DateTimeOffset.UtcNow });
             _ = await context.SaveChangesAsync();
             var service = Admin();
+            var gama = await context.Set<Domain.Entity.Curriculum.CurriculumTopic>().Where(t => t.LegacyId == GamaForces).Select(t => t.Id).SingleAsync();
+            var igcse = await context.Set<Domain.Entity.Curriculum.CurriculumTopic>().Where(t => t.LegacyId == IgcseForces).Select(t => t.Id).SingleAsync();
 
             Assert.True((await service.ApproveAsync(1, 56)).Data);
             context.ChangeTracker.Clear();
-            var link = await context.Set<LegacyTaxonomyRelation>().SingleAsync(t => t.Id == 41);
-            Assert.Equal((GamaForces, IgcseForces), (link.FromId, link.ToId));
+            var link = await context.Set<Domain.Entity.Curriculum.CurriculumTopicLink>().SingleAsync();
+            Assert.Equal((gama, igcse, CurriculumLinkKind.Exact), (link.MasterTopicId, link.TopicId, link.Kind));
             var match = await context.Set<TopicMatch>().SingleAsync();
             Assert.Equal((TopicMatchStatus.Approved, 56L), (match.Status, match.ReviewedByUserId!.Value));
 
-            // Approving again adds no second link; an approved match can't be removed before it is taken back.
+            // Approving again adds no second link, and the old lists' links are never written; an approved match can't be
+            // removed before it is taken back.
             _ = await service.ApproveAsync(1, 56);
-            Assert.Equal(2, await context.Set<LegacyTaxonomyRelation>().CountAsync());
+            Assert.Equal(1, await context.Set<Domain.Entity.Curriculum.CurriculumTopicLink>().CountAsync());
+            Assert.False(await context.Set<LegacyTaxonomyRelation>().AnyAsync());
             Assert.Equal("approved", (await service.RemoveAsync(1)).Errors!.Single().Reference);
 
             Assert.True((await service.UnapproveAsync(1)).Data);
             context.ChangeTracker.Clear();
-            Assert.False(await context.Set<LegacyTaxonomyRelation>().AnyAsync(t => t.Id == 41));
+            Assert.False(await context.Set<Domain.Entity.Curriculum.CurriculumTopicLink>().AnyAsync());
             Assert.Equal((TopicMatchStatus.Pending, null), ((await context.Set<TopicMatch>().SingleAsync()).Status, (await context.Set<TopicMatch>().SingleAsync()).ReviewedByUserId));
             Assert.Equal(OperationResult.NotFound, (await service.UnapproveAsync(1)).OperationResult);
 
