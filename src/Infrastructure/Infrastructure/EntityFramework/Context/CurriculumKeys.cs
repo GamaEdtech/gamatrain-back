@@ -123,9 +123,10 @@ namespace GamaEdtech.Infrastructure.EntityFramework.Context
                 foreach (var row in group)
                 {
                     var id = row.Id(row.Entity);
+                    var position = 0;
                     foreach (var topic in Ids(row.TopicIds).Select(t => topics.TryGetValue(t, out var topic) ? topic : 0).Where(t => t > 0).Distinct())
                     {
-                        _ = set.Add(new() { ContentKind = kind, ContentId = id, TopicId = topic });
+                        _ = set.Add(new() { ContentKind = kind, ContentId = id, TopicId = topic, Position = ++position });
                     }
                 }
             }

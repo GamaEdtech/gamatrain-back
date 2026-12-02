@@ -48,6 +48,12 @@ nothing may: data copied from it is owned and edited here.
   by `LegacyId` (`CurriculumLookup`). A topic is a unit by the curriculum's `IsUnit` (gama-api's `**` mark and metadata test
   missed some units, so a few more topics show as units than before); titles lose the leading space many lookup titles had;
   "nv" (no variant) is no longer sent as a variant title; topics have no page range (none had one).
+  Phase 5b, pages (2026-12-02): paper, tutorial and exam pages, search items, exam questions and related content print
+  their board, grade, subject, paper type, variant, exam type and topics from the content's curriculum keys, turned into
+  old ids once per answer (`CurriculumLegacyIds`); the "+"-joined topic field comes from `CurriculumContentTopics` in its
+  saved order (`Position`). Related content, the exam-type filter, the random question and the lesson tree's tutorials
+  per topic also use the keys. Still on the old columns: the curriculum landing pages, exam results, the dashboard, and
+  the admin, teacher, builder and MCP paths.
   Phase 5b, search (2026-12-02): paper, tutorial and exam searches translate the request's old ids to curriculum rows once
   (`CurriculumLinking.PlaceAsync`, `RowsOfAsync`) and filter on the content's curriculum keys; topics and linked topics
   match through `CurriculumContentTopics` (`TopicMatching.OnTopics`) instead of text matching on the "+"-joined field. An

@@ -1106,6 +1106,10 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("tinyint")
                         .HasColumnName("ContentKind");
 
+                    b.Property<int>("Position")
+                        .HasColumnType("int")
+                        .HasColumnName("Position");
+
                     b.Property<int>("TopicId")
                         .HasColumnType("int")
                         .HasColumnName("TopicId");

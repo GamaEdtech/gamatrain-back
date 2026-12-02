@@ -38,6 +38,12 @@ namespace GamaEdtech.Domain.Entity.Curriculum
         [Required]
         public int TopicId { get; set; }
 
+        /// <summary>Its place among the content's topics, as they were saved (from 1): the API still prints them in that order,
+        /// joined by "+".</summary>
+        [Column(nameof(Position), DataType.Int)]
+        [Required]
+        public int Position { get; set; }
+
         public void Configure([NotNull] EntityTypeBuilder<CurriculumContentTopic> builder)
         {
             _ = builder.OwnEnumeration<CurriculumContentTopic, CurriculumContentKind, byte>(t => t.ContentKind);

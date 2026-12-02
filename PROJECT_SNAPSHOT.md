@@ -105,6 +105,9 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **Pages print from curriculum keys (2026-12-02).** Paper, tutorial and exam pages, search items, questions and related
+  content print their old ids from the curriculum keys (`CurriculumLegacyIds`), topics in saved order. Route 1, phase 5b
+  part 2a.
 - **Search filters on curriculum keys (2026-12-02).** Paper, tutorial and exam searches filter on the curriculum keys and
   `CurriculumContentTopics`, with the request's old ids translated once; no more text matching on topic fields (board-wide
   tutorial/exam searches took over 90 s on the sandbox that way). Route 1, phase 5b part 1.
