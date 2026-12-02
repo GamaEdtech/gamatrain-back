@@ -140,18 +140,19 @@ namespace GamaEdtech.Application.Service
         }
 
         /// <summary>A school's boards as the curriculum model has them, in the boards' order: the code is the lookup id, the id
-        /// the native board's (0 for a board with none).</summary>
+        /// the native board's (0 for a board with none); a hidden board is marked, so the school page doesn't link its empty
+        /// search page.</summary>
         internal static async Task<List<BoardDto>> SchoolBoardsAsync(IUnitOfWork uow, long schoolId)
         {
             var boards = await (from link in uow.GetRepository<SchoolQualification>().GetManyQueryable(t => t.SchoolId == schoolId)
                                 join board in uow.GetRepository<CurriculumBoard, int>().GetManyQueryable(t => t.LegacyId != null) on link.BoardId equals board.Id
-                                select new { Code = board.LegacyId!.Value, board.Name, board.Logo, board.ListOrder }).Distinct().ToListAsync();
+                                select new { Code = board.LegacyId!.Value, board.Name, board.Logo, board.ListOrder, board.IsEnabled }).Distinct().ToListAsync();
             List<int> codes = [.. boards.Select(t => t.Code)];
             var native = await uow.GetRepository<Board, int>().GetManyQueryable(t => t.Code != null && codes.Contains(t.Code.Value)).Select(t => new { t.Id, t.Code, t.Icon }).ToListAsync();
             return [.. boards.OrderBy(t => t.ListOrder).ThenBy(t => t.Name).Select(t =>
             {
                 var row = native.Find(n => n.Code == t.Code);
-                return new BoardDto { Id = row?.Id ?? 0, Code = t.Code, Title = t.Name, Icon = IconOf(t.Logo) ?? row?.Icon };
+                return new BoardDto { Id = row?.Id ?? 0, Code = t.Code, Title = t.Name, Icon = IconOf(t.Logo) ?? row?.Icon, IsEnabled = t.IsEnabled };
             })];
         }
 

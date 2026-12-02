@@ -215,7 +215,8 @@ Dropping the old tables is a separate change (see `docs/architecture/legacy-migr
   boards of those codes, so both stay in step until the old tables go (`CurriculumMirror.SetSchoolBoardsAsync`). The old
   `Boards` (native ids) still work as before.
 - **Reading.** A school's page lists its curriculum boards (code, name, the
-  native board's id where there is one). The school list filters by `BoardCodes` through `SchoolQualifications`, before
+  native board's id where there is one, and `isEnabled`: since 2026-12-02 the school page links an enabled board to its
+  search page, `/search?type=paper&section={code}`, and leaves a hidden one as text, since its search page would be empty). The school list filters by `BoardCodes` through `SchoolQualifications`, before
   the switch too.
 - **The boards list.** The website asks `curriculum/boards` instead of `boards` once the switch is on (the frontend's
   `useApiService` answers `/api/v2/boards` from the model, with each board's id being its code).
