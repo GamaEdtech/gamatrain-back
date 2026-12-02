@@ -41,7 +41,9 @@ nothing may: data copied from it is owned and edited here.
   few left unplaced on purpose. Second part (2026-12-02): the paper, exam and tutorial pages, the subject directory and
   the paper download take every title, subject picture, topic unit flag and order from the curriculum by `LegacyId`
   (`CurriculumLookup`); checked on production, only 12 subject titles change (spacing, and a code shown where the lookup
-  title had none). Topics have no page range any more (none had one). Still reading the lookup lists: the website's
+  title had none), titles lose the leading space many lookup titles had, and "nv" (no variant) is no longer sent as a
+  variant title (the website treated both alike). A topic is a unit on these pages by its `**` title mark, as before, not
+  by the curriculum's `IsUnit`, which also counts units without the mark. Topics have no page range any more (none had one). Still reading the lookup lists: the website's
   lists (`types/list`, the lesson tree, profile subjects), the old topic-link chain, the admin checks, paper detection
   and teacher saves.
 - **Purchases made on gama-api** (`LegacyPastPaperPurchases`): copied before the shutdown, for buyers who don't have an
