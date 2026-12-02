@@ -40,7 +40,7 @@ namespace GamaEdtech.Infrastructure.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-
+            // Nothing to undo: the old numbering was gama-api's list order, which isn't kept anywhere to restore.
         }
     }
 }
