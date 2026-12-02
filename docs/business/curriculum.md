@@ -217,7 +217,9 @@ Dropping the old tables is a separate change (see `docs/architecture/legacy-migr
 - **The boards list.** The website asks `curriculum/boards` instead of `boards` once the switch is on (the frontend's
   `useApiService` answers `/api/v2/boards` from the model, with each board's id being its code).
 - **New boards.** A board made in Admin › Curriculum after the write switch also gets its native `Boards` row (by code,
-  renamed with it), for old clients and old school rows.
+  renamed with it), for old clients and old school rows. Its `Title` takes up to 200 characters, like the board's
+  `Name`: until 2026-12-02 it took 50, so saving a board with a longer name ("Board of Intermediate and Secondary Education,
+  Dhaka") failed with "Maximum length exceeded" and left the board without its lookup id or native row.
 - **Logos.** The copy sets a board's `Logo` to the site's image of its native icon (`/images/boards/{icon}.svg`) when none
   is set; the icon name is read back from it (`CurriculumMirror.IconOf`).
 

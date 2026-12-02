@@ -264,7 +264,7 @@ namespace GamaEdtech.Infrastructure.Migrations
 
                     b.Property<string>("Title")
                         .IsRequired()
-                        .HasMaxLength(50)
+                        .HasMaxLength(200)
                         .HasColumnType("nvarchar")
                         .HasColumnName("Title");
 
