@@ -709,22 +709,14 @@ namespace GamaEdtech.Test.Application
         {
             public bool FailOnSave { get; set; }
 
-            /// <summary>When on, each lookup item a test saves also gets its curriculum row, as the curriculum copy made them, so
-            /// fixtures written as lookup items still give the pages their titles (pages read the curriculum since 2026-12-02).</summary>
-            public bool MirrorLookupsToCurriculum { get; set; }
-
             /// <summary>Thrown by the next async save only, as a database would for a lost race.</summary>
             public Exception? FailNextSaveWith { get; set; }
 
             public override int SaveChanges()
-            {
-                MirrorLookups();
-                return FailOnSave ? throw new InvalidOperationException("Save failed") : base.SaveChanges();
-            }
+                => FailOnSave ? throw new InvalidOperationException("Save failed") : base.SaveChanges();
 
             public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
             {
-                MirrorLookups();
                 if (FailNextSaveWith is { } next)
                 {
                     FailNextSaveWith = null;
@@ -732,79 +724,6 @@ namespace GamaEdtech.Test.Application
                 }
 
                 return FailOnSave ? Task.FromException<int>(new InvalidOperationException("Save failed")) : base.SaveChangesAsync(cancellationToken);
-            }
-
-            private void MirrorLookups()
-            {
-                if (!MirrorLookupsToCurriculum)
-                {
-                    return;
-                }
-
-                var now = DateTimeOffset.UtcNow;
-                foreach (var item in ChangeTracker.Entries<LegacyTaxonomyItem>().Where(t => t.State == Microsoft.EntityFrameworkCore.EntityState.Added).Select(t => t.Entity).ToList())
-                {
-                    var title = item.Title?.Trim() ?? string.Empty;
-                    var slug = $"item-{item.Id}";
-                    switch (item.Kind)
-                    {
-                        case 1:
-                            _ = Set<Domain.Entity.Curriculum.CurriculumBoard>().Add(new() { LegacyId = item.Id, Name = title, Slug = slug, ListOrder = item.ListOrder, CreationDate = now });
-                            break;
-                        case 2:
-                            _ = Set<Domain.Entity.Curriculum.CurriculumQualification>().Add(new() { LegacyId = item.Id, Name = title, Slug = slug, ListOrder = item.ListOrder, CreationDate = now });
-                            break;
-                        case 4:
-                            // "Physics (0625)" is the name and the code, as the copy split them.
-                            var open = title.EndsWith(')') ? title.LastIndexOf('(') : -1;
-                            _ = Set<Domain.Entity.Curriculum.CurriculumSyllabus>().Add(new()
-                            {
-                                LegacyId = item.Id,
-                                Name = open > 0 ? title[..open].Trim() : title,
-                                Code = open > 0 ? title[(open + 1)..^1].Trim() : null,
-                                Picture = item.Picture,
-                                Slug = slug,
-                                ListOrder = item.ListOrder,
-                                CreationDate = now,
-                            });
-                            break;
-                        case 11:
-                            _ = Set<Domain.Entity.Curriculum.CurriculumTopic>().Add(new()
-                            {
-                                LegacyId = item.Id,
-                                Name = item.Title,
-                                IsUnit = item.IsSeason is true || PastPaperOutput.IsSeason(item.Metadata) || title.StartsWith("**", StringComparison.Ordinal),
-                                ListOrder = item.ListOrder,
-                                CreationDate = now,
-                            });
-                            break;
-                        case 6 when item.IsPaper is true:
-                            _ = Set<Domain.Entity.Curriculum.CurriculumPaper>().Add(new() { LegacyId = item.Id, Name = title, ShortLabel = title, ListOrder = item.ListOrder });
-                            break;
-                        case 6:
-                            _ = Set<Domain.Entity.Curriculum.CurriculumResourceType>().Add(new() { LegacyId = item.Id, Name = title, Slug = slug, ListOrder = item.ListOrder });
-                            break;
-                        case 20:
-                            var multiplier = PastPaperPricing.ExtraTypeMultiplier(item.Metadata);
-                            _ = Set<Domain.Entity.Curriculum.CurriculumDocumentType>().Add(new()
-                            {
-                                LegacyId = item.Id,
-                                Code = slug,
-                                Name = title,
-                                ListOrder = item.ListOrder,
-                                PriceMultiplier = multiplier == 1 ? null : multiplier,
-                            });
-                            break;
-                        case 22:
-                            _ = Set<Domain.Entity.Curriculum.CurriculumExamType>().Add(new() { LegacyId = item.Id, Name = title, ListOrder = item.ListOrder });
-                            break;
-                        case 29:
-                            _ = Set<Domain.Entity.Curriculum.CurriculumVariantOption>().Add(new() { LegacyId = item.Id, Label = title, Code = title, ListOrder = item.ListOrder });
-                            break;
-                        default:
-                            break;
-                    }
-                }
             }
         }
     }

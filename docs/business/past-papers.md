@@ -62,12 +62,11 @@ sandbox `sandbox`) with rclone, read-only on the source and checked with `rclone
 | Pictures | gama-api folder | Our container (folder) | How a paper reaches it |
 |---|---|---|---|
 | Paper thumbnails (~37,600) | `uploads/thumbs/` | `Thumbnail` (`thumbnail/`, same relative paths; for any content's thumbnails: tutorials and exams later) | `PastPapers.Thumbnail` without its `uploads/thumbs/` prefix |
-| Subject pictures (~230) | `uploads/lessonsPic/` | `SubjectPicture` (`subjectpicture/`) | `CurriculumSyllabus.Picture` of the subject (the syllabus whose `LegacyId` is the paper's subject) |
+| Subject pictures (~230) | `uploads/lessonsPic/` | `SubjectPicture` (`subjectpicture/`) | `LegacyTaxonomyItems.Picture` of the subject |
 
 Owners' avatars are not copied: the owner shown is our own user (`DisplayOwnerUserId`), with our user's avatar, or none.
 
-A subject's picture comes from gama-api's `lessons_pic` (copied into `LegacyTaxonomyItems.Picture`, and from there into
-`CurriculumSyllabus.Picture`, which the pages read since 2026-12-02) and is resolved the
+A subject's picture comes from gama-api's `lessons_pic` (copied into `LegacyTaxonomyItems.Picture`) and is resolved the
 way gama-api did: the `.jpg` of the stored name if that file is in the `SubjectPicture` container, else its `.webp`, else
 none. The sandbox holds only its own papers' thumbnails.
 
