@@ -29,7 +29,7 @@ content point at it.
 
 | Table | Holds |
 |---|---|
-| `CurriculumBoards` | A board: slug, names, country (ISO 3166-1 alpha-2, null = international), parent board, logo, website, `IsMaster` (GAMA, at most one), `IsDefault` (at most one), `IsEnabled` (hidden until on), the paper `CodeTemplate`, default language |
+| `CurriculumBoards` | A board: slug, names, country (ISO 3166-1 alpha-2, null = international), parent board, logo, website, `IsMaster` (GAMA, at most one), `IsDefault` (at most one), `IsEnabled` (hidden until on), `ListOrder` (boards are listed by it, then by name; a board created with order 0, as the admin form and the school bots send, goes after the last one, so new boards end the list), the paper `CodeTemplate`, default language |
 | `CurriculumBoardFilters` | The filters its panel shows (`CurriculumFilterKeys`: level, subject, year, series, paper, tier, `variant.{kind}`, language), each with the board's label ("Exam" for NSC's series), chips or dropdown, order, on/off |
 | `CurriculumBoardTabs` | A tab's link scope when it differs from the default (see "Topic links") |
 | `CurriculumBoardLinkOrders` | The order of the other boards' items in its lists |
@@ -215,7 +215,8 @@ Dropping the old tables is a separate change (see `docs/architecture/legacy-migr
   boards of those codes, so both stay in step until the old tables go (`CurriculumMirror.SetSchoolBoardsAsync`). The old
   `Boards` (native ids) still work as before.
 - **Reading.** A school's page lists its curriculum boards (code, name, the
-  native board's id where there is one). The school list filters by `BoardCodes` through `SchoolQualifications`, before
+  native board's id where there is one, and `isEnabled`: since 2026-12-02 the school page links an enabled board to its
+  search page, `/search?type=paper&section={code}`, and leaves a hidden one as text, since its search page would be empty). The school list filters by `BoardCodes` through `SchoolQualifications`, before
   the switch too.
 - **The boards list.** The website asks `curriculum/boards` instead of `boards` once the switch is on (the frontend's
   `useApiService` answers `/api/v2/boards` from the model, with each board's id being its code).
@@ -249,6 +250,8 @@ be a guess). Courses (lookup list 5) are used by no content and get no curriculu
 
 `api/v1/admin/curriculum/...`, admins and anyone given the delegated permission (a board edit touches no money or users,
 so no authenticator code). Lists of a board's or syllabus's parts (`filters`, `links`, `series-types`, `variant-kinds`,
-`papers`) are saved whole: an item with id 0 is added, one left out is removed. Previews: `boards/{id}/panel` (the
+`papers`) are saved whole: an item with id 0 is added, one left out is removed. `PUT boards/order` takes every board's id
+once, first to last, and renumbers `ListOrder` 0, 1, 2... (and the boards' lookup items with it); a list missing a board
+or naming one twice is refused. Previews: `boards/{id}/panel` (the
 filter panel as visitors will see it; years and counts come with the papers in phase 3), `boards/{id}/linked-topics/{topicId}?tab=`,
 `seo-preview`.
