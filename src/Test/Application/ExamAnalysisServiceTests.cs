@@ -719,19 +719,78 @@ namespace GamaEdtech.Test.Application
             public override int SaveChanges()
             {
                 MirrorLookups();
-                return FailOnSave ? throw new InvalidOperationException("Save failed") : base.SaveChanges();
+                if (FailOnSave)
+                {
+                    throw new InvalidOperationException("Save failed");
+                }
+
+                var saved = base.SaveChanges();
+                return LinkMirroredParents() ? saved + base.SaveChanges() : saved;
             }
 
-            public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+            public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
             {
                 MirrorLookups();
                 if (FailNextSaveWith is { } next)
                 {
                     FailNextSaveWith = null;
-                    return Task.FromException<int>(next);
+                    throw next;
                 }
 
-                return FailOnSave ? Task.FromException<int>(new InvalidOperationException("Save failed")) : base.SaveChangesAsync(cancellationToken);
+                if (FailOnSave)
+                {
+                    throw new InvalidOperationException("Save failed");
+                }
+
+                var saved = await base.SaveChangesAsync(cancellationToken);
+                return LinkMirroredParents() ? saved + await base.SaveChangesAsync(cancellationToken) : saved;
+            }
+
+            /// <summary>Puts the mirrored grades, subjects and topics under the rows of their lookup items' parents (a board, a
+            /// "0,grade", a subject), once both are saved; the lists and the lesson tree follow those links.</summary>
+            private bool LinkMirroredParents()
+            {
+                if (!MirrorLookupsToCurriculum)
+                {
+                    return false;
+                }
+
+                var parents = Set<LegacyTaxonomyItem>().AsNoTracking().Where(t => t.Kind == 2 || t.Kind == 4 || t.Kind == 11).ToDictionary(t => t.Id, t => t.Parent ?? string.Empty);
+                int? Of<T>(int? legacyId, Func<T, int?> legacy, Func<T, int> id)
+                    where T : class
+                {
+                    var parent = legacyId is int item && parents.TryGetValue(item, out var key) ? key.Split('+')[0].Split(',')[^1] : null;
+                    return int.TryParse(parent, System.Globalization.CultureInfo.InvariantCulture, out var parentId)
+                        ? Set<T>().AsEnumerable().Where(t => legacy(t) == parentId).Select(t => (int?)id(t)).FirstOrDefault()
+                        : null;
+                }
+
+                var changed = false;
+                foreach (var grade in Set<Domain.Entity.Curriculum.CurriculumQualification>().Where(t => t.BoardId == 0).ToList())
+                {
+                    if (Of<Domain.Entity.Curriculum.CurriculumBoard>(grade.LegacyId, t => t.LegacyId, t => t.Id) is int board)
+                    {
+                        (grade.BoardId, changed) = (board, true);
+                    }
+                }
+
+                foreach (var subject in Set<Domain.Entity.Curriculum.CurriculumSyllabus>().Where(t => t.QualificationId == 0).ToList())
+                {
+                    if (Of<Domain.Entity.Curriculum.CurriculumQualification>(subject.LegacyId, t => t.LegacyId, t => t.Id) is int grade)
+                    {
+                        (subject.QualificationId, changed) = (grade, true);
+                    }
+                }
+
+                foreach (var topic in Set<Domain.Entity.Curriculum.CurriculumTopic>().Where(t => t.SyllabusId == 0).ToList())
+                {
+                    if (Of<Domain.Entity.Curriculum.CurriculumSyllabus>(topic.LegacyId, t => t.LegacyId, t => t.Id) is int subject)
+                    {
+                        (topic.SyllabusId, changed) = (subject, true);
+                    }
+                }
+
+                return changed;
             }
 
             private void MirrorLookups()

@@ -105,6 +105,10 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **Website lists from the curriculum (2026-12-02).** `Search/types` (boards, grades, subjects, topics, classifications,
+  exam types, extra file types, variants), the tutorial lesson tree and the dashboard's subjects read the curriculum by old
+  id; a board's resource types are a new link table (`CurriculumBoardResourceTypes`); "nv" papers have no variant. Route 1,
+  phase 2; released with the other phases after a sandbox check. See `docs/architecture/legacy-migration.md`.
 - **Page titles from the curriculum, second attempt (2026-12-02).** After the content was moved off deleted topics and the
   last unplaced content got curriculum rows, paper, exam and tutorial pages and download pricing read titles, pictures and
   topics from the curriculum (`CurriculumLookup`) again; units by `IsUnit`. Part of the move off the lookup lists, released

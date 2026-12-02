@@ -90,26 +90,24 @@ namespace GamaEdtech.Application.Service
             try
             {
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
-                var items = uow.GetRepository<LegacyTaxonomyItem, int>();
-                var subject = await items.GetManyQueryable(t => t.Id == subjectId && t.Kind == LegacyTaxonomyKinds.Subject).FirstOrDefaultAsync();
+                var key = subjectId.ToString(CultureInfo.InvariantCulture);
+                var subject = await uow.GetRepository<Domain.Entity.Curriculum.CurriculumSyllabus, int>().GetManyQueryable(t => t.LegacyId == subjectId)
+                    .Select(t => new { t.Name, t.Code }).FirstOrDefaultAsync();
                 if (subject is null)
                 {
                     return new(OperationResult.Failed) { Errors = [new() { Message = "wrongLessonId", Reference = "wrongLessonId" }] };
                 }
 
-                // gama-api's seasonTree: the subject's topics in list order; a season starts a group, the topics after it are
-                // its chapters (a topic before any season stands alone).
-                var key = subjectId.ToString(CultureInfo.InvariantCulture);
-                var topics = await items.GetManyQueryable(t => t.Kind == LegacyTaxonomyKinds.Topic && !t.IsDeleted && t.Parents!.Any(p => p.ParentKey == key))
-                    .OrderBy(t => t.ListOrder).ThenBy(t => t.Id).ToListAsync();
+                // gama-api's seasonTree: the subject's topics in list order; a season (a unit) starts a group, the topics after
+                // it are its chapters (a topic before any season stands alone).
+                var topics = await NativeTaxonomySource.RowsAsync(uow, LegacyTaxonomyKinds.Topic, key);
                 var tutorials = await TutorialsByTopicAsync(uow, topics.Select(t => (long)t.Id));
 
                 JsonArray list = [];
                 JsonObject? season = null;
                 foreach (var topic in topics)
                 {
-                    var node = NativeTaxonomySource.ListItem(topic);
-                    JsonObject item = new() { ["id"] = node["id"]!.DeepClone(), ["title"] = node["title"]!.DeepClone(), ["season"] = (bool?)node["season"] ?? false };
+                    JsonObject item = new() { ["id"] = topic.Id.ToString(CultureInfo.InvariantCulture), ["title"] = topic.Title, ["season"] = topic.IsUnit };
                     if ((bool)item["season"]!)
                     {
                         season = item;
@@ -140,7 +138,7 @@ namespace GamaEdtech.Application.Service
                     node["tutorials"] = Tutorials(tutorials, int.Parse((string)node["id"]!, CultureInfo.InvariantCulture));
                 }
 
-                return new(OperationResult.Succeeded) { Data = new() { ["id"] = key, ["title"] = subject.Title, ["list"] = list } };
+                return new(OperationResult.Succeeded) { Data = new() { ["id"] = key, ["title"] = CurriculumLookup.SubjectTitle(subject.Name, subject.Code), ["list"] = list } };
             }
             catch (Exception exc)
             {
