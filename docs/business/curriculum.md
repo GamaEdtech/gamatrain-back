@@ -246,6 +246,12 @@ Left unplaced on purpose: the papers of the deleted IB and Kangaroo boards (12),
 Term and Coursebook (35 papers), a junk variant (2 papers), and topic ids that are deleted (matching them by name would
 be a guess). Courses (lookup list 5) are used by no content and get no curriculum home.
 
+Placed later (migration `PlaceLeftoverContent`, 2026-12-02), so that every id content uses has a curriculum row: the 9 IB
+papers moved to the IB board the board builder had made (its Diploma Programme level with Physics and Biology added,
+keeping the old ids); the 3 Kangaroo papers got a hidden Kangaroo board with their level and three subjects; "Coursebook"
+papers moved to the Coursebooks resource type; "End Term" and "Mid Term" became resource types; the 2 tutorials on a
+deleted subject keep their board and grade only. Deleted topics: see "Content on deleted topics".
+
 ## Content on deleted topics (2026-12-02)
 
 Before the copy, gama-api had replaced the topic trees of several subjects with a new textbook edition and deleted the
