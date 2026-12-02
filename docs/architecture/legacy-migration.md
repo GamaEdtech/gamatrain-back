@@ -44,6 +44,10 @@ nothing may: data copied from it is owned and edited here.
   titles disappeared. Those topics need a curriculum home (or the content cleaned of them) before the pages can move.
   Done on 2026-12-02 by re-tagging the content to today's topics (`docs/business/curriculum.md`, "Content on deleted
   topics").
+  Then put back (second attempt): pages take every title, subject picture, topic unit flag and order from the curriculum
+  by `LegacyId` (`CurriculumLookup`). A topic is a unit by the curriculum's `IsUnit` (gama-api's `**` mark and metadata test
+  missed some units, so a few more topics show as units than before); titles lose the leading space many lookup titles had;
+  "nv" (no variant) is no longer sent as a variant title; topics have no page range (none had one).
 - **Purchases made on gama-api** (`LegacyPastPaperPurchases`): copied before the shutdown, for buyers who don't have an
   account here yet. The daily `LinkPastPaperPurchases` job turns each into a `ContentPurchases` row once its buyer signs
   up (matched by `CoreId`). See `docs/business/past-papers.md`.

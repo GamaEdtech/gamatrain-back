@@ -442,7 +442,8 @@ namespace GamaEdtech.Application.Service
             }
         }
 
-        /// <summary>gama-api's <c>topicsDecoder</c>: each topic's id, order, title (season marks removed) and page range.</summary>
+        /// <summary>gama-api's <c>topicsDecoder</c>: each topic's id, order, title (season marks removed) and page range (always
+        /// empty: the curriculum keeps none, and no topic had one).</summary>
         internal static JsonArray TopicInfo(string topicIds, Context context)
         {
             List<(int Order, JsonObject Node)> topics = [];
@@ -454,39 +455,22 @@ namespace GamaEdtech.Application.Service
                 }
 
                 var title = item.Title ?? string.Empty;
-                var season = PastPaperOutput.IsSeason(item.Metadata);
-                if (season || title.StartsWith("**", StringComparison.Ordinal))
-                {
-                    season = true;
-                    title = title.Replace("**", string.Empty, StringComparison.Ordinal);
-                }
+                // A unit is what the curriculum says it is (IsUnit, the one source of truth; gama-api used a "**" title mark
+                // or a metadata test, which missed some units); a leftover "**" mark is taken off the title.
+                var season = item.IsUnit;
+                title = title.Replace("**", string.Empty, StringComparison.Ordinal).Trim();
 
-                var (from, to) = PageRange(item.Metadata);
                 topics.Add((item.ListOrder, new JsonObject
                 {
                     ["id"] = part,
                     ["order"] = item.ListOrder.ToString(CultureInfo.InvariantCulture),
                     ["title"] = title,
                     ["season"] = season,
-                    ["pages"] = new JsonObject { ["from"] = from, ["to"] = to },
+                    ["pages"] = new JsonObject { ["from"] = null, ["to"] = null },
                 }));
             }
 
             return [.. topics.OrderBy(t => t.Order).Select(t => (JsonNode)t.Node)];
-        }
-
-        // gama-api's topicsDecoder: the metadata's startPage/endPage, null when the topic has none.
-        private static (string? From, string? To) PageRange(string? metadata)
-        {
-            try
-            {
-                var json = string.IsNullOrWhiteSpace(metadata) ? null : JsonNode.Parse(metadata) as JsonObject;
-                return (json?["startPage"]?.ToString(), json?["endPage"]?.ToString());
-            }
-            catch (System.Text.Json.JsonException)
-            {
-                return (null, null);
-            }
         }
 
         /// <summary>gama-api's <c>pageMeta</c> description: "درسنامه آموزشی {topic} {book} شامل {headings} در گاما", the book and
@@ -521,7 +505,7 @@ namespace GamaEdtech.Application.Service
 
         private string Content(string? content) => TutorialContent.ForPage(content, fileService.Value);
 
-        internal sealed record Context(IReadOnlyDictionary<int, LegacyTaxonomyItem> Items, IReadOnlyDictionary<long, OwnerInfo> Owners);
+        internal sealed record Context(IReadOnlyDictionary<int, LookupItem> Items, IReadOnlyDictionary<long, OwnerInfo> Owners);
 
         internal sealed record OwnerInfo(string? FirstName, string? LastName, string? AvatarId);
 
@@ -536,7 +520,7 @@ namespace GamaEdtech.Application.Service
             }
 
             List<int> itemIds = [.. ids];
-            var items = await uow.GetRepository<LegacyTaxonomyItem, int>().GetManyQueryable(t => itemIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id);
+            var items = await CurriculumLookup.LoadAsync(uow, itemIds);
 
             List<long> ownerIds = [.. tutorials.Select(t => t.DisplayOwnerUserId).OfType<long>().Distinct()];
             var owners = await uow.GetRepository<ApplicationUser>().GetManyQueryable(t => ownerIds.Contains(t.Id))

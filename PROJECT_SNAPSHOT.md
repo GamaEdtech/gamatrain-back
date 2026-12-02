@@ -105,6 +105,10 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **Page titles from the curriculum, second attempt (2026-12-02).** After the content was moved off deleted topics and the
+  last unplaced content got curriculum rows, paper, exam and tutorial pages and download pricing read titles, pictures and
+  topics from the curriculum (`CurriculumLookup`) again; units by `IsUnit`. Part of the move off the lookup lists, released
+  together with the later phases after a sandbox check.
 - **Content moved off deleted old-edition topics (2026-12-02).** 646 topics deleted on gama-api with old textbook editions
   were still on 418 tutorials, 73 exams, 37 papers and 368 questions; the migration `RetagContentOffDeletedTopics` moves them
   to today's curriculum topics by an approved mapping, or to the subject alone where the new edition has no equivalent.
