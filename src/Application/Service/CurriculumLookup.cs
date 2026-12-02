@@ -1,6 +1,7 @@
 namespace GamaEdtech.Application.Service
 {
     using GamaEdtech.Common.DataAccess.UnitOfWork;
+    using GamaEdtech.Data.Dto.Taxonomy;
     using GamaEdtech.Domain.Entity.Curriculum;
 
     using Microsoft.EntityFrameworkCore;
@@ -32,30 +33,30 @@ namespace GamaEdtech.Application.Service
             }
 
             Add(await uow.GetRepository<CurriculumBoard, int>().GetManyQueryable(t => wanted.Contains(t.LegacyId))
-                .Select(t => new LookupItem(t.LegacyId!.Value, t.Name, null, false, null, t.ListOrder)).ToListAsync());
+                .Select(t => new LookupItem(t.LegacyId!.Value, t.Name, null, false, null, t.ListOrder, LegacyTaxonomyKinds.Board)).ToListAsync());
             Add(await uow.GetRepository<CurriculumQualification, int>().GetManyQueryable(t => wanted.Contains(t.LegacyId))
-                .Select(t => new LookupItem(t.LegacyId!.Value, t.Name, null, false, null, t.ListOrder)).ToListAsync());
+                .Select(t => new LookupItem(t.LegacyId!.Value, t.Name, null, false, null, t.ListOrder, LegacyTaxonomyKinds.Grade)).ToListAsync());
             Add((await uow.GetRepository<CurriculumSyllabus, int>().GetManyQueryable(t => wanted.Contains(t.LegacyId))
                 .Select(t => new { t.LegacyId, t.Name, t.Code, t.Picture, t.ListOrder }).ToListAsync())
-                .Select(t => new LookupItem(t.LegacyId!.Value, SubjectTitle(t.Name, t.Code), t.Picture, false, null, t.ListOrder)));
+                .Select(t => new LookupItem(t.LegacyId!.Value, SubjectTitle(t.Name, t.Code), t.Picture, false, null, t.ListOrder, LegacyTaxonomyKinds.Subject)));
             Add(await uow.GetRepository<CurriculumTopic, int>().GetManyQueryable(t => wanted.Contains(t.LegacyId))
-                .Select(t => new LookupItem(t.LegacyId!.Value, t.Name, null, t.IsUnit, null, t.ListOrder)).ToListAsync());
+                .Select(t => new LookupItem(t.LegacyId!.Value, t.Name, null, t.IsUnit, null, t.ListOrder, LegacyTaxonomyKinds.Topic)).ToListAsync());
 
             // A paper type is one row per syllabus that uses it, all with its name: the first one stands for it.
             Add((await uow.GetRepository<CurriculumPaper, int>().GetManyQueryable(t => wanted.Contains(t.LegacyId))
                 .Select(t => new { t.Id, t.LegacyId, t.Name, t.ListOrder }).ToListAsync())
-                .OrderBy(t => t.Id).Select(t => new LookupItem(t.LegacyId!.Value, t.Name, null, false, true, t.ListOrder)));
+                .OrderBy(t => t.Id).Select(t => new LookupItem(t.LegacyId!.Value, t.Name, null, false, true, t.ListOrder, LegacyTaxonomyKinds.Classification)));
             Add(await uow.GetRepository<CurriculumResourceType, int>().GetManyQueryable(t => wanted.Contains(t.LegacyId))
-                .Select(t => new LookupItem(t.LegacyId!.Value, t.Name, null, false, false, t.ListOrder)).ToListAsync());
+                .Select(t => new LookupItem(t.LegacyId!.Value, t.Name, null, false, false, t.ListOrder, LegacyTaxonomyKinds.Classification)).ToListAsync());
             Add(await uow.GetRepository<CurriculumDocumentType, int>().GetManyQueryable(t => wanted.Contains(t.LegacyId))
-                .Select(t => new LookupItem(t.LegacyId!.Value, t.Name, null, false, null, t.ListOrder)).ToListAsync());
+                .Select(t => new LookupItem(t.LegacyId!.Value, t.Name, null, false, null, t.ListOrder, LegacyTaxonomyKinds.ExtraFileType)).ToListAsync());
 
             // A variant is one option per board, all with its label: the first one stands for it.
             Add((await uow.GetRepository<CurriculumVariantOption, int>().GetManyQueryable(t => wanted.Contains(t.LegacyId))
                 .Select(t => new { t.Id, t.LegacyId, t.Label, t.ListOrder }).ToListAsync())
-                .OrderBy(t => t.Id).Select(t => new LookupItem(t.LegacyId!.Value, t.Label, null, false, null, t.ListOrder)));
+                .OrderBy(t => t.Id).Select(t => new LookupItem(t.LegacyId!.Value, t.Label, null, false, null, t.ListOrder, LegacyTaxonomyKinds.Variant)));
             Add(await uow.GetRepository<CurriculumExamType, int>().GetManyQueryable(t => wanted.Contains(t.LegacyId))
-                .Select(t => new LookupItem(t.LegacyId!.Value, t.Name, null, false, null, t.ListOrder)).ToListAsync());
+                .Select(t => new LookupItem(t.LegacyId!.Value, t.Name, null, false, null, t.ListOrder, LegacyTaxonomyKinds.Paper)).ToListAsync());
             return items;
         }
 
@@ -64,6 +65,6 @@ namespace GamaEdtech.Application.Service
     }
 
     /// <summary>One lookup id's curriculum row: its title, a subject's picture, whether a topic is a unit, whether a paper
-    /// type is a paper (null for other kinds) and its list order.</summary>
-    internal sealed record LookupItem(int Id, string? Title, string? Picture, bool IsUnit, bool? IsPaper, int ListOrder);
+    /// type is a paper (null for other kinds), its list order and which list it is (<see cref="LegacyTaxonomyKinds"/>).</summary>
+    internal sealed record LookupItem(int Id, string? Title, string? Picture, bool IsUnit, bool? IsPaper, int ListOrder, short Kind);
 }

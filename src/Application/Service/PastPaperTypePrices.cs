@@ -13,8 +13,9 @@ namespace GamaEdtech.Application.Service
     /// Each document type's base price and multiplier, from the curriculum model (Admin › Curriculum › Document types): every
     /// file of a paper is priced by its type, as the files are one list. The question paper is <c>qp</c>, its Word file
     /// <c>qpw</c>, the mark scheme <c>ms</c>, an extra file its own type; those three also keep the paper's own multiplier.
-    /// An empty base price uses the file's format's (<c>PastPaperFilePrices</c>); an empty multiplier is 1, or an extra file
-    /// type's lookup item's <c>price_multiplier</c>. See docs/business/past-papers.md, "Prices".
+    /// An empty base price uses the file's format's (<c>PastPaperFilePrices</c>); an empty multiplier is 1 (until 2026-12-02 an
+    /// extra file type then fell back to its old lookup item's <c>price_multiplier</c>; every type has its own now). See
+    /// docs/business/past-papers.md, "Prices".
     /// </summary>
     internal sealed class PastPaperTypePrices
     {
@@ -36,10 +37,10 @@ namespace GamaEdtech.Application.Service
         /// <summary>A file's price: its type's base price (else its format's), its pages (an extra file's length), the
         /// paper's referee score and the multipliers.</summary>
         public int Price(IReadOnlyDictionary<string, int> formatPrices, PastPaperFileKind kind, int? typeId, string? extension, int? pages, int refereeScore,
-            decimal paperMultiplier, string? typeMetadata)
+            decimal paperMultiplier)
         {
             var (basePrice, multiplier) = Type(kind, typeId);
-            var factor = Multiplier(kind, multiplier, paperMultiplier, typeMetadata);
+            var factor = Multiplier(kind, multiplier, paperMultiplier);
             return basePrice is int own
                 ? PastPaperPricing.Price(own, extension, pages, refereeScore, factor)
                 : PastPaperPricing.Price(formatPrices, extension, pages, refereeScore, factor);
@@ -55,12 +56,12 @@ namespace GamaEdtech.Application.Service
         }
 
         /// <summary>A file's multiplier: a question paper's, Word file's or mark scheme's is the paper's times its type's; an
-        /// extra file's its type's, or its lookup item's when the model has none (most extra file types are free there, at 0).</summary>
-        public decimal Multiplier(PastPaperFileKind kind, int? typeId, decimal paperMultiplier, string? typeMetadata) =>
-            Multiplier(kind, Type(kind, typeId).Multiplier, paperMultiplier, typeMetadata);
+        /// extra file's its type's (1 when it has none).</summary>
+        public decimal Multiplier(PastPaperFileKind kind, int? typeId, decimal paperMultiplier) =>
+            Multiplier(kind, Type(kind, typeId).Multiplier, paperMultiplier);
 
-        private static decimal Multiplier(PastPaperFileKind kind, decimal? own, decimal paperMultiplier, string? typeMetadata) =>
-            kind == PastPaperFileKind.Extra ? own ?? PastPaperPricing.ExtraTypeMultiplier(typeMetadata) : paperMultiplier * (own ?? 1);
+        private static decimal Multiplier(PastPaperFileKind kind, decimal? own, decimal paperMultiplier) =>
+            kind == PastPaperFileKind.Extra ? own ?? 1 : paperMultiplier * (own ?? 1);
 
         private (int? Base, decimal? Multiplier) Type(PastPaperFileKind kind, int? typeId)
         {

@@ -175,7 +175,7 @@ namespace GamaEdtech.Application.Service
 
             var questionPages = paper.Files?.FirstOrDefault(t => t.Kind == PastPaperFileKind.Question && t.Size > 0)?.PageCount;
             var pages = PastPaperTypePrices.Pages(file.Kind, file.PageCount, file.Length, questionPages);
-            return typePrices.Price(basePrices, file.Kind, file.CoreTypeId, extension, pages, paper.RefereeScore, paper.PriceMultiplier, null);
+            return typePrices.Price(basePrices, file.Kind, file.CoreTypeId, extension, pages, paper.RefereeScore, paper.PriceMultiplier);
         }
 
         private static Task<bool> IsAdminAsync(IUnitOfWork uow, long userId) =>
