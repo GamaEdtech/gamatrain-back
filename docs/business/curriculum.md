@@ -246,6 +246,21 @@ Left unplaced on purpose: the papers of the deleted IB and Kangaroo boards (12),
 Term and Coursebook (35 papers), a junk variant (2 papers), and topic ids that are deleted (matching them by name would
 be a guess). Courses (lookup list 5) are used by no content and get no curriculum home.
 
+## Content on deleted topics (2026-12-02)
+
+Before the copy, gama-api had replaced the topic trees of several subjects with a new textbook edition and deleted the
+old topics, but tutorials, exams, papers and questions kept pointing at them (646 ids; mostly Cambridge Primary and Lower
+Secondary Mathematics 5–8 and Science 1–8, plus Physics 9702 and a few others). The old pages showed the deleted titles
+anyway; the curriculum has only the new editions, which is why reading page titles from it was reverted.
+
+The migration `RetagContentOffDeletedTopics` moves that content onto today's topics, by a mapping drafted subject by subject
+(old and new trees side by side) and approved on 2026-12-02: an old unit goes to the new unit on the same theme, an old
+chapter to the matching new chapter or else the unit that covers it, an "End of unit review" / "Check your progress" to its
+unit. Book sections (Introduction, Acknowledgements, Reference), level groupings (AS Level, A Level), units the new edition
+dropped and ids that exist nowhere have no equivalent and are removed, so that content keeps its subject only. On
+production it re-tags 418 tutorials, 73 exams, 37 papers and 368 questions; 249 of them are left with no topic. Ids not in
+the mapping stay as they are and in their order. The mapping is in the migration itself.
+
 ## Admin API
 
 `api/v1/admin/curriculum/...`, admins and anyone given the delegated permission (a board edit touches no money or users,
