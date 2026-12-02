@@ -15,6 +15,9 @@ namespace GamaEdtech.Domain.Enumeration
         [Display]
         public static readonly CurriculumContentKind Exam = new(nameof(Exam), 2);
 
+        [Display]
+        public static readonly CurriculumContentKind ExamQuestion = new(nameof(ExamQuestion), 3);
+
         public CurriculumContentKind()
         {
         }

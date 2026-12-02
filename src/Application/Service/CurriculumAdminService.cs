@@ -1032,6 +1032,11 @@ namespace GamaEdtech.Application.Service
             {
                 return await action(UnitOfWorkProvider.Value.CreateUnitOfWork());
             }
+            catch (EntityFramework.Exceptions.Common.ReferenceConstraintException)
+            {
+                // Content points at the row (a past paper, tutorial, exam or question's curriculum key or topic).
+                return InUse<T>();
+            }
             catch (Exception exc)
             {
                 Logger.Value.LogException(exc);

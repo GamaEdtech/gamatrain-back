@@ -90,9 +90,8 @@ namespace GamaEdtech.Test.Curriculum
                 CreationDate = DateTimeOffset.UtcNow,
                 SyncDate = DateTimeOffset.UtcNow,
             });
+            // The save writes its curriculum keys and topics.
             _ = await context.SaveChangesAsync();
-            _ = await new CurriculumContentService(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>), new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
-                new(() => NullLogger<CurriculumContentService>.Instance)).LinkAsync();
             var placed = context.Set<PastPaper>().Single(t => t.Id == 50);
             Assert.Equal((board, syllabus, paper.Id), (placed.CurriculumBoardId, placed.CurriculumSyllabusId, placed.CurriculumPaperId));
             Assert.Equal(topics[1].Id, context.Set<CurriculumContentTopic>().Single(t => t.ContentId == 50).TopicId);

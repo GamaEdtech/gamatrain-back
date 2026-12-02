@@ -57,6 +57,10 @@ namespace GamaEdtech.Domain.Entity
         [Column(nameof(CoreTypeId), DataType.Int)]
         public int? CoreTypeId { get; set; }
 
+        /// <summary>The extra file's document type in the curriculum model, from <see cref="CoreTypeId"/>; written on every save.</summary>
+        [Column(nameof(CurriculumDocumentTypeId), DataType.Int)]
+        public int? CurriculumDocumentTypeId { get; set; }
+
         /// <summary>An extra file's gama-api id (<c>tests_extra_files.id</c>); null for the paper's own files.</summary>
         [Column(nameof(CoreExtraFileId), DataType.Long)]
         public long? CoreExtraFileId { get; set; }
@@ -76,6 +80,7 @@ namespace GamaEdtech.Domain.Entity
         {
             _ = builder.OwnEnumeration<PastPaperFile, PastPaperFileKind, byte>(t => t.Kind);
             _ = builder.HasOne(t => t.PastPaper).WithMany(t => t.Files).HasForeignKey(t => t.PastPaperId).OnDelete(DeleteBehavior.Cascade);
+            _ = builder.HasOne<Curriculum.CurriculumDocumentType>().WithMany().HasForeignKey(t => t.CurriculumDocumentTypeId).OnDelete(DeleteBehavior.NoAction);
 
             // One question, answer and Word file per paper; any number of extras, each copied once.
             _ = builder.HasIndex(t => new { t.PastPaperId, t.Kind }).IsUnique().HasFilter("[Kind] <> 4");

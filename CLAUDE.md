@@ -341,6 +341,13 @@ Non-negotiable build hygiene: `TreatWarningsAsErrors` + full analyzer set is on 
   (`CurriculumMirror` writes them); never write them anywhere else. `CoreId`/`CoreOwnerId` mean nothing for ownership
   (that is `OwnerUserId`): never match, index or backfill on them in new code.
 
+- **Content's curriculum keys are written by the database context, on every save.** (Since 2026-12-02.) `CurriculumKeys`
+  (Infrastructure, called from `ApplicationDBContext.SaveChanges`) sets a paper's, tutorial's, exam's, question's and extra
+  file's `Curriculum*Id` columns and `CurriculumContentTopics` from the lookup ids it stores. Write the lookup ids (`Core*`,
+  `Variant`) and let the save do the rest; don't set the curriculum keys by hand or bring back a background linking job
+  (the old one left thousands of keys stale). They are foreign keys: deleting a curriculum row content uses fails, and the
+  curriculum admin answers `inUse`. See `docs/business/curriculum.md`, "The write switch".
+
 ## Living documentation — this is a hard requirement, not a suggestion
 
 Documentation under `docs/`, plus `README.md`, `PROJECT_SNAPSHOT.md`, and this file, is part of

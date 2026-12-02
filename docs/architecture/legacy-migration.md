@@ -48,6 +48,9 @@ nothing may: data copied from it is owned and edited here.
   by `LegacyId` (`CurriculumLookup`). A topic is a unit by the curriculum's `IsUnit` (gama-api's `**` mark and metadata test
   missed some units, so a few more topics show as units than before); titles lose the leading space many lookup titles had;
   "nv" (no variant) is no longer sent as a variant title; topics have no page range (none had one).
+  Phase 5a (2026-12-02): content's curriculum keys are real foreign keys, written on every save by the database context
+  (`CurriculumKeys`), so a curriculum row in use can't be deleted and the `LinkCurriculumContent` job is gone (migration
+  `EnforceCurriculumContentKeys`). Readers still filter and print by the lookup ids; moving them onto the keys is 5b.
   Phase 4 (2026-12-02): writes and checks read the curriculum too. Exam and tutorial admin check that a board, grade,
   subject and topic exist (and name them) by old id in the curriculum, a teacher's paper takes `IsPaper` from the
   curriculum's paper or resource type, paper detection matches boards, grades, subjects, paper types, variants and extra
