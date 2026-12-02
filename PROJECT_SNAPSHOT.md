@@ -105,6 +105,10 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **Content moved off deleted old-edition topics (2026-12-02).** 646 topics deleted on gama-api with old textbook editions
+  were still on 418 tutorials, 73 exams, 37 papers and 368 questions; the migration `RetagContentOffDeletedTopics` moves them
+  to today's curriculum topics by an approved mapping, or to the subject alone where the new edition has no equivalent.
+  This unblocks reading page titles from the curriculum.
 - **Unplaced content is linked to the curriculum again (2026-12-02).** `LinkCurriculumContent` only revisited changed rows, so
   content linked before its subject existed in the curriculum stayed unplaced (and was stored as 0, not null). It now
   retries unplaced rows once a day and stores null. See `docs/business/curriculum.md`, "The write switch".
