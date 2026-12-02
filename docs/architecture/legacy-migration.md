@@ -42,6 +42,8 @@ nothing may: data copied from it is owned and edited here.
   reverted the same day: topics deleted in the lookup lists still appear on many pages (on production 552 topic ids, on
   418 published tutorials, 57 exams, 31 papers and 344 questions), and the curriculum has no rows for them, so their
   titles disappeared. Those topics need a curriculum home (or the content cleaned of them) before the pages can move.
+  Done on 2026-12-02 by re-tagging the content to today's topics (`docs/business/curriculum.md`, "Content on deleted
+  topics").
 - **Purchases made on gama-api** (`LegacyPastPaperPurchases`): copied before the shutdown, for buyers who don't have an
   account here yet. The daily `LinkPastPaperPurchases` job turns each into a `ContentPurchases` row once its buyer signs
   up (matched by `CoreId`). See `docs/business/past-papers.md`.
