@@ -150,7 +150,10 @@ switch either; they still count as "left out" in the content part of the check.
   `CurriculumSyllabusId` (papers also `CurriculumPaperId`, `CurriculumVariantOptionId`, `CurriculumSeriesTypeId`) and
   their topics as rows of `CurriculumContentTopics`. `LinkCurriculumContent` (every 15 minutes) works them out from the
   lookup ids for every row that is new or changed since its `CurriculumLinkDate`, in batches of 1000, each row once per
-  run. The lookup ids stay as they are: they are what old links and gama-api's copies use.
+  run. A key with no curriculum row is null (until 2026-12-02 it was stored as 0). A row with a subject but no syllabus is
+  tried again once a day, so a syllabus added after the content was linked still places it (before, it stayed unplaced
+  until the content was edited; the sandbox's curriculum, rebuilt after its first link run, had 995 of its 1,000 papers
+  unplaced that way). The lookup ids stay as they are: they are what old links and gama-api's copies use.
 - **Edits are made here only**: the old lists' editor (`admin/types`) refuses changes (`curriculumNative`; the website
   hides it), and approving a topic match also makes the curriculum's exact link (taking it back removes it).
 - **Sitemap**: `sitemap-boards*.xml` lists the board, qualification and syllabus pages.
