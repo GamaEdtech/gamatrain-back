@@ -99,6 +99,29 @@ namespace GamaEdtech.Test.Curriculum
         }
 
         [Fact]
+        public async Task ABoardWithALongNameIsMirroredAndAHalfMadeOneTakesBackItsLookupItem()
+        {
+            const string dinajpur = "Board of Intermediate and Secondary Education, Dinajpur";
+            Assert.True((await Admin().SaveBoardAsync(new() { Slug = "bise-dinajpur", Name = dinajpur }, AdminId)).OperationResult == Common.Core.Constants.OperationResult.Succeeded);
+            var made = context.Set<CurriculumBoard>().Single(t => t.Slug == "bise-dinajpur");
+            int? Length<T>(string property) => context.Model.FindEntityType(typeof(T))!.FindProperty(property)!.GetMaxLength();
+            Assert.True(Length<Board>(nameof(Board.Title)) >= Length<CurriculumBoard>(nameof(CurriculumBoard.Name)));
+            Assert.Equal(dinajpur, context.Set<Board>().Single(t => t.Code == made.LegacyId).Title);
+
+            // A save that failed before 2026-12-02 left a board without a lookup id and its lookup item linked to nothing.
+            const string dhaka = "Board of Intermediate and Secondary Education, Dhaka";
+            _ = context.Set<LegacyTaxonomyItem>().Add(new() { Id = 90000, Kind = LegacyTaxonomyKinds.Board, Title = dhaka, Parent = string.Empty, SyncDate = DateTimeOffset.UtcNow });
+            _ = context.Set<CurriculumBoard>().Add(new() { Id = 900, Slug = "bise-dhaka", Name = dhaka, CreationDate = DateTimeOffset.UtcNow });
+            _ = await context.SaveChangesAsync();
+            var items = context.Set<LegacyTaxonomyItem>().Count();
+
+            Assert.True((await Admin().SaveBoardAsync(new() { Id = 900, Slug = "bise-dhaka", Name = dhaka }, AdminId)).OperationResult == Common.Core.Constants.OperationResult.Succeeded);
+            Assert.Equal(90000, context.Set<CurriculumBoard>().Single(t => t.Id == 900).LegacyId);
+            Assert.Equal(items, context.Set<LegacyTaxonomyItem>().Count());
+            Assert.Equal(dhaka, context.Set<Board>().Single(t => t.Code == 90000).Title);
+        }
+
+        [Fact]
         public async Task ASchoolsBoardsKeepItsCurriculumBoardsInStep()
         {
             _ = await new CurriculumCopyService(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>), new(serviceProvider.GetRequiredService<IHttpContextAccessor>),

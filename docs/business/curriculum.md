@@ -40,6 +40,7 @@ content point at it.
 | `CurriculumSeriesTypes` | When exams are sat: May/June (code M/J, file letter s, months 5,6), per board or one qualification |
 | `CurriculumVariantKinds` / `CurriculumVariantOptions` | Zone 1/2/3, time zone TZ1/TZ2, set 65/2/3... A board with none shows no variant filter |
 | `CurriculumDocumentTypes` | qp, ms, insert, audio... with label and icon |
+| `CurriculumExamTypes` | What kind of exam an exam is: Paper 1, Topical, Multiple Choice, Olympiad... (gama-api's `exam_type`, lookup list 22, which the copy never brought over; filled on 2026-12-01 with each type's old id in `LegacyId`, the id exams store in `CoreExamTypeId`) |
 | `CurriculumTopics` | A syllabus's units and chapters, in order (two levels) |
 | `CurriculumTopicLinks` | A reviewed link between a GAMA topic and another board's topic, `Exact` or `Partial` |
 | `CurriculumSeoTemplates` | Title and description templates per page kind, default (no board) or a board's own |
@@ -149,7 +150,10 @@ switch either; they still count as "left out" in the content part of the check.
   `CurriculumSyllabusId` (papers also `CurriculumPaperId`, `CurriculumVariantOptionId`, `CurriculumSeriesTypeId`) and
   their topics as rows of `CurriculumContentTopics`. `LinkCurriculumContent` (every 15 minutes) works them out from the
   lookup ids for every row that is new or changed since its `CurriculumLinkDate`, in batches of 1000, each row once per
-  run. The lookup ids stay as they are: they are what old links and gama-api's copies use.
+  run. A key with no curriculum row is null (until 2026-12-02 it was stored as 0). A row with a subject but no syllabus is
+  tried again once a day, so a syllabus added after the content was linked still places it (before, it stayed unplaced
+  until the content was edited; the sandbox's curriculum, rebuilt after its first link run, had 995 of its 1,000 papers
+  unplaced that way). The lookup ids stay as they are: they are what old links and gama-api's copies use.
 - **Edits are made here only**: the old lists' editor (`admin/types`) refuses changes (`curriculumNative`; the website
   hides it), and approving a topic match also makes the curriculum's exact link (taking it back removes it).
 - **Sitemap**: `sitemap-boards*.xml` lists the board, qualification and syllabus pages.
@@ -216,7 +220,9 @@ Dropping the old tables is a separate change (see `docs/architecture/legacy-migr
 - **The boards list.** The website asks `curriculum/boards` instead of `boards` once the switch is on (the frontend's
   `useApiService` answers `/api/v2/boards` from the model, with each board's id being its code).
 - **New boards.** A board made in Admin › Curriculum after the write switch also gets its native `Boards` row (by code,
-  renamed with it), for old clients and old school rows.
+  renamed with it), for old clients and old school rows. Its `Title` takes up to 200 characters, like the board's
+  `Name`: until 2026-12-02 it took 50, so saving a board with a longer name ("Board of Intermediate and Secondary Education,
+  Dhaka") failed with "Maximum length exceeded" and left the board without its lookup id or native row.
 - **Logos.** The copy sets a board's `Logo` to the site's image of its native icon (`/images/boards/{icon}.svg`) when none
   is set; the icon name is read back from it (`CurriculumMirror.IconOf`).
 
@@ -226,6 +232,18 @@ A document type carries the price multiplier of its files (`PriceMultiplier`, em
 scheme's times the paper's own, an extra file's alone. Copied types take their lookup item's `price_multiplier`; after the
 write switch it is written back there with a new type's lookup item, so paper files keep working (see
 docs/business/past-papers.md, "Prices").
+
+## Content on deleted duplicates (2026-12-01)
+
+Some content still pointed at lookup subjects that had been deleted as duplicates, so it had no place in the curriculum
+(no title from it, and missing from its subject's lists and landing pages). The migration `MoveContentOffDeletedSubjects`
+moved it onto the live subject, checked on production first: Environmental Management 0680 (6046 → 6446, 284 papers),
+ICT 0983 (6603 → 6394, 5 papers, also from IGCSE to the 9–1 IGCSE grade where 0983 is) and POA (8678 → 8687, 1 paper).
+Their curriculum link is cleared so `LinkCurriculumContent` places them again within 15 minutes; their URLs don't change.
+
+Left unplaced on purpose: the papers of the deleted IB and Kangaroo boards (12), the deleted paper types End Term, Mid
+Term and Coursebook (35 papers), a junk variant (2 papers), and topic ids that are deleted (matching them by name would
+be a guess). Courses (lookup list 5) are used by no content and get no curriculum home.
 
 ## Admin API
 

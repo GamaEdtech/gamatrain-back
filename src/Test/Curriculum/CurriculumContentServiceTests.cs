@@ -100,6 +100,35 @@ namespace GamaEdtech.Test.Curriculum
             Assert.Equal((true, true), (status.ReadNative, status.WriteNative));
         }
 
+        [Fact]
+        public async Task UnplacedContentIsPlacedOnceItsSubjectIsAdded()
+        {
+            await CopyAsync();
+            var service = Service();
+            _ = await service.LinkAsync();
+
+            // A subject the curriculum doesn't have: the paper is unplaced, which is null, never 0.
+            var paper = context.Set<PastPaper>().Single(t => t.Id == 1);
+            paper.CoreSubjectId = 99999;
+            paper.LastModifyDate = DateTimeOffset.UtcNow.AddMinutes(1);
+            _ = await context.SaveChangesAsync();
+            Assert.Equal(1, (await service.LinkAsync()).Data);
+            Assert.Null(context.Set<PastPaper>().Single(t => t.Id == 1).CurriculumSyllabusId);
+
+            // The subject is added later: the paper is tried again once a day, not on every run.
+            var qualification = context.Set<CurriculumSyllabus>().Single(t => t.LegacyId == 2195).QualificationId;
+            _ = context.Set<CurriculumSyllabus>().Add(new() { LegacyId = 99999, QualificationId = qualification, Slug = "added-later", Name = "Added later", CreationDate = DateTimeOffset.UtcNow });
+            _ = await context.SaveChangesAsync();
+            Assert.Equal(0, (await service.LinkAsync()).Data);
+
+            paper = context.Set<PastPaper>().Single(t => t.Id == 1);
+            paper.CurriculumLinkDate = DateTimeOffset.UtcNow.AddDays(-2);
+            paper.LastModifyDate = DateTimeOffset.UtcNow.AddDays(-3);
+            _ = await context.SaveChangesAsync();
+            Assert.Equal(1, (await service.LinkAsync()).Data);
+            Assert.Equal(context.Set<CurriculumSyllabus>().Single(t => t.LegacyId == 99999).Id, context.Set<PastPaper>().Single(t => t.Id == 1).CurriculumSyllabusId);
+        }
+
         private CurriculumContentService Service() => new(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>),
             new(serviceProvider.GetRequiredService<IHttpContextAccessor>), new(() => NullLogger<CurriculumContentService>.Instance));
 

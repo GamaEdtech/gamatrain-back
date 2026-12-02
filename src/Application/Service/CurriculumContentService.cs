@@ -24,6 +24,7 @@ namespace GamaEdtech.Application.Service
         : ServiceBase<CurriculumContentService>(unitOfWorkProvider, httpContextAccessor, logger), ICurriculumContentService
     {
         private const int BatchSize = 1000;
+        private static readonly TimeSpan UnplacedRetry = TimeSpan.FromDays(1);
 
         public CurriculumStatusDto GetStatus() => new()
         {
@@ -39,6 +40,9 @@ namespace GamaEdtech.Application.Service
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
                 var maps = await Maps.LoadAsync(uow);
                 var now = DateTimeOffset.UtcNow;
+
+                // Content still unplaced is tried again once a day, so a curriculum row added after it was linked places it.
+                var retryBefore = now - UnplacedRetry;
                 var done = 0;
 
                 // Past papers: board, level, subject, paper, variant, session and topics.
@@ -46,7 +50,8 @@ namespace GamaEdtech.Application.Service
                 long lastPastPaper = 0;
                 while (done < maxRows)
                 {
-                    var batch = await papers.GetManyQueryable(t => t.Id > lastPastPaper && (t.CurriculumLinkDate == null || (t.LastModifyDate ?? t.CreationDate) > t.CurriculumLinkDate), tracking: true)
+                    var batch = await papers.GetManyQueryable(t => t.Id > lastPastPaper && (t.CurriculumLinkDate == null || (t.LastModifyDate ?? t.CreationDate) > t.CurriculumLinkDate
+                        || ((t.CurriculumSyllabusId == null || t.CurriculumSyllabusId == 0) && t.CoreSubjectId > 0 && t.CurriculumLinkDate < retryBefore)), tracking: true)
                         .OrderBy(t => t.Id).Take(BatchSize).ToListAsync();
                     if (batch.Count == 0)
                     {
@@ -55,12 +60,12 @@ namespace GamaEdtech.Application.Service
 
                     foreach (var paper in batch)
                     {
-                        paper.CurriculumBoardId = maps.Boards.GetValueOrDefault(paper.CoreBoardId);
-                        paper.CurriculumQualificationId = maps.Qualifications.GetValueOrDefault(paper.CoreGradeId);
-                        paper.CurriculumSyllabusId = maps.Syllabi.GetValueOrDefault(paper.CoreSubjectId);
-                        paper.CurriculumPaperId = paper.CurriculumSyllabusId is int syllabus && paper.CorePaperTypeId is int type ? maps.Papers.GetValueOrDefault((syllabus, type)) : null;
-                        paper.CurriculumVariantOptionId = paper.CurriculumBoardId is int board && paper.Variant is short variant ? maps.Variants.GetValueOrDefault((board, variant)) : null;
-                        paper.CurriculumSeriesTypeId = paper.CurriculumQualificationId is int level && paper.EduMonth is byte month ? maps.Series.GetValueOrDefault((level, month)) : null;
+                        paper.CurriculumBoardId = Find(maps.Boards, paper.CoreBoardId);
+                        paper.CurriculumQualificationId = Find(maps.Qualifications, paper.CoreGradeId);
+                        paper.CurriculumSyllabusId = Find(maps.Syllabi, paper.CoreSubjectId);
+                        paper.CurriculumPaperId = paper.CurriculumSyllabusId is int syllabus && paper.CorePaperTypeId is int type ? Find(maps.Papers, (syllabus, type)) : null;
+                        paper.CurriculumVariantOptionId = paper.CurriculumBoardId is int board && paper.Variant is short variant ? Find(maps.Variants, (board, variant)) : null;
+                        paper.CurriculumSeriesTypeId = paper.CurriculumQualificationId is int level && paper.EduMonth is byte month ? Find(maps.Series, (level, month)) : null;
                         paper.CurriculumLinkDate = Later(now, paper.LastModifyDate ?? paper.CreationDate);
                     }
 
@@ -74,7 +79,8 @@ namespace GamaEdtech.Application.Service
                 long lastTutorial = 0;
                 while (done < maxRows * 2)
                 {
-                    var batch = await tutorials.GetManyQueryable(t => t.Id > lastTutorial && (t.CurriculumLinkDate == null || (t.LastModifyDate ?? t.CreationDate) > t.CurriculumLinkDate), tracking: true)
+                    var batch = await tutorials.GetManyQueryable(t => t.Id > lastTutorial && (t.CurriculumLinkDate == null || (t.LastModifyDate ?? t.CreationDate) > t.CurriculumLinkDate
+                        || ((t.CurriculumSyllabusId == null || t.CurriculumSyllabusId == 0) && t.CoreSubjectId > 0 && t.CurriculumLinkDate < retryBefore)), tracking: true)
                         .OrderBy(t => t.Id).Take(BatchSize).ToListAsync();
                     if (batch.Count == 0)
                     {
@@ -83,9 +89,9 @@ namespace GamaEdtech.Application.Service
 
                     foreach (var tutorial in batch)
                     {
-                        tutorial.CurriculumBoardId = tutorial.CoreBoardId is int b ? maps.Boards.GetValueOrDefault(b) : null;
-                        tutorial.CurriculumQualificationId = tutorial.CoreGradeId is int g ? maps.Qualifications.GetValueOrDefault(g) : null;
-                        tutorial.CurriculumSyllabusId = tutorial.CoreSubjectId is int s ? maps.Syllabi.GetValueOrDefault(s) : null;
+                        tutorial.CurriculumBoardId = tutorial.CoreBoardId is int b ? Find(maps.Boards, b) : null;
+                        tutorial.CurriculumQualificationId = tutorial.CoreGradeId is int g ? Find(maps.Qualifications, g) : null;
+                        tutorial.CurriculumSyllabusId = tutorial.CoreSubjectId is int s ? Find(maps.Syllabi, s) : null;
                         tutorial.CurriculumLinkDate = Later(now, tutorial.LastModifyDate ?? tutorial.CreationDate);
                     }
 
@@ -99,7 +105,8 @@ namespace GamaEdtech.Application.Service
                 long lastExam = 0;
                 while (done < maxRows * 3)
                 {
-                    var batch = await exams.GetManyQueryable(t => t.Id > lastExam && (t.CurriculumLinkDate == null || (t.LastModifyDate ?? t.CreationDate) > t.CurriculumLinkDate), tracking: true)
+                    var batch = await exams.GetManyQueryable(t => t.Id > lastExam && (t.CurriculumLinkDate == null || (t.LastModifyDate ?? t.CreationDate) > t.CurriculumLinkDate
+                        || ((t.CurriculumSyllabusId == null || t.CurriculumSyllabusId == 0) && t.CoreSubjectId > 0 && t.CurriculumLinkDate < retryBefore)), tracking: true)
                         .OrderBy(t => t.Id).Take(BatchSize).ToListAsync();
                     if (batch.Count == 0)
                     {
@@ -108,9 +115,9 @@ namespace GamaEdtech.Application.Service
 
                     foreach (var exam in batch)
                     {
-                        exam.CurriculumBoardId = exam.CoreBoardId is int b ? maps.Boards.GetValueOrDefault(b) : null;
-                        exam.CurriculumQualificationId = exam.CoreGradeId is int g ? maps.Qualifications.GetValueOrDefault(g) : null;
-                        exam.CurriculumSyllabusId = exam.CoreSubjectId is int s ? maps.Syllabi.GetValueOrDefault(s) : null;
+                        exam.CurriculumBoardId = exam.CoreBoardId is int b ? Find(maps.Boards, b) : null;
+                        exam.CurriculumQualificationId = exam.CoreGradeId is int g ? Find(maps.Qualifications, g) : null;
+                        exam.CurriculumSyllabusId = exam.CoreSubjectId is int s ? Find(maps.Syllabi, s) : null;
                         exam.CurriculumLinkDate = Later(now, exam.LastModifyDate ?? exam.CreationDate);
                     }
 
@@ -131,6 +138,10 @@ namespace GamaEdtech.Application.Service
 
         // A row changed "in the future" (another server's clock) is not taken again on every pass.
         private static DateTimeOffset Later(DateTimeOffset a, DateTimeOffset b) => a > b ? a : b;
+
+        // The curriculum row a lookup id maps to, or none (null, never 0) when the curriculum has no row for it.
+        private static int? Find<TKey>(Dictionary<TKey, int> map, TKey key)
+            where TKey : notnull => map.TryGetValue(key, out var id) ? id : null;
 
         // Replaces the batch's topic rows with what their lookup topic ids mean in the model.
         private static async Task LinkTopicsAsync(IUnitOfWork uow, CurriculumContentKind kind, IEnumerable<(long Id, string? TopicIds)> rows, Maps maps)

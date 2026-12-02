@@ -35,7 +35,10 @@ nothing may: data copied from it is owned and edited here.
   detection, topic matching and search read them. They are edited only through Admin › Curriculum, which writes each
   change into them too (`CurriculumMirror`); `admin/types` reads them and refuses changes (`curriculumNative`). Moving
   the content onto the curriculum's own rows (looking them up by `LegacyId`), then dropping these tables and the mirror,
-  is the next step.
+  is the next step. Its first part (2026-12-01): exam types, the one list never copied, got `CurriculumExamTypes`, and
+  content on three deleted duplicate subjects moved to the live ones (`docs/business/curriculum.md`, "Content on deleted
+  duplicates"), so every id content uses for a board, grade, subject or paper type has a curriculum row, apart from the
+  few left unplaced on purpose.
 - **Purchases made on gama-api** (`LegacyPastPaperPurchases`): copied before the shutdown, for buyers who don't have an
   account here yet. The daily `LinkPastPaperPurchases` job turns each into a `ContentPurchases` row once its buyer signs
   up (matched by `CoreId`). See `docs/business/past-papers.md`.

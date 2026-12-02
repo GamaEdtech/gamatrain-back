@@ -264,7 +264,7 @@ namespace GamaEdtech.Infrastructure.Migrations
 
                     b.Property<string>("Title")
                         .IsRequired()
-                        .HasMaxLength(50)
+                        .HasMaxLength(200)
                         .HasColumnType("nvarchar")
                         .HasColumnName("Title");
 
@@ -1187,6 +1187,38 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasFilter("[LegacyId] IS NOT NULL");
 
                     b.ToTable("CurriculumDocumentTypes");
+                });
+
+            modelBuilder.Entity("GamaEdtech.Domain.Entity.Curriculum.CurriculumExamType", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("Id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("LegacyId")
+                        .HasColumnType("int")
+                        .HasColumnName("LegacyId");
+
+                    b.Property<int>("ListOrder")
+                        .HasColumnType("int")
+                        .HasColumnName("ListOrder");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar")
+                        .HasColumnName("Name");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LegacyId")
+                        .IsUnique()
+                        .HasFilter("[LegacyId] IS NOT NULL");
+
+                    b.ToTable("CurriculumExamTypes");
                 });
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.Curriculum.CurriculumPaper", b =>

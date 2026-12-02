@@ -105,6 +105,14 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **Unplaced content is linked to the curriculum again (2026-12-02).** `LinkCurriculumContent` only revisited changed rows, so
+  content linked before its subject existed in the curriculum stayed unplaced (and was stored as 0, not null). It now
+  retries unplaced rows once a day and stores null. See `docs/business/curriculum.md`, "The write switch".
+- **Curriculum exam types, and content moved off deleted subjects (2026-12-01).** First part of dropping the lookup lists:
+  `CurriculumExamTypes` holds gama-api's exam types (the one lookup list never copied; 10 types, keeping their ids), and
+  290 papers on three deleted duplicate subjects (Environmental Management 0680, ICT 0983, POA) moved to the live ones,
+  so they get their curriculum place back. Courses are used by no content and are dropped with the lookup lists; the
+  few items left unplaced (IB, Kangaroo, three deleted paper types) are listed in `docs/business/curriculum.md`.
 - **gama-api's code removed (2026-12-01).** gama-api was shut down for good on 2026-11-26; this change removes every path
   to it: the migration switch (`IMigrationRouter`, `Migration:Routes`/`WriteRoutes`, the shadow comparison),
   `CoreProvider` and the gama-api download provider, the MySQL reader of gama-api's database and its copy jobs
