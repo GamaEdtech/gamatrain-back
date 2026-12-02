@@ -59,7 +59,6 @@ namespace GamaEdtech.Test.Application
             _ = services.AddSingleton<IUnitOfWorkProvider, UnitOfWorkProvider>();
             serviceProvider = services.BuildServiceProvider();
             context = serviceProvider.GetRequiredService<TestApplicationDBContext>();
-            context.MirrorLookupsToCurriculum = true;
 
             service = new(
                 new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>),
