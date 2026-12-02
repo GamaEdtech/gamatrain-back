@@ -454,7 +454,7 @@ namespace GamaEdtech.Application.Service
                             },
                             Author = string.Join(' ', new[] { owner?.FirstName, owner?.LastName }.Where(t => !string.IsNullOrWhiteSpace(t))),
                             AuthorCoreId = exam.CoreOwnerId,
-                            Topics = [.. TopicIds(exam.CoreTopicIds).Select(t => context.Items.GetValueOrDefault(t)).OfType<LegacyTaxonomyItem>()
+                            Topics = [.. TopicIds(exam.CoreTopicIds).Select(t => context.Items.GetValueOrDefault(t)).OfType<LookupItem>()
                                 .OrderBy(t => t.ListOrder).Select(t => (t.Title ?? string.Empty).Replace("**", string.Empty, StringComparison.Ordinal).Trim())
                                 .Where(t => t.Length > 0)],
                         },
@@ -852,7 +852,7 @@ namespace GamaEdtech.Application.Service
             data["azmoon_type_title"] = Title(exam.CoreExamTypeId);
         }
 
-        internal sealed record Context(IReadOnlyDictionary<int, LegacyTaxonomyItem> Items, IReadOnlyDictionary<long, OwnerInfo> Owners);
+        internal sealed record Context(IReadOnlyDictionary<int, LookupItem> Items, IReadOnlyDictionary<long, OwnerInfo> Owners);
 
         internal sealed record OwnerInfo(string? FirstName, string? LastName, string? AvatarId, GenderType? Gender, string? Handle);
 
@@ -879,7 +879,7 @@ namespace GamaEdtech.Application.Service
             }
 
             List<int> itemIds = [.. ids];
-            var items = await uow.GetRepository<LegacyTaxonomyItem, int>().GetManyQueryable(t => itemIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id);
+            var items = await CurriculumLookup.LoadAsync(uow, itemIds);
 
             List<long> ownerIds = [.. examOwners.Concat((questions ?? []).Select(t => t.OwnerUserId).OfType<long>()).Distinct()];
             var owners = await uow.GetRepository<ApplicationUser>().GetManyQueryable(t => ownerIds.Contains(t.Id))
