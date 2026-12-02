@@ -540,7 +540,18 @@ namespace GamaEdtech.Application.Service
             (await uow.GetRepository<TopicMatch>().GetManyQueryable(t => true).MaxAsync(t => (long?)t.Id) ?? 0) + 1;
 
         // A season (a chapter or unit header) only matches another season, a topic only another topic.
-        private static bool IsSeason(LegacyTaxonomyItem item) => (bool?)NativeTaxonomySource.ListItem(item)["season"] ?? false;
+        private static bool IsSeason(LegacyTaxonomyItem item)
+        {
+            try
+            {
+                return !string.IsNullOrWhiteSpace(item.Metadata) && System.Text.Json.Nodes.JsonNode.Parse(item.Metadata) is System.Text.Json.Nodes.JsonObject meta
+                    && !PastPaperOutput.PhpEmpty(meta["season"]);
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                return false;
+            }
+        }
 
         private static string Clean(string? title) => (title ?? string.Empty).Replace("**", string.Empty, StringComparison.Ordinal).Trim();
 

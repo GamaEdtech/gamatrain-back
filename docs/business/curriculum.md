@@ -41,6 +41,7 @@ content point at it.
 | `CurriculumVariantKinds` / `CurriculumVariantOptions` | Zone 1/2/3, time zone TZ1/TZ2, set 65/2/3... A board with none shows no variant filter |
 | `CurriculumDocumentTypes` | qp, ms, insert, audio... with label and icon |
 | `CurriculumExamTypes` | What kind of exam an exam is: Paper 1, Topical, Multiple Choice, Olympiad... (gama-api's `exam_type`, lookup list 22, which the copy never brought over; filled on 2026-12-01 with each type's old id in `LegacyId`, the id exams store in `CoreExamTypeId`) |
+| `CurriculumBoardResourceTypes` | The resource types a board offers (Worksheets for Cambridge, Edexcel, AQA, OCR and GAMA; Student Books for Edexcel only): the board's classification list on the website after its papers. Since 2026-12-02, filled from the old list's parents and the boards whose papers use each type; not editable in the admin yet |
 | `CurriculumTopics` | A syllabus's units and chapters, in order (two levels) |
 | `CurriculumTopicLinks` | A reviewed link between a GAMA topic and another board's topic, `Exact` or `Partial` |
 | `CurriculumSeoTemplates` | Title and description templates per page kind, default (no board) or a board's own |

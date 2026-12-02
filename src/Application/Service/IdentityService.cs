@@ -1545,11 +1545,7 @@ namespace GamaEdtech.Application.Service
             }
 
             var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
-            var subjects = await uow.GetRepository<LegacyTaxonomyItem, int>()
-                .GetManyQueryable(t => t.Kind == LegacyTaxonomyKinds.Subject && !t.IsDeleted && t.Parents!.Any(p => p.ParentKey == subjectKey))
-                .OrderBy(t => t.ListOrder).ThenBy(t => t.Id)
-                .Select(t => new { t.Id, t.Title })
-                .ToListAsync();
+            var subjects = await NativeTaxonomySource.RowsAsync(uow, LegacyTaxonomyKinds.Subject, subjectKey);
             if (subjects.Count == 0)
             {
                 return new() { Lessons = [] };
