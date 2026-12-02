@@ -105,6 +105,9 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **Page titles from the curriculum (2026-12-02).** Paper, exam and tutorial pages, the subject directory and download
+  pricing read every title, subject picture and topic flag from the curriculum by `LegacyId` (`CurriculumLookup`), not
+  the lookup lists; identical on production except 12 subject titles (spacing, a code added). Next: the website's lists.
 - **Unplaced content is linked to the curriculum again (2026-12-02).** `LinkCurriculumContent` only revisited changed rows, so
   content linked before its subject existed in the curriculum stayed unplaced (and was stored as 0, not null). It now
   retries unplaced rows once a day and stores null. See `docs/business/curriculum.md`, "The write switch".
