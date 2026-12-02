@@ -455,10 +455,11 @@ namespace GamaEdtech.Application.Service
                 }
 
                 var title = item.Title ?? string.Empty;
-                var season = item.IsUnit;
-                if (season || title.StartsWith("**", StringComparison.Ordinal))
+                // A unit by its "**" title mark alone, as gama-api's topicsDecoder showed it (the curriculum's IsUnit also
+                // counts units whose title has no mark, which these pages never marked).
+                var season = title.StartsWith("**", StringComparison.Ordinal);
+                if (season)
                 {
-                    season = true;
                     title = title.Replace("**", string.Empty, StringComparison.Ordinal);
                 }
 
