@@ -139,8 +139,8 @@ Rules it keeps from gama-api (`PastPaperOutput`, tested against live answers):
 
 - Only **published** papers (`Status = Confirmed`, not deleted) are served; anything else is "no result".
 - **Filters** of `tests/search`: title, owner (`uid`/`teacher`, gama-api ids until the owner columns are ours), topic
-  (with topics linked from other boards, `LegacyTaxonomyRelations`), else subject/grade/board with the papers of their
-  linked topics, paper type, referee level, pages, free, pdf/word/answer present, year/month/session, variant, school,
+  (with the topics linked to it in the curriculum, by the board's tab scope), else subject/grade/board with the papers of
+  their linked topics (a place the curriculum doesn't know is only itself), paper type, referee level, pages, free, pdf/word/answer present, year/month/session, variant, school,
   `is_paper`. **Sort**: default newest year and month first, then the paper number in the type's title, the variant as a
   number, the variant's title, then id; empty values first. 10 per page, at most 50.
 - **Text**: the slug is gama-api's `url_title`, sizes are `formatSize` (KB, MB in powers of 1024). Dates are UTC only

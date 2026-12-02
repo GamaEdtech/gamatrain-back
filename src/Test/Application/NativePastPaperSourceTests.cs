@@ -189,12 +189,14 @@ namespace GamaEdtech.Test.Application
         [Fact]
         public async Task ASubjectListAlsoShowsTopicsLinkedFromAnotherBoard()
         {
-            // An Edexcel paper on topic 9001, linked to Cambridge Biology's topic 9000.
+            // Another board's paper on topic 9001, linked in the curriculum to Cambridge Biology's topic 9000.
             _ = context.Set<LegacyTaxonomyItem>().Add(Item(9000, LegacyTaxonomyKinds.Topic, "Cells", $"{Biology}"));
             _ = context.Set<LegacyTaxonomyItem>().Add(Item(9001, LegacyTaxonomyKinds.Topic, "Cell biology", "7000"));
-            _ = context.Set<LegacyTaxonomyRelation>().Add(new() { Id = 1, FromId = 9000, ToId = 9001, SyncDate = DateTimeOffset.UtcNow });
             _ = AddPaper(46000, subject: 7000, paperType: Paper1, year: 2024, topics: "9001");
             _ = await context.SaveChangesAsync();
+            // Past papers show only the board's own unless the board's tab takes linked boards in.
+            Assert.DoesNotContain((await source.SearchPapersAsync("lesson=4164&perpage=50")).Data!["list"]!.AsArray(), t => (string?)t!["id"] == "46000");
+            await CurriculumLinkTestData.LinkAsync(context, 9000, 9001, 7000, Domain.Enumeration.CurriculumContentTab.PastPapers);
 
             var list = (await source.SearchPapersAsync("lesson=4164&perpage=50")).Data!["list"]!.AsArray();
 

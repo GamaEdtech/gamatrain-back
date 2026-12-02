@@ -38,7 +38,7 @@ namespace GamaEdtech.Test.Application
                 ("perpage", "50"), ("zzz", "1"), ("lesson", "2204"), ("page", "1"), ("directory", "true"), ("is_paper", "true"),
                 ("edu_year", " "), ("title", "not for this list")));
 
-            Assert.Equal(["directory=true&is_paper=true&lesson=2204&page=1&perpage=50&_curriculum=1"], coreQueries);
+            Assert.Equal(["directory=true&is_paper=true&lesson=2204&page=1&perpage=50"], coreQueries);
         }
 
         [Fact]
@@ -160,7 +160,7 @@ namespace GamaEdtech.Test.Application
             var result = await service.SearchAsync(Query(("type", "test"), ("is_paper", "0"), ("section", "6627"), ("page", "2"), ("perpage", "10")), typesStats: false);
 
             // The list from the paper list with the search's paper filters, and every type's count ours.
-            Assert.Equal(["papers:is_paper=0&page=2&perpage=10&section=6627&_curriculum=1", "tutorials:perpage=1&section=6627&_curriculum=1", "exams:perpage=1&section=6627&_curriculum=1", "papers:is_paper=0&perpage=1&section=6627&_curriculum=1"], sources);
+            Assert.Equal(["papers:is_paper=0&page=2&perpage=10&section=6627", "tutorials:perpage=1&section=6627", "exams:perpage=1&section=6627", "papers:is_paper=0&perpage=1&section=6627"], sources);
             Assert.Equal("""{"num":1,"list":[{"id":"44916"}],"types_stats":{"papers":"1","tutorials":"0","exams":"2"}}""", result.Data?.ToJsonString());
         }
 
@@ -209,13 +209,13 @@ namespace GamaEdtech.Test.Application
             var result = await service.SearchAsync(Query(("type", "tutorial"), ("lesson", "6529"), ("page", "2"), ("zzz", "1")), typesStats: false);
 
             // Only the filters the tutorials search knows reach it; every type's count is its own search's total.
-            Assert.Equal(["tutorials:lesson=6529&page=2&_curriculum=1", "tutorials:lesson=6529&perpage=1&_curriculum=1", "exams:lesson=6529&perpage=1&_curriculum=1", "papers:lesson=6529&perpage=1&_curriculum=1"], sources);
+            Assert.Equal(["tutorials:lesson=6529&page=2", "tutorials:lesson=6529&perpage=1", "exams:lesson=6529&perpage=1", "papers:lesson=6529&perpage=1"], sources);
             Assert.Equal("""{"num":3,"list":[{"id":"1862"}],"types_stats":{"papers":"33086","tutorials":"3","exams":"2"}}""", result.Data?.ToJsonString());
 
             // The website's noTypesStats leaves the counts out.
             sources.Clear();
             var plain = await service.SearchAsync(Query(("type", "dars"), ("topic", "10543"), ("noTypesStats", "1")), typesStats: false);
-            Assert.Equal(["tutorials:topic=10543&_curriculum=1"], sources);
+            Assert.Equal(["tutorials:topic=10543"], sources);
             Assert.Equal("""{"num":3,"list":[{"id":"1862"}]}""", plain.Data?.ToJsonString());
         }
 
@@ -241,7 +241,7 @@ namespace GamaEdtech.Test.Application
 
             var result = await service.SearchAsync(Query(("type", "azmoon"), ("lesson", "6346"), ("exam_type", "6042")), typesStats: false);
 
-            Assert.Equal(["exams:exam_type=6042&lesson=6346&_curriculum=1", "tutorials:lesson=6346&perpage=1&_curriculum=1", "exams:exam_type=6042&lesson=6346&perpage=1&_curriculum=1", "papers:lesson=6346&perpage=1&_curriculum=1"], sources);
+            Assert.Equal(["exams:exam_type=6042&lesson=6346", "tutorials:lesson=6346&perpage=1", "exams:exam_type=6042&lesson=6346&perpage=1", "papers:lesson=6346&perpage=1"], sources);
             Assert.Equal("""{"num":"2","list":[{"id":"2540"}],"types_stats":{"papers":"33086","tutorials":"0","exams":"2"}}""", result.Data?.ToJsonString());
         }
 

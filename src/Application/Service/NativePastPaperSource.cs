@@ -438,12 +438,11 @@ namespace GamaEdtech.Application.Service
                 query = query.Where(t => t.CoreTeacherId == teacher);
             }
 
-            // The deepest place filter (topic, else subject, else grade, else board) brings in its linked topics: from the
-            // curriculum model once its route is Native (one hop through GAMA, the board's tab scope, ranked), else gama-api's.
+            // The deepest place filter (topic, else subject, else grade, else board) brings in its linked topics from the
+            // curriculum (one hop through GAMA, the board's tab scope, ranked); a place the curriculum doesn't know is only itself.
             var topic = Number(search, "topic");
             var tab = search.GetValueOrDefault("is_paper") == "0" ? CurriculumContentTab.StudyMaterials : CurriculumContentTab.PastPapers;
-            if (CurriculumLinking.IsOn(search)
-                && await CurriculumLinking.PlanAsync(uow, tab, Number(search, "section"), Number(search, "base"), Number(search, "lesson"), topic) is { } plan)
+            if (await CurriculumLinking.PlanAsync(uow, tab, Number(search, "section"), Number(search, "base"), Number(search, "lesson"), topic) is { } plan)
             {
                 var own = topic is long ownTopic
                     ? TopicMatching.TopicIn<PastPaper>(nameof(PastPaper.CoreTopicIds), [ownTopic.ToString(CultureInfo.InvariantCulture), .. plan.OwnTopicKeys])
@@ -454,43 +453,7 @@ namespace GamaEdtech.Application.Service
             }
             else
             {
-                if (topic is long topicId)
-                {
-                    List<long> topics = [topicId, .. await TopicMatching.LinkedAsync(uow, topicId)];
-                    List<string> keys = [.. topics.Select(t => t.ToString(CultureInfo.InvariantCulture))];
-                    query = query.Where(TopicMatching.TopicIn<PastPaper>(nameof(PastPaper.CoreTopicIds), keys));
-                }
-                else
-                {
-                    var filterId = Number(search, "lesson") ?? Number(search, "base") ?? Number(search, "section");
-                    var imported = filterId is long id ? await TopicMatching.ImportedTopicsAsync(uow, id) : [];
-                    List<string?> importedKeys = [.. imported.Select(t => t.ToString(CultureInfo.InvariantCulture))];
-
-                    var own = query;
-                    if (Number(search, "lesson") is long lesson)
-                    {
-                        own = own.Where(t => t.CoreSubjectId == lesson);
-                    }
-                    else
-                    {
-                        if (Number(search, "section") is long section)
-                        {
-                            own = own.Where(t => t.CoreBoardId == section);
-                        }
-
-                        if (Number(search, "course") is long course)
-                        {
-                            own = own.Where(t => t.CoreCourseId == course);
-                        }
-
-                        if (Number(search, "base") is long grade)
-                        {
-                            own = own.Where(t => t.CoreGradeId == grade);
-                        }
-                    }
-
-                    query = importedKeys.Count > 0 ? own.Union(query.Where(t => importedKeys.Contains(t.CoreTopicIds!))) : own;
-                }
+                query = query.Where(topic is long topicId ? TopicMatching.TopicIn<PastPaper>(nameof(PastPaper.CoreTopicIds), [topicId.ToString(CultureInfo.InvariantCulture)]) : OwnPlace(search));
             }
 
             if (Number(search, "test_type") is long paperType)

@@ -19,25 +19,11 @@ namespace GamaEdtech.Application.Service
     /// </summary>
     internal static class CurriculumLinking
     {
-        /// <summary>Added by the search (never taken from a visitor: it is not one of the search's query keys),
-        /// so the content sources use the curriculum model.</summary>
-        internal const string Flag = "_curriculum";
-
         /// <summary>A list's plan: the board's own topic keys when a topic is chosen, and the linked groups in order.</summary>
         internal sealed record Plan(IReadOnlyList<string> OwnTopicKeys, IReadOnlyList<Group> Groups);
 
         /// <summary>One linked group: its source (<see cref="CurriculumLinkSource"/>), its board, the topic keys it brings in.</summary>
         internal sealed record Group(string LinkSource, int? BoardLegacyId, IReadOnlyList<string> TopicKeys);
-
-        /// <summary>The query with the flag, so the content sources use the curriculum model.</summary>
-        internal static string Mark(string query)
-        {
-            ArgumentNullException.ThrowIfNull(query);
-            var separator = query.Length == 0 || query.EndsWith('&') || query.EndsWith('?') ? string.Empty : "&";
-            return $"{query}{separator}{Flag}=1";
-        }
-
-        internal static bool IsOn(IReadOnlyDictionary<string, string?> search) => search.GetValueOrDefault(Flag) == "1";
 
         /// <summary>
         /// The plan of a list filtered by a topic, else a subject, else a level, else a board (the lookup ids the search

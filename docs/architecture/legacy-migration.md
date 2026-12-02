@@ -48,6 +48,10 @@ nothing may: data copied from it is owned and edited here.
   by `LegacyId` (`CurriculumLookup`). A topic is a unit by the curriculum's `IsUnit` (gama-api's `**` mark and metadata test
   missed some units, so a few more topics show as units than before); titles lose the leading space many lookup titles had;
   "nv" (no variant) is no longer sent as a variant title; topics have no page range (none had one).
+  Phase 3 (2026-12-02): topic links are the curriculum's only. Searches always follow `CurriculumTopicLinks` (the
+  `_curriculum` query flag is gone), a place the curriculum doesn't know is only itself, and topic matching reads topics,
+  subjects and titles from the curriculum and writes only `CurriculumTopicLinks`; `LegacyTaxonomyRelations` is no longer
+  read or written.
   Phase 2 (2026-12-02): the website's lists come from the curriculum too ("Lookup lists" below); the papers on "nv" (7813,
   6,262 on production) are stored as having no variant (migration `LinkResourceTypesToBoards`).
 - **Purchases made on gama-api** (`LegacyPastPaperPurchases`): copied before the shutdown, for buyers who don't have an
