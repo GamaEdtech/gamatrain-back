@@ -1,6 +1,5 @@
 namespace GamaEdtech.Application.Service
 {
-    using System.Globalization;
     using System.Linq;
     using System.Linq.Expressions;
 
@@ -19,11 +18,13 @@ namespace GamaEdtech.Application.Service
     /// </summary>
     internal static class CurriculumLinking
     {
-        /// <summary>A list's plan: the board's own topic keys when a topic is chosen, and the linked groups in order.</summary>
-        internal sealed record Plan(IReadOnlyList<string> OwnTopicKeys, IReadOnlyList<Group> Groups);
+        /// <summary>A list's plan: the board's own topics (curriculum ids: the topic and its chapters) when a topic is chosen,
+        /// and the linked groups in order.</summary>
+        internal sealed record Plan(IReadOnlyList<int> OwnTopicIds, IReadOnlyList<Group> Groups);
 
-        /// <summary>One linked group: its source (<see cref="CurriculumLinkSource"/>), its board, the topic keys it brings in.</summary>
-        internal sealed record Group(string LinkSource, int? BoardLegacyId, IReadOnlyList<string> TopicKeys);
+        /// <summary>One linked group: its source (<see cref="CurriculumLinkSource"/>), its board's old id, the curriculum topics
+        /// it brings in.</summary>
+        internal sealed record Group(string LinkSource, int? BoardLegacyId, IReadOnlyList<int> TopicIds);
 
         /// <summary>
         /// The plan of a list filtered by a topic, else a subject, else a level, else a board (the lookup ids the search
@@ -99,26 +100,55 @@ namespace GamaEdtech.Application.Service
                 : await links.Where(t => ownIds.Contains(t.TopicId)).Select(t => t.TopicId).Distinct().ToListAsync();
             var resolved = CurriculumLinkRules.Resolve(board.Id, board.IsMaster, ownLinked, edges, scope, order, boards.ToDictionary(t => t.Id, t => t.ListOrder));
 
-            List<int> wanted = [.. resolved.Master, .. resolved.OtherBoards.SelectMany(t => t.TopicIds)];
-            var keys = await topics.Where(t => wanted.Contains(t.Id) && t.LegacyId != null).ToDictionaryAsync(t => t.Id, t => t.LegacyId!.Value.ToString(CultureInfo.InvariantCulture));
-            List<string> ownKeys = [];
-            if (topic is not null)
-            {
-                var ownLegacy = await own.Where(t => t.LegacyId != null).Select(t => t.LegacyId!.Value).ToListAsync();
-                ownKeys = [.. ownLegacy.Select(t => t.ToString(CultureInfo.InvariantCulture))];
-            }
-
+            var ownTopics = topic is null ? [] : await own.Select(t => t.Id).ToListAsync();
             List<Group> groups = [];
             var master = boards.Find(t => t.IsMaster);
             if (resolved.Master.Count > 0)
             {
-                groups.Add(new(CurriculumLinkSource.Master, master?.LegacyId, [.. resolved.Master.Where(keys.ContainsKey).Select(t => keys[t])]));
+                groups.Add(new(CurriculumLinkSource.Master, master?.LegacyId, [.. resolved.Master]));
             }
 
-            groups.AddRange(resolved.OtherBoards.Select(t => new Group(CurriculumLinkSource.OtherBoard, boards.Find(b => b.Id == t.BoardId)?.LegacyId,
-                [.. t.TopicIds.Where(keys.ContainsKey).Select(id => keys[id])])));
-            return new(ownKeys, [.. groups.Where(t => t.TopicKeys.Count > 0)]);
+            groups.AddRange(resolved.OtherBoards.Select(t => new Group(CurriculumLinkSource.OtherBoard, boards.Find(b => b.Id == t.BoardId)?.LegacyId, [.. t.TopicIds])));
+            return new(ownTopics, [.. groups.Where(t => t.TopicIds.Count > 0)]);
         }
+
+        /// <summary>A place filter's curriculum rows: the board, level and syllabus the request's old ids name. <c>None</c> when
+        /// one it names doesn't exist (or a course is asked for: there are none), so nothing matches.</summary>
+        internal sealed record Place(int? Board, int? Level, int? Syllabus, bool None);
+
+        /// <summary>The old ids of a place filter (the API's <c>section</c>, <c>base</c>, <c>lesson</c>, <c>course</c>) as
+        /// curriculum rows; the API edge's translation, so content is filtered on its curriculum keys.</summary>
+        internal static async Task<Place> PlaceAsync(IUnitOfWork uow, long? section, long? grade, long? lesson, long? course)
+        {
+            static int? Legacy(long? id) => id is > 0 and <= int.MaxValue ? (int)id.Value : null;
+            int? board = null, level = null, syllabus = null;
+            var none = course is > 0;
+            if (Legacy(lesson) is int s)
+            {
+                syllabus = await uow.GetRepository<CurriculumSyllabus, int>().GetManyQueryable(t => t.LegacyId == s).OrderBy(t => t.Id).Select(t => (int?)t.Id).FirstOrDefaultAsync();
+                none |= syllabus is null;
+            }
+
+            if (Legacy(grade) is int g)
+            {
+                level = await uow.GetRepository<CurriculumQualification, int>().GetManyQueryable(t => t.LegacyId == g).OrderBy(t => t.Id).Select(t => (int?)t.Id).FirstOrDefaultAsync();
+                none |= level is null;
+            }
+
+            if (Legacy(section) is int b)
+            {
+                board = await uow.GetRepository<CurriculumBoard, int>().GetManyQueryable(t => t.LegacyId == b).OrderBy(t => t.Id).Select(t => (int?)t.Id).FirstOrDefaultAsync();
+                none |= board is null;
+            }
+
+            return new(board, level, syllabus, none);
+        }
+
+        /// <summary>The curriculum rows of an old id in a list whose rows each keep it (a paper type is one row per syllabus, a
+        /// variant one option per board): every one of them, empty when there is none.</summary>
+        internal static async Task<List<int>> RowsOfAsync<T>(IUnitOfWork uow, long legacyId, Expression<Func<T, bool>> byLegacyId, Expression<Func<T, int>> id)
+            where T : class, Common.DataAccess.Entities.IEntity<T, int> =>
+            legacyId is > 0 and <= int.MaxValue ? await uow.GetRepository<T, int>().GetManyQueryable(byLegacyId).Select(id).ToListAsync() : [];
 
         /// <summary>A row's place in a linked list: 0 for the board's own, then 1, 2... for each group in order.</summary>
         internal static Expression<Func<T, int>> Rank<T>(Expression<Func<T, bool>> own, IReadOnlyList<Expression<Func<T, bool>>> groups)

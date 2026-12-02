@@ -725,7 +725,8 @@ namespace GamaEdtech.Test.Application
                 }
 
                 var saved = base.SaveChanges();
-                return LinkMirroredParents() ? saved + base.SaveChanges() : saved;
+                saved += LinkMirroredParents() ? base.SaveChanges() : 0;
+                return Rekey() ? saved + base.SaveChanges() : saved;
             }
 
             public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
@@ -743,7 +744,57 @@ namespace GamaEdtech.Test.Application
                 }
 
                 var saved = await base.SaveChangesAsync(cancellationToken);
-                return LinkMirroredParents() ? saved + await base.SaveChangesAsync(cancellationToken) : saved;
+                saved += LinkMirroredParents() ? await base.SaveChangesAsync(cancellationToken) : 0;
+                return Rekey() ? saved + await base.SaveChangesAsync(cancellationToken) : saved;
+            }
+
+            /// <summary>Content saved together with the lookup items it uses got no curriculum keys (the curriculum rows were made
+            /// in the same save): it is saved again, so the context's save writes them, as it does for content saved later.</summary>
+            private bool Rekey()
+            {
+                if (!MirrorLookupsToCurriculum)
+                {
+                    return false;
+                }
+
+                var changed = false;
+                void Touch(object entity, params string[] fields)
+                {
+                    var entry = Entry(entity);
+                    foreach (var field in fields)
+                    {
+                        entry.Property(field).IsModified = true;
+                    }
+
+                    changed = true;
+                }
+
+                foreach (var paper in Set<PastPaper>().Where(t => t.CurriculumSyllabusId == null && t.CoreSubjectId > 0).ToList())
+                {
+                    Touch(paper, nameof(PastPaper.CoreSubjectId), nameof(PastPaper.CoreTopicIds));
+                }
+
+                foreach (var tutorial in Set<Tutorial>().Where(t => t.CurriculumSyllabusId == null && t.CoreSubjectId > 0).ToList())
+                {
+                    Touch(tutorial, nameof(Tutorial.CoreSubjectId), nameof(Tutorial.CoreTopicIds));
+                }
+
+                foreach (var exam in Set<Exam>().Where(t => t.CurriculumSyllabusId == null && t.CoreSubjectId > 0).ToList())
+                {
+                    Touch(exam, nameof(Exam.CoreSubjectId), nameof(Exam.CoreTopicIds));
+                }
+
+                foreach (var question in Set<ExamQuestion>().Where(t => t.CurriculumSyllabusId == null && t.CoreSubjectId > 0).ToList())
+                {
+                    Touch(question, nameof(ExamQuestion.CoreSubjectId), nameof(ExamQuestion.CoreTopicIds));
+                }
+
+                foreach (var file in Set<PastPaperFile>().Where(t => t.CurriculumDocumentTypeId == null && t.CoreTypeId > 0).ToList())
+                {
+                    Touch(file, nameof(PastPaperFile.CoreTypeId));
+                }
+
+                return changed;
             }
 
             /// <summary>Puts the mirrored grades, subjects and topics under the rows of their lookup items' parents (a board, a

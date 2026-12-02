@@ -94,7 +94,8 @@ namespace GamaEdtech.Test.Curriculum
             await CopyAsync();
             var uow = serviceProvider.GetRequiredService<IUnitOfWorkProvider>().CreateUnitOfWork();
             var tutorials = await CurriculumLinking.PlanAsync(uow, CurriculumContentTab.Tutorials, null, null, null, 11);
-            Assert.Equal([(CurriculumLinkSource.Master, "21")], tutorials!.Groups.SelectMany(t => t.TopicKeys.Select(k => (t.LinkSource, k))));
+            var gamaTopic = context.Set<CurriculumTopic>().Single(t => t.LegacyId == 21).Id;
+            Assert.Equal([(CurriculumLinkSource.Master, gamaTopic)], tutorials!.Groups.SelectMany(t => t.TopicIds.Select(k => (t.LinkSource, k))));
 
             // Past papers are the board's own by default.
             var papers = await CurriculumLinking.PlanAsync(uow, CurriculumContentTab.PastPapers, null, null, null, 11);
