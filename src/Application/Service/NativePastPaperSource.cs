@@ -1021,7 +1021,7 @@ namespace GamaEdtech.Application.Service
                 // mark scheme by the paper's too).
                 var pages = PastPaperTypePrices.Pages(file.Kind, file.PageCount, file.Length, questionPages);
                 var price = context.TypePrices.Price(context.BasePrices, file.Kind, file.CoreTypeId, Extension(file.Path), pages,
-                    paper.RefereeScore, paper.PriceMultiplier, null);
+                    paper.RefereeScore, paper.PriceMultiplier);
                 files.Add(new JsonObject
                 {
                     ["id"] = file.Id,

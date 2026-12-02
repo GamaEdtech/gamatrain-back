@@ -218,11 +218,11 @@ namespace GamaEdtech.Test.Curriculum
                 new(() => NullLogger<CurriculumCopyService>.Instance)).CopyAsync();
             var uow = serviceProvider.GetRequiredService<IUnitOfWorkProvider>().CreateUnitOfWork();
 
-            // Nothing set: a question paper is the paper's multiplier, an extra file its old lookup item's (free at 0), else 1.
+            // Nothing set: a question paper is the paper's multiplier, an extra file 1 (its type's own, which the copy took
+            // from the old lookup item, when it has one).
             var prices = await PastPaperTypePrices.LoadAsync(uow);
-            Assert.Equal((1.5m, 1.5m, 1m, 0m, 0.5m), (prices.Multiplier(PastPaperFileKind.Question, null, 1.5m, null), prices.Multiplier(PastPaperFileKind.Answer, null, 1.5m, null),
-                prices.Multiplier(PastPaperFileKind.Extra, 6351, 1.5m, null), prices.Multiplier(PastPaperFileKind.Extra, 6351, 1.5m, """{"price_multiplier":"0"}"""),
-                prices.Multiplier(PastPaperFileKind.Extra, 999, 1.5m, """{"price_multiplier":0.5}""")));
+            Assert.Equal((1.5m, 1.5m, 1m, 1m), (prices.Multiplier(PastPaperFileKind.Question, null, 1.5m), prices.Multiplier(PastPaperFileKind.Answer, null, 1.5m),
+                prices.Multiplier(PastPaperFileKind.Extra, 6351, 1.5m), prices.Multiplier(PastPaperFileKind.Extra, 999, 1.5m)));
 
             // The mark scheme at 2 and the insert at 0.5: each file follows its own type, the main ones the paper's too.
             foreach (var (code, multiplier) in new[] { ("ms", 2m), ("in", 0.5m) })
@@ -233,8 +233,8 @@ namespace GamaEdtech.Test.Curriculum
 
             _ = await context.SaveChangesAsync();
             prices = await PastPaperTypePrices.LoadAsync(uow);
-            Assert.Equal((1.5m, 3m, 0.5m), (prices.Multiplier(PastPaperFileKind.Question, null, 1.5m, null), prices.Multiplier(PastPaperFileKind.Answer, null, 1.5m, null),
-                prices.Multiplier(PastPaperFileKind.Extra, 6351, 1.5m, null)));
+            Assert.Equal((1.5m, 3m, 0.5m), (prices.Multiplier(PastPaperFileKind.Question, null, 1.5m), prices.Multiplier(PastPaperFileKind.Answer, null, 1.5m),
+                prices.Multiplier(PastPaperFileKind.Extra, 6351, 1.5m)));
         }
 
         [Fact]
@@ -247,7 +247,7 @@ namespace GamaEdtech.Test.Curriculum
 
             // No base price yet: the format's, as before (50 * sqrt(4) * 2 / 10 = 20; the Word file 40).
             var prices = await PastPaperTypePrices.LoadAsync(uow);
-            Assert.Equal((20, 40), (prices.Price(formats, PastPaperFileKind.Question, null, "pdf", 4, 4, 1, null), prices.Price(formats, PastPaperFileKind.QuestionWord, null, "docx", 4, 4, 1, null)));
+            Assert.Equal((20, 40), (prices.Price(formats, PastPaperFileKind.Question, null, "pdf", 4, 4, 1), prices.Price(formats, PastPaperFileKind.QuestionWord, null, "docx", 4, 4, 1)));
 
             // The Word file is its own type, and with base prices a file's format no longer matters.
             Assert.Contains(context.Set<CurriculumDocumentType>(), t => t.Code == "qpw");
@@ -258,8 +258,10 @@ namespace GamaEdtech.Test.Curriculum
 
             _ = await context.SaveChangesAsync();
             prices = await PastPaperTypePrices.LoadAsync(uow);
-            Assert.Equal((30, 60, 0), (prices.Price(formats, PastPaperFileKind.Question, null, "pdf", 4, 4, 1, null), prices.Price(formats, PastPaperFileKind.QuestionWord, null, "docx", 4, 4, 1, null),
-                prices.Price(formats, PastPaperFileKind.Extra, 6351, "pdf", 4, 4, 1, """{"price_multiplier":"0"}""")));
+            // An extra file type with no multiplier of its own is priced at 1, by its format (the old lookup item's metadata is
+            // no longer read).
+            Assert.Equal((30, 60, 20), (prices.Price(formats, PastPaperFileKind.Question, null, "pdf", 4, 4, 1), prices.Price(formats, PastPaperFileKind.QuestionWord, null, "docx", 4, 4, 1),
+                prices.Price(formats, PastPaperFileKind.Extra, 6351, "pdf", 4, 4, 1)));
         }
 
         [Theory]

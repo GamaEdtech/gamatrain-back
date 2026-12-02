@@ -48,6 +48,12 @@ nothing may: data copied from it is owned and edited here.
   by `LegacyId` (`CurriculumLookup`). A topic is a unit by the curriculum's `IsUnit` (gama-api's `**` mark and metadata test
   missed some units, so a few more topics show as units than before); titles lose the leading space many lookup titles had;
   "nv" (no variant) is no longer sent as a variant title; topics have no page range (none had one).
+  Phase 4 (2026-12-02): writes and checks read the curriculum too. Exam and tutorial admin check that a board, grade,
+  subject and topic exist (and name them) by old id in the curriculum, a teacher's paper takes `IsPaper` from the
+  curriculum's paper or resource type, paper detection matches boards, grades, subjects, paper types, variants and extra
+  file types against the curriculum's lists, and pricing no longer falls back to an old lookup item's
+  `price_multiplier` (every extra file type has its own on production). A tutorial's `TopicOrder` is its last topic's
+  place in the curriculum list (migration `RenumberTutorialTopicOrder`).
   Phase 3 (2026-12-02): topic links are the curriculum's only. Searches always follow `CurriculumTopicLinks` (the
   `_curriculum` query flag is gone), a place the curriculum doesn't know is only itself, and topic matching reads topics,
   subjects and titles from the curriculum and writes only `CurriculumTopicLinks`; `LegacyTaxonomyRelations` is no longer

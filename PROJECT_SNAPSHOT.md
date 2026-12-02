@@ -105,6 +105,9 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **Admin checks, detection and pricing from the curriculum (2026-12-02).** Exam/tutorial admin validation and names,
+  the teacher paper save, paper detection and file pricing read only the curriculum; tutorials' `TopicOrder` renumbered
+  to curriculum places. Route 1, phase 4.
 - **Topic links only from the curriculum (2026-12-02).** Paper, exam and tutorial searches always follow
   `CurriculumTopicLinks`; topic matching (admin and the matcher bot) reads the curriculum and writes only its links;
   `LegacyTaxonomyRelations` is no longer used. Route 1, phase 3.

@@ -681,9 +681,8 @@ namespace GamaEdtech.Application.Service
             }
 
             List<int> ids = [.. wanted.Select(t => t.Id)];
-            var kinds = await uow.GetRepository<LegacyTaxonomyItem, int>().GetManyQueryable(t => ids.Contains(t.Id) && !t.IsDeleted)
-                .Select(t => new { t.Id, t.Kind }).ToDictionaryAsync(t => t.Id, t => t.Kind);
-            return wanted.All(t => kinds.TryGetValue(t.Id, out var kind) && kind == t.Kind);
+            var items = await CurriculumLookup.LoadAsync(uow, ids);
+            return wanted.All(t => items.TryGetValue(t.Id, out var item) && item.Kind == t.Kind);
         }
 
         private sealed record Names(IReadOnlyDictionary<int, string?> Types, IReadOnlyDictionary<long, string> Owners);
@@ -702,8 +701,7 @@ namespace GamaEdtech.Application.Service
             }
 
             List<int> typeIds = [.. ids];
-            var types = await uow.GetRepository<LegacyTaxonomyItem, int>().GetManyQueryable(t => typeIds.Contains(t.Id))
-                .Select(t => new { t.Id, t.Title }).ToDictionaryAsync(t => t.Id, t => t.Title);
+            var types = (await CurriculumLookup.LoadAsync(uow, typeIds)).ToDictionary(t => t.Key, t => t.Value.Title);
             List<long> ownerIds = [.. exams.Select(t => t.OwnerUserId).Concat(questions.Select(t => t.OwnerUserId)).OfType<long>().Distinct()];
             var owners = await uow.GetRepository<ApplicationUser>().GetManyQueryable(t => ownerIds.Contains(t.Id))
                 .Select(t => new { t.Id, t.FirstName, t.LastName, t.UserName })

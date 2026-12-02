@@ -755,7 +755,7 @@ namespace GamaEdtech.Test.Application
                     return false;
                 }
 
-                var parents = Set<LegacyTaxonomyItem>().AsNoTracking().Where(t => t.Kind == 2 || t.Kind == 4 || t.Kind == 11).ToDictionary(t => t.Id, t => t.Parent ?? string.Empty);
+                var parents = Set<LegacyTaxonomyItem>().AsNoTracking().Where(t => t.Kind == 2 || t.Kind == 4 || t.Kind == 6 || t.Kind == 11).ToDictionary(t => t.Id, t => t.Parent ?? string.Empty);
                 int? Of<T>(int? legacyId, Func<T, int?> legacy, Func<T, int> id)
                     where T : class
                 {
@@ -787,6 +787,37 @@ namespace GamaEdtech.Test.Application
                     if (Of<Domain.Entity.Curriculum.CurriculumSyllabus>(topic.LegacyId, t => t.LegacyId, t => t.Id) is int subject)
                     {
                         (topic.SyllabusId, changed) = (subject, true);
+                    }
+                }
+
+                // A paper type goes under a syllabus of its board; a resource type is offered by each of its boards.
+                foreach (var paper in Set<Domain.Entity.Curriculum.CurriculumPaper>().Where(t => t.SyllabusId == 0).ToList())
+                {
+                    var board = Of<Domain.Entity.Curriculum.CurriculumBoard>(paper.LegacyId, t => t.LegacyId, t => t.Id);
+                    var syllabus = board is null ? null : (from q in Set<Domain.Entity.Curriculum.CurriculumQualification>().AsEnumerable()
+                                                           where q.BoardId == board
+                                                           join y in Set<Domain.Entity.Curriculum.CurriculumSyllabus>().AsEnumerable() on q.Id equals y.QualificationId
+                                                           orderby y.Id
+                                                           select (int?)y.Id).FirstOrDefault();
+                    if (syllabus is int id)
+                    {
+                        (paper.SyllabusId, changed) = (id, true);
+                    }
+                }
+
+                var offered = Set<Domain.Entity.Curriculum.CurriculumBoardResourceType>().AsEnumerable().Select(t => (t.BoardId, t.ResourceTypeId)).ToHashSet();
+                foreach (var resource in Set<Domain.Entity.Curriculum.CurriculumResourceType>().Where(t => t.LegacyId != null).ToList())
+                {
+                    foreach (var key in parents.GetValueOrDefault(resource.LegacyId!.Value, string.Empty).Split('+', StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        var board = int.TryParse(key, System.Globalization.CultureInfo.InvariantCulture, out var legacy)
+                            ? Set<Domain.Entity.Curriculum.CurriculumBoard>().AsEnumerable().FirstOrDefault(t => t.LegacyId == legacy)?.Id
+                            : null;
+                        if (board is int boardId && offered.Add((boardId, resource.Id)))
+                        {
+                            _ = Set<Domain.Entity.Curriculum.CurriculumBoardResourceType>().Add(new() { BoardId = boardId, ResourceTypeId = resource.Id });
+                            changed = true;
+                        }
                     }
                 }
 

@@ -89,7 +89,10 @@ Admin / Tutorials), manage the tutorials.
 - **List and edit form**: any status, filters by status, board, grade, subject, topic, owner and text (title,
   description, keywords, or the id); the edit form gets the HTML with gama-api's image links on this backend's storage.
 - **Saving** (gama-api's rules): title, content, board and subject are required; the board, grade, subject and topics must
-  exist in the types copy; topics are stored as gama-api does (`id+id`) and the order is the last topic's list order. The
+  exist in the curriculum (looked up by old id since 2026-12-02); topics are stored as gama-api does (`id+id`) and the order
+  (`TopicOrder`) is the last topic's place in its subject's list (a unit, then its chapters, from 1). The migration
+  `RenumberTutorialTopicOrder` numbered every tutorial that way on 2026-12-02; the copied values were gama-api's list order,
+  and some were stale after topics were re-tagged. The
   HTML is sanitized; images are uploaded through `EditorImages` (WebP, public storage), never embedded. The description is
   the content's `h2`/`h3` headings joined by " | " (gama-api's `description_gen`, which the page description lists) unless
   one is given. gama-api's old editor conversions (Bootstrap panels to Semantic UI) are not kept: the editor no longer

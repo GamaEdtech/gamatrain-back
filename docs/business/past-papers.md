@@ -262,10 +262,11 @@ to confirm (`IPastPaperDetectService`). The upload answer's item gets `detected`
   an extra file type item matched by a word of its title); none of these is the question paper (`fileRole`). The kind is
   only a suggestion the user sees and can change; an extra file's price follows its type's multiplier as always.
 - **What paper it is** (the question PDF, `kind=pdf`): a Cambridge cover's component code (`9700/11`: paper 1, variant 1;
-  `3248/01`: paper 1, no variant `nv`), session (`May/June 2025`: year 2025, month 6; February/March is 3,
+  `3248/01`: paper 1, no variant), session (`May/June 2025`: year 2025, month 6; February/March is 3,
   October/November 11) and level ("AS & A Level", "IGCSE", "(9–1)", "O Level"). The code finds the subject (its title ends
   in "(9700)") under the board's grades, which also gives the grade; "Paper N" is the board's classification item of that
-  title its papers use most (a board has several); the variant is the variant item of that title. The title follows the
+  title its papers use most (a board has several); the variant is the variant item of that title. Since 2026-12-02 every
+  list is the curriculum's by old id (the same rows as `Search/types`); "nv" has no row, so no variant is filled. The title follows the
   site's form: `Biology 9700/11 May June 2025`. `source` is `pattern`.
 - **Our predicted papers** print their code without a variant (`Biology 0610/5`: paper 5, no variant) or with no slash
   (`Physics Paper 1 ... 0625`): a Cambridge page with "Paper N" and a 4-digit number that is a subject's code (years are
@@ -335,7 +336,7 @@ files are one list: the question paper is `qp`, its Word file `qpw`, the mark sc
 ```
 price = round10(base(type) * sqrt(pages) * factor(referee score) / 10 * multiplier)
 multiplier: question paper, Word file, mark scheme = the paper's PriceMultiplier * their type's (empty is 1)
-            extra file = its type's (empty: its lookup item's price_multiplier, else 1)
+            extra file = its type's (empty is 1; until 2026-12-02, its old lookup item's price_multiplier)
 ```
 
 - **Base price** (`CurriculumDocumentTypes.BasePrice`, 0-100000, 0 is free). The migration `AddDocumentTypeBasePrice`
