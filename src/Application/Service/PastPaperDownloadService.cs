@@ -173,9 +173,16 @@ namespace GamaEdtech.Application.Service
             var extension = System.IO.Path.GetExtension(file.Path)?.TrimStart('.');
             var typePrices = await PastPaperTypePrices.LoadAsync(uow);
 
+            string? metadata = null;
+            if (file.Kind == PastPaperFileKind.Extra)
+            {
+                var typeId = file.CoreTypeId ?? 0;
+                metadata = await uow.GetRepository<LegacyTaxonomyItem, int>().GetManyQueryable(t => t.Id == typeId).Select(t => t.Metadata).FirstOrDefaultAsync();
+            }
+
             var questionPages = paper.Files?.FirstOrDefault(t => t.Kind == PastPaperFileKind.Question && t.Size > 0)?.PageCount;
             var pages = PastPaperTypePrices.Pages(file.Kind, file.PageCount, file.Length, questionPages);
-            return typePrices.Price(basePrices, file.Kind, file.CoreTypeId, extension, pages, paper.RefereeScore, paper.PriceMultiplier, null);
+            return typePrices.Price(basePrices, file.Kind, file.CoreTypeId, extension, pages, paper.RefereeScore, paper.PriceMultiplier, metadata);
         }
 
         private static Task<bool> IsAdminAsync(IUnitOfWork uow, long userId) =>
