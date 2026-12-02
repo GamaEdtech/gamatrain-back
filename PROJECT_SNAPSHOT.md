@@ -105,6 +105,9 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **Topic links only from the curriculum (2026-12-02).** Paper, exam and tutorial searches always follow
+  `CurriculumTopicLinks`; topic matching (admin and the matcher bot) reads the curriculum and writes only its links;
+  `LegacyTaxonomyRelations` is no longer used. Route 1, phase 3.
 - **Website lists from the curriculum (2026-12-02).** `Search/types` (boards, grades, subjects, topics, classifications,
   exam types, extra file types, variants), the tutorial lesson tree and the dashboard's subjects read the curriculum by old
   id; a board's resource types are a new link table (`CurriculumBoardResourceTypes`); "nv" papers have no variant. Route 1,

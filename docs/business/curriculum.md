@@ -198,7 +198,8 @@ Dropping the old tables is a separate change (see `docs/architecture/legacy-migr
 
 - **Exact or partial.** A reviewer approves a match as `Exact` (the default; lists bring in each other's content) or
   `Partial` (only "related" on a page): `POST admin/topicmatches/{id}/approve?kind=`. The kind is stored on the match
-  (`TopicMatches.Kind`). Only an exact approval also writes gama-api's kind of link (`LegacyTaxonomyRelations`).
+  (`TopicMatches.Kind`). Until 2026-12-02 an exact approval also wrote gama-api's kind of link (`LegacyTaxonomyRelations`);
+  since then only the curriculum's link is written, and the lists read nothing else.
 - **The curriculum's link follows at once.** Approving creates the `CurriculumTopicLinks` row with the match's kind, and
   taking it back removes it, before the write switch too; the copy never makes a pair twice.
 - **The subjects compared come from the model.** A GAMA syllabus is compared

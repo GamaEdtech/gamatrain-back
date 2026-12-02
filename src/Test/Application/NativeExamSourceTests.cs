@@ -212,8 +212,7 @@ namespace GamaEdtech.Test.Application
             Assert.Equal(["2540"], (await source.SearchExamsAsync("test_id=77448")).Data!["list"]!.AsArray().Select(t => (string?)t!["id"]));
 
             // A topic search also takes the exams of a topic linked from another board.
-            _ = context.Set<LegacyTaxonomyRelation>().Add(new() { Id = 1, FromId = Cells, ToId = OtherBoardCells, SyncDate = DateTimeOffset.UtcNow });
-            _ = await context.SaveChangesAsync();
+            await CurriculumLinkTestData.LinkAsync(context, Cells, OtherBoardCells, 7000);
             Assert.Equal(["2540", "2542"], (await source.SearchExamsAsync($"topic={Cells}")).Data!["list"]!.AsArray().Select(t => (string?)t!["id"]));
         }
 
