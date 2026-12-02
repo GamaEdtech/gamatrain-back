@@ -162,9 +162,16 @@ namespace GamaEdtech.Test.Curriculum
             Assert.Equal(2, context.Set<SchoolQualification>().Count());
             Assert.Equal(native.Id, context.Set<SchoolQualification>().Single(t => t.BoardId != gama).LegacySchoolBoardId);
 
-            // Read back in the boards' order, by code, with the native id where there is one.
+            // Read back in the boards' order, by code, with the native id where there is one, and whether each is on (the
+            // school page links only those to their search page).
+            foreach (var board in context.Set<CurriculumBoard>())
+            {
+                board.IsEnabled = board.LegacyId == 6627;
+            }
+
+            _ = await context.SaveChangesAsync();
             var boards = await CurriculumMirror.SchoolBoardsAsync(uow, 5);
-            Assert.Equal([(6627, 3), (7131, 0)], boards.Select(t => (t.Code!.Value, t.Id)));
+            Assert.Equal([(6627, 3, true), (7131, 0, false)], boards.Select(t => (t.Code!.Value, t.Id, t.IsEnabled)));
 
             // And the school list finds the school by either board's code.
             _ = Assert.Single(context.Set<School>().Where(new Domain.Specification.School.BoardCodeContainsSpecification([7131]).Expression()));

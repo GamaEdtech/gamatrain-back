@@ -304,6 +304,7 @@ namespace GamaEdtech.Presentation.Api.Controllers
                 Icon = t.Icon,
                 Code = t.Code,
                 Title = t.Title,
+                IsEnabled = t.IsEnabled,
             }),
             CountryRank = dto.CountryRank,
             StateRank = dto.StateRank,
