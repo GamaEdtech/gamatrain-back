@@ -50,8 +50,20 @@ namespace GamaEdtech.Application.Service
         /// <summary>A board's lookup item.</summary>
         internal static async Task MirrorBoardAsync(IUnitOfWork uow, CurriculumBoard board)
         {
+            // A save that failed after writing the lookup item (a name too long for the native row, until 2026-12-02) left
+            // that item linked to no board: the next save takes it back instead of adding another.
+            board.LegacyId ??= await UnlinkedBoardItemAsync(uow, board.Name!);
             board.LegacyId = await UpsertAsync(uow, board.LegacyId, LegacyTaxonomyKinds.Board, board.Name!, string.Empty, board.ListOrder);
             await MirrorNativeBoardAsync(uow, board);
+        }
+
+        /// <summary>The newest board lookup item with exactly this title that no curriculum board points at, or null.</summary>
+        private static Task<int?> UnlinkedBoardItemAsync(IUnitOfWork uow, string title)
+        {
+            var linked = uow.GetRepository<CurriculumBoard, int>().GetManyQueryable(t => t.LegacyId != null).Select(t => t.LegacyId!.Value);
+            return uow.GetRepository<LegacyTaxonomyItem, int>()
+                .GetManyQueryable(t => t.Kind == LegacyTaxonomyKinds.Board && t.Title == title && !linked.Contains(t.Id))
+                .OrderByDescending(t => t.Id).Select(t => (int?)t.Id).FirstOrDefaultAsync();
         }
 
         /// <summary>The board's row in the native <c>Boards</c> list (by its code, the lookup id), which old school rows and old

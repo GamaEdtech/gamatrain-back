@@ -23,7 +23,7 @@ namespace GamaEdtech.Domain.Entity
         public int? Code { get; set; }
 
         [Column(nameof(Title), DataType.UnicodeString)]
-        [StringLength(50)]
+        [StringLength(200)]
         [Required]
         public string? Title { get; set; }
 
