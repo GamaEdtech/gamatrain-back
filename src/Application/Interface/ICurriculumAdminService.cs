@@ -18,6 +18,7 @@ namespace GamaEdtech.Application.Interface
         Task<ResultData<IReadOnlyList<CurriculumBoardDto>>> GetBoardsAsync();
         Task<ResultData<CurriculumBoardDetailDto>> GetBoardAsync(int id);
         Task<ResultData<int>> SaveBoardAsync([NotNull] CurriculumBoardDto board, long userId);
+        Task<ResultData<bool>> ReorderBoardsAsync([NotNull] IReadOnlyList<int> boardIds, long userId);
         Task<ResultData<bool>> DeleteBoardAsync(int id);
         Task<ResultData<bool>> SaveBoardFiltersAsync(int boardId, [NotNull] IReadOnlyList<CurriculumBoardFilterDto> filters);
         Task<ResultData<bool>> SaveBoardLinksAsync(int boardId, [NotNull] CurriculumBoardLinksDto links);

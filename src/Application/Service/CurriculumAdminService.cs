@@ -121,7 +121,10 @@ namespace GamaEdtech.Application.Service
             entity.IsMaster = board.IsMaster;
             entity.IsDefault = board.IsDefault;
             entity.IsEnabled = board.IsEnabled;
-            entity.ListOrder = board.ListOrder;
+            // A new board with no order of its own goes after the last one, so boards added later (the school bots' too) end the list.
+            entity.ListOrder = board.Id == 0 && board.ListOrder == 0
+                ? ((await repository.GetManyQueryable().MaxAsync(t => (int?)t.ListOrder)) ?? -1) + 1
+                : board.ListOrder;
             entity.CodeTemplate = Trim(board.CodeTemplate);
             entity.LanguageId = board.LanguageId;
             Touch(entity, board.Id, userId, repository);
@@ -130,6 +133,38 @@ namespace GamaEdtech.Application.Service
             _ = await uow.SaveChangesAsync();
 
             return Ok(entity.Id);
+        });
+
+        public Task<ResultData<bool>> ReorderBoardsAsync([NotNull] IReadOnlyList<int> boardIds, long userId) => RunAsync(async uow =>
+        {
+            // The whole list, so two admins' orders can't interleave and no board is left with an old number among the new ones.
+            var repository = uow.GetRepository<CurriculumBoard, int>();
+            var boards = await repository.GetManyQueryable(tracking: true).ToListAsync();
+            if (boardIds.Count != boards.Count || boardIds.Distinct().Count() != boardIds.Count || boardIds.Any(id => !boards.Exists(t => t.Id == id)))
+            {
+                return Refused<bool>("Send every board once, in the new order.", "boardIds");
+            }
+
+            var now = DateTimeOffset.UtcNow;
+            for (var i = 0; i < boardIds.Count; i++)
+            {
+                var board = boards.Find(t => t.Id == boardIds[i])!;
+                if (board.ListOrder != i)
+                {
+                    (board.ListOrder, board.LastModifyDate, board.LastModifyUserId) = (i, now, userId);
+                }
+            }
+
+            // Their lookup items keep the same order (lists still read by the old ids, and the copy reads the order back).
+            var orders = boards.Where(t => t.LegacyId != null).ToDictionary(t => t.LegacyId!.Value, t => t.ListOrder);
+            List<int> legacyIds = [.. orders.Keys];
+            foreach (var item in await uow.GetRepository<Domain.Entity.LegacyTaxonomyItem, int>().GetManyQueryable(t => legacyIds.Contains(t.Id), tracking: true).ToListAsync())
+            {
+                item.ListOrder = orders[item.Id];
+            }
+
+            _ = await uow.SaveChangesAsync();
+            return Ok(true);
         });
 
         public Task<ResultData<bool>> DeleteBoardAsync(int id) => RunAsync(async uow =>

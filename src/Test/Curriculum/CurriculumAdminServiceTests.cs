@@ -93,6 +93,40 @@ namespace GamaEdtech.Test.Curriculum
         }
 
         [Fact]
+        public async Task ANewBoardWithNoOrderGoesLast()
+        {
+            var admin = Admin();
+            var first = (await admin.SaveBoardAsync(new() { Slug = "zeta", Name = "Zeta", ListOrder = 5 }, AdminId)).Data;
+            var added = (await admin.SaveBoardAsync(new() { Slug = "alpha", Name = "Alpha" }, AdminId)).Data;
+            var placed = (await admin.SaveBoardAsync(new() { Slug = "beta", Name = "Beta", ListOrder = 2 }, AdminId)).Data;
+
+            Assert.Equal([placed, first, added], (await admin.GetBoardsAsync()).Data!.Select(t => t.Id));
+
+            // An edit keeps the order it is given, 0 included.
+            _ = await admin.SaveBoardAsync(new() { Id = added, Slug = "alpha", Name = "Alpha", ListOrder = 0 }, AdminId);
+            Assert.Equal(added, (await admin.GetBoardsAsync()).Data![0].Id);
+        }
+
+        [Fact]
+        public async Task AnAdminSetsTheBoardsOrder()
+        {
+            var admin = Admin();
+            var a = (await admin.SaveBoardAsync(new() { Slug = "a", Name = "A" }, AdminId)).Data;
+            var b = (await admin.SaveBoardAsync(new() { Slug = "b", Name = "B" }, AdminId)).Data;
+            var c = (await admin.SaveBoardAsync(new() { Slug = "c", Name = "C" }, AdminId)).Data;
+
+            Assert.True((await admin.ReorderBoardsAsync([c, a, b], AdminId)).Data);
+            Assert.Equal([c, a, b], (await admin.GetBoardsAsync()).Data!.Select(t => t.Id));
+            var lookup = context.Set<CurriculumBoard>().Single(t => t.Id == c).LegacyId;
+            Assert.Equal(0, context.Set<Domain.Entity.LegacyTaxonomyItem>().Single(t => t.Id == lookup).ListOrder);
+
+            // Every board once, or nothing changes.
+            Assert.Equal(OperationResult.NotValid, (await admin.ReorderBoardsAsync([a, b], AdminId)).OperationResult);
+            Assert.Equal(OperationResult.NotValid, (await admin.ReorderBoardsAsync([a, a, b], AdminId)).OperationResult);
+            Assert.Equal([c, a, b], (await admin.GetBoardsAsync()).Data!.Select(t => t.Id));
+        }
+
+        [Fact]
         public async Task ATabBackAtItsDefaultIsNotStored()
         {
             var admin = Admin();

@@ -52,6 +52,11 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
             return AnswerAsync(() => adminService.Value.SaveBoardAsync(request, User.UserId()));
         }
 
+        /// <summary>Sets the boards' order: every board's id once, first to last. The website's and the admin's lists follow it.</summary>
+        [HttpPut("boards/order"), Produces<ApiResponse<bool>>()]
+        public Task<IActionResult<bool>> ReorderBoards([NotNull, FromBody] IReadOnlyList<int> request) =>
+            AnswerAsync(() => adminService.Value.ReorderBoardsAsync(request, User.UserId()));
+
         /// <summary>Removes a board added here that nothing points at.</summary>
         [HttpDelete("boards/{id:int}"), Produces<ApiResponse<bool>>()]
         public Task<IActionResult<bool>> DeleteBoard([FromRoute] int id) => AnswerAsync(() => adminService.Value.DeleteBoardAsync(id));
