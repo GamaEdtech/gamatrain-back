@@ -47,13 +47,19 @@ namespace GamaEdtech.Test.Curriculum
         }
 
         [Fact]
-        public async Task ContentGetsItsCurriculumKeysAndAgainAfterAChange()
+        public async Task ContentGetsItsCurriculumKeysOnEverySave()
         {
             await CopyAsync();
-            var service = Service();
-            Assert.True((await service.LinkAsync()).Data >= 2);
 
+            // A change of the old ids writes the keys and topics with it.
             var paper = context.Set<PastPaper>().Single(t => t.Id == 1);
+            paper.CoreTopicIds = "11+10";
+            paper.EduMonth = 5;
+            _ = await context.SaveChangesAsync();
+            paper.EduMonth = 6;
+            _ = await context.SaveChangesAsync();
+
+            paper = context.Set<PastPaper>().Single(t => t.Id == 1);
             var syllabus = context.Set<CurriculumSyllabus>().Single(t => t.LegacyId == 2195);
             Assert.Equal(syllabus.Id, paper.CurriculumSyllabusId);
             Assert.Equal(context.Set<CurriculumPaper>().Single().Id, paper.CurriculumPaperId);
@@ -62,13 +68,16 @@ namespace GamaEdtech.Test.Curriculum
             var topics = context.Set<CurriculumTopic>().Where(t => t.LegacyId == 10 || t.LegacyId == 11).Select(t => t.Id).Order().ToList();
             Assert.Equal(topics, context.Set<CurriculumContentTopic>().Where(t => t.ContentKind == CurriculumContentKind.PastPaper && t.ContentId == 1).Select(t => t.TopicId).Order());
 
-            // Nothing new: nothing to do. A change: placed again.
-            Assert.Equal(0, (await service.LinkAsync()).Data);
             paper.CoreTopicIds = "12";
-            paper.LastModifyDate = DateTimeOffset.UtcNow.AddMinutes(1);
             _ = await context.SaveChangesAsync();
-            Assert.Equal(1, (await service.LinkAsync()).Data);
             Assert.Equal([context.Set<CurriculumTopic>().Single(t => t.LegacyId == 12).Id], context.Set<CurriculumContentTopic>().Where(t => t.ContentId == 1).Select(t => t.TopicId));
+
+            // A resource type (worksheets) is its own key, not a paper.
+            var worksheet = context.Set<PastPaper>().Single(t => t.Id == 2);
+            worksheet.Variant = null;
+            _ = await context.SaveChangesAsync();
+            worksheet = context.Set<PastPaper>().Single(t => t.Id == 2);
+            Assert.Equal((null, context.Set<CurriculumResourceType>().Single(t => t.LegacyId == 310).Id), (worksheet.CurriculumPaperId, worksheet.CurriculumResourceTypeId));
         }
 
         [Fact]
@@ -101,32 +110,23 @@ namespace GamaEdtech.Test.Curriculum
         }
 
         [Fact]
-        public async Task UnplacedContentIsPlacedOnceItsSubjectIsAdded()
+        public async Task AnOldIdTheCurriculumDoesNotHaveGivesNoKey()
         {
             await CopyAsync();
-            var service = Service();
-            _ = await service.LinkAsync();
 
-            // A subject the curriculum doesn't have: the paper is unplaced, which is null, never 0.
+            // A subject the curriculum doesn't have: no key (null, never 0); its exam question and extra file the same way.
             var paper = context.Set<PastPaper>().Single(t => t.Id == 1);
             paper.CoreSubjectId = 99999;
-            paper.LastModifyDate = DateTimeOffset.UtcNow.AddMinutes(1);
             _ = await context.SaveChangesAsync();
-            Assert.Equal(1, (await service.LinkAsync()).Data);
             Assert.Null(context.Set<PastPaper>().Single(t => t.Id == 1).CurriculumSyllabusId);
 
-            // The subject is added later: the paper is tried again once a day, not on every run.
-            var qualification = context.Set<CurriculumSyllabus>().Single(t => t.LegacyId == 2195).QualificationId;
-            _ = context.Set<CurriculumSyllabus>().Add(new() { LegacyId = 99999, QualificationId = qualification, Slug = "added-later", Name = "Added later", CreationDate = DateTimeOffset.UtcNow });
+            var file = context.Set<PastPaperFile>().Single(t => t.CoreTypeId == 6351);
+            file.CoreTypeId = 99999;
             _ = await context.SaveChangesAsync();
-            Assert.Equal(0, (await service.LinkAsync()).Data);
-
-            paper = context.Set<PastPaper>().Single(t => t.Id == 1);
-            paper.CurriculumLinkDate = DateTimeOffset.UtcNow.AddDays(-2);
-            paper.LastModifyDate = DateTimeOffset.UtcNow.AddDays(-3);
+            Assert.Null(context.Set<PastPaperFile>().Single(t => t.Id == file.Id).CurriculumDocumentTypeId);
+            file.CoreTypeId = 6351;
             _ = await context.SaveChangesAsync();
-            Assert.Equal(1, (await service.LinkAsync()).Data);
-            Assert.Equal(context.Set<CurriculumSyllabus>().Single(t => t.LegacyId == 99999).Id, context.Set<PastPaper>().Single(t => t.Id == 1).CurriculumSyllabusId);
+            Assert.Equal(context.Set<CurriculumDocumentType>().Single(t => t.LegacyId == 6351).Id, context.Set<PastPaperFile>().Single(t => t.Id == file.Id).CurriculumDocumentTypeId);
         }
 
         private CurriculumContentService Service() => new(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>),

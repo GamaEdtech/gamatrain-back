@@ -12,12 +12,29 @@ namespace GamaEdtech.Infrastructure.EntityFramework.Context
     using System;
     using System.Diagnostics.CodeAnalysis;
     using System.Reflection;
+    using System.Threading;
+    using System.Threading.Tasks;
 
     [ServiceLifetime(ServiceLifetime.Transient, "System.IServiceProvider,System.ComponentModel")]
     public class ApplicationDBContext(IServiceProvider serviceProvider) : Common.DataAccess.Context.IdentityEntityContext<ApplicationDBContext, ApplicationUser, ApplicationRole,
         long, ApplicationUserClaim, ApplicationUserRole, ApplicationUserLogin, ApplicationRoleClaim, ApplicationUserToken, ApplicationUserPasskey>(serviceProvider)
     {
         protected override Assembly EntityAssembly => typeof(ApplicationUser).Assembly;
+
+        // Content's curriculum keys are written with it, and its topics once it has its id (CurriculumKeys).
+        public override int SaveChanges(bool acceptAllChangesOnSuccess)
+        {
+            var topics = CurriculumKeys.Prepare(this);
+            var saved = base.SaveChanges(acceptAllChangesOnSuccess);
+            return CurriculumKeys.WriteTopics(this, topics) ? saved + base.SaveChanges(acceptAllChangesOnSuccess) : saved;
+        }
+
+        public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+        {
+            var topics = CurriculumKeys.Prepare(this);
+            var saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+            return CurriculumKeys.WriteTopics(this, topics) ? saved + await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken) : saved;
+        }
 
         protected override void OnConfiguring([NotNull] DbContextOptionsBuilder optionsBuilder)
         {

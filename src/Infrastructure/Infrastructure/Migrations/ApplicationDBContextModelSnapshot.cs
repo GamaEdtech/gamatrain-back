@@ -1937,6 +1937,10 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("int")
                         .HasColumnName("CurriculumBoardId");
 
+                    b.Property<int?>("CurriculumExamTypeId")
+                        .HasColumnType("int")
+                        .HasColumnName("CurriculumExamTypeId");
+
                     b.Property<DateTimeOffset?>("CurriculumLinkDate")
                         .HasColumnType("datetimeoffset")
                         .HasColumnName("CurriculumLinkDate");
@@ -2091,7 +2095,13 @@ namespace GamaEdtech.Infrastructure.Migrations
 
                     b.HasIndex("Code");
 
+                    b.HasIndex("CurriculumBoardId");
+
+                    b.HasIndex("CurriculumExamTypeId");
+
                     b.HasIndex("CurriculumLinkDate");
+
+                    b.HasIndex("CurriculumQualificationId");
 
                     b.HasIndex("CurriculumSyllabusId");
 
@@ -2344,6 +2354,18 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("datetimeoffset")
                         .HasColumnName("CreationDate");
 
+                    b.Property<int?>("CurriculumBoardId")
+                        .HasColumnType("int")
+                        .HasColumnName("CurriculumBoardId");
+
+                    b.Property<int?>("CurriculumQualificationId")
+                        .HasColumnType("int")
+                        .HasColumnName("CurriculumQualificationId");
+
+                    b.Property<int?>("CurriculumSyllabusId")
+                        .HasColumnType("int")
+                        .HasColumnName("CurriculumSyllabusId");
+
                     b.Property<string>("Direction")
                         .HasMaxLength(5)
                         .HasColumnType("varchar")
@@ -2443,6 +2465,12 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnName("UsedPublish");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CurriculumBoardId");
+
+                    b.HasIndex("CurriculumQualificationId");
+
+                    b.HasIndex("CurriculumSyllabusId");
 
                     b.HasIndex("LastModifyDate");
 
@@ -3691,6 +3719,10 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("int")
                         .HasColumnName("CurriculumQualificationId");
 
+                    b.Property<int?>("CurriculumResourceTypeId")
+                        .HasColumnType("int")
+                        .HasColumnName("CurriculumResourceTypeId");
+
                     b.Property<int?>("CurriculumSeriesTypeId")
                         .HasColumnType("int")
                         .HasColumnName("CurriculumSeriesTypeId");
@@ -3830,9 +3862,21 @@ namespace GamaEdtech.Infrastructure.Migrations
 
                     b.HasIndex("CreationDate");
 
+                    b.HasIndex("CurriculumBoardId");
+
                     b.HasIndex("CurriculumLinkDate");
 
+                    b.HasIndex("CurriculumPaperId");
+
+                    b.HasIndex("CurriculumQualificationId");
+
+                    b.HasIndex("CurriculumResourceTypeId");
+
+                    b.HasIndex("CurriculumSeriesTypeId");
+
                     b.HasIndex("CurriculumSyllabusId");
+
+                    b.HasIndex("CurriculumVariantOptionId");
 
                     b.HasIndex("DisplayOwnerUserId");
 
@@ -3873,6 +3917,10 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("datetimeoffset")
                         .HasColumnName("CreationDate");
 
+                    b.Property<int?>("CurriculumDocumentTypeId")
+                        .HasColumnType("int")
+                        .HasColumnName("CurriculumDocumentTypeId");
+
                     b.Property<string>("Extension")
                         .HasMaxLength(10)
                         .HasColumnType("varchar")
@@ -3909,6 +3957,8 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.HasIndex("CoreExtraFileId")
                         .IsUnique()
                         .HasFilter("[CoreExtraFileId] IS NOT NULL");
+
+                    b.HasIndex("CurriculumDocumentTypeId");
 
                     b.HasIndex("PastPaperId", "Kind")
                         .IsUnique()
@@ -5790,7 +5840,11 @@ namespace GamaEdtech.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CurriculumBoardId");
+
                     b.HasIndex("CurriculumLinkDate");
+
+                    b.HasIndex("CurriculumQualificationId");
 
                     b.HasIndex("CurriculumSyllabusId");
 
@@ -6676,6 +6730,26 @@ namespace GamaEdtech.Infrastructure.Migrations
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.Exam", b =>
                 {
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumBoard", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumBoardId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumExamType", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumExamTypeId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumQualification", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumQualificationId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumSyllabus", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumSyllabusId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("GamaEdtech.Domain.Entity.Identity.ApplicationUser", "OwnerUser")
                         .WithMany()
                         .HasForeignKey("OwnerUserId")
@@ -6717,6 +6791,21 @@ namespace GamaEdtech.Infrastructure.Migrations
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.ExamQuestion", b =>
                 {
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumBoard", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumBoardId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumQualification", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumQualificationId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumSyllabus", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumSyllabusId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("GamaEdtech.Domain.Entity.Identity.ApplicationUser", "OwnerUser")
                         .WithMany()
                         .HasForeignKey("OwnerUserId")
@@ -7026,6 +7115,41 @@ namespace GamaEdtech.Infrastructure.Migrations
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.PastPaper", b =>
                 {
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumBoard", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumBoardId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumPaper", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumPaperId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumQualification", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumQualificationId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumResourceType", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumResourceTypeId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumSeriesType", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumSeriesTypeId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumSyllabus", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumSyllabusId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumVariantOption", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumVariantOptionId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("GamaEdtech.Domain.Entity.Identity.ApplicationUser", "DisplayOwnerUser")
                         .WithMany()
                         .HasForeignKey("DisplayOwnerUserId")
@@ -7043,6 +7167,11 @@ namespace GamaEdtech.Infrastructure.Migrations
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.PastPaperFile", b =>
                 {
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumDocumentType", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumDocumentTypeId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("GamaEdtech.Domain.Entity.PastPaper", "PastPaper")
                         .WithMany("Files")
                         .HasForeignKey("PastPaperId")
@@ -7625,6 +7754,21 @@ namespace GamaEdtech.Infrastructure.Migrations
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.Tutorial", b =>
                 {
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumBoard", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumBoardId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumQualification", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumQualificationId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumSyllabus", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumSyllabusId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("GamaEdtech.Domain.Entity.Identity.ApplicationUser", "DisplayOwnerUser")
                         .WithMany()
                         .HasForeignKey("DisplayOwnerUserId")

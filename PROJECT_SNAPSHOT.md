@@ -105,6 +105,10 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **Content's curriculum keys are foreign keys, written on save (2026-12-02).** Papers, tutorials, exams, exam questions
+  and extra files get their curriculum keys and topics on every save (`CurriculumKeys` in the database context), with
+  foreign keys so a curriculum row in use can't be deleted; the 15-minute `LinkCurriculumContent` job is retired. It had
+  left thousands of keys stale on production, recomputed by the migration. Route 1, phase 5a.
 - **Admin checks, detection and pricing from the curriculum (2026-12-02).** Exam/tutorial admin validation and names,
   the teacher paper save, paper detection and file pricing read only the curriculum; tutorials' `TopicOrder` renumbered
   to curriculum places. Route 1, phase 4.
