@@ -62,6 +62,9 @@ Decided 2026-11-28 (`CurriculumLinkRules`):
   board and tab; a scope set back to its default is not stored.
 - The **order** is always own, GAMA, then the other boards: first those in the board's `CurriculumBoardLinkOrders`, then
   the rest by their list order.
+- **Matching** (since 2026-12-02): a list's own place is matched on the content's curriculum keys (syllabus, else board and
+  level) and its topics and linked topics through `CurriculumContentTopics` (`TopicMatching.OnTopics`); paper type and
+  variant filters by the curriculum rows of that old id. The API still takes old ids; they are translated once per request.
 - Each group carries its `source` (`own`, `gama`, `otherBoard`), so the website shows "From GAMA" and "Same topic in
   other boards" without knowing any board. A unit's list includes its chapters. The lesson tree follows the tutorials tab.
 

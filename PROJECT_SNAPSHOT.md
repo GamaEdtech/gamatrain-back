@@ -105,6 +105,9 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **Search filters on curriculum keys (2026-12-02).** Paper, tutorial and exam searches filter on the curriculum keys and
+  `CurriculumContentTopics`, with the request's old ids translated once; no more text matching on topic fields (board-wide
+  tutorial/exam searches took over 90 s on the sandbox that way). Route 1, phase 5b part 1.
 - **Content's curriculum keys are foreign keys, written on save (2026-12-02).** Papers, tutorials, exams, exam questions
   and extra files get their curriculum keys and topics on every save (`CurriculumKeys` in the database context), with
   foreign keys so a curriculum row in use can't be deleted; the 15-minute `LinkCurriculumContent` job is retired. It had

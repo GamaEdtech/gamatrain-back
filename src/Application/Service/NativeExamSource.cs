@@ -764,24 +764,28 @@ namespace GamaEdtech.Application.Service
             };
 
             // The deepest place brings in its linked topics from the curriculum (one hop through GAMA, the board's tab scope,
-            // ranked); a place the curriculum doesn't know is only itself.
+            // ranked); a place the curriculum doesn't know is only itself. The request's old ids are translated to curriculum
+            // rows here, and exams matched on their curriculum keys.
             var lessonId = Number(search, "lesson");
             var sectionId = Number(search, "section");
-            var courseId = Number(search, "course");
             var gradeId = Number(search, "base");
             var topicId = Number(search, "topic");
-            System.Linq.Expressions.Expression<Func<Exam, bool>> ownPlace = lessonId is long subject
-                ? t => t.CoreSubjectId == subject
-                : t => (sectionId == null || t.CoreBoardId == sectionId) && (courseId == null || t.CoreCourseId == courseId) && (gradeId == null || t.CoreGradeId == gradeId);
-            if (await CurriculumLinking.PlanAsync(uow, CurriculumContentTab.Exams, sectionId, gradeId, lessonId, topicId) is not { } plan)
+            var place = await CurriculumLinking.PlaceAsync(uow, sectionId, gradeId, lessonId, Number(search, "course"));
+            System.Linq.Expressions.Expression<Func<Exam, bool>> ownPlace = place switch
             {
-                return query.Where(topicId is long alone ? TopicMatching.TopicIn<Exam>(nameof(Exam.CoreTopicIds), [alone.ToString(CultureInfo.InvariantCulture)]) : ownPlace);
+                { None: true } => t => false,
+                { Syllabus: int syllabus } => t => t.CurriculumSyllabusId == syllabus,
+                _ => t => (place.Board == null || t.CurriculumBoardId == place.Board) && (place.Level == null || t.CurriculumQualificationId == place.Level),
+            };
+            var topics = uow.GetRepository<Domain.Entity.Curriculum.CurriculumContentTopic>().GetManyQueryable();
+            if (place.None || await CurriculumLinking.PlanAsync(uow, CurriculumContentTab.Exams, sectionId, gradeId, lessonId, topicId) is not { } plan)
+            {
+                // A topic the curriculum doesn't know tags nothing.
+                return query.Where(topicId is null ? ownPlace : t => false);
             }
 
-            var ownRows = topicId is long ownTopic
-                ? TopicMatching.TopicIn<Exam>(nameof(Exam.CoreTopicIds), [ownTopic.ToString(CultureInfo.InvariantCulture), .. plan.OwnTopicKeys])
-                : ownPlace;
-            List<System.Linq.Expressions.Expression<Func<Exam, bool>>> groups = [.. plan.Groups.Select(t => TopicMatching.TopicIn<Exam>(nameof(Exam.CoreTopicIds), t.TopicKeys))];
+            var ownRows = topicId is null ? ownPlace : TopicMatching.OnTopics<Exam>(topics, CurriculumContentKind.Exam, plan.OwnTopicIds);
+            List<System.Linq.Expressions.Expression<Func<Exam, bool>>> groups = [.. plan.Groups.Select(t => TopicMatching.OnTopics<Exam>(topics, CurriculumContentKind.Exam, t.TopicIds))];
             ranked?.Invoke(plan, CurriculumLinking.Rank(ownRows, groups));
             return query.Where(CurriculumLinking.Any(ownRows, groups));
         }

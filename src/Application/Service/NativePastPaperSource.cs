@@ -407,16 +407,13 @@ namespace GamaEdtech.Application.Service
         /// <summary>gama-api's paper filters (<c>Test_model::conditions</c> for a public search): published and not deleted,
         /// then each filter given. A board, grade, subject or topic also matches the topics linked to it from other boards.</summary>
         // The board's own papers for the place filter: the subject, else the board, course and grade given.
-        private static System.Linq.Expressions.Expression<Func<PastPaper, bool>> OwnPlace(Dictionary<string, string?> search)
+        // A paper is in a place by its curriculum keys: the syllabus, else the board and level.
+        private static System.Linq.Expressions.Expression<Func<PastPaper, bool>> OwnPlace(CurriculumLinking.Place place) => place switch
         {
-            var lesson = Number(search, "lesson");
-            var section = Number(search, "section");
-            var course = Number(search, "course");
-            var grade = Number(search, "base");
-            return lesson is long subject
-                ? t => t.CoreSubjectId == subject
-                : t => (section == null || t.CoreBoardId == section) && (course == null || t.CoreCourseId == course) && (grade == null || t.CoreGradeId == grade);
-        }
+            { None: true } => t => false,
+            { Syllabus: int syllabus } => t => t.CurriculumSyllabusId == syllabus,
+            _ => t => (place.Board == null || t.CurriculumBoardId == place.Board) && (place.Level == null || t.CurriculumQualificationId == place.Level),
+        };
 
         private static async Task<IQueryable<PastPaper>> FilterAsync(IUnitOfWork uow, Dictionary<string, string?> search,
             Action<CurriculumLinking.Plan, System.Linq.Expressions.Expression<Func<PastPaper, int>>>? ranked = null)
@@ -440,25 +437,30 @@ namespace GamaEdtech.Application.Service
 
             // The deepest place filter (topic, else subject, else grade, else board) brings in its linked topics from the
             // curriculum (one hop through GAMA, the board's tab scope, ranked); a place the curriculum doesn't know is only itself.
+            // The request's old ids are translated to curriculum rows here, and papers matched on their curriculum keys.
             var topic = Number(search, "topic");
             var tab = search.GetValueOrDefault("is_paper") == "0" ? CurriculumContentTab.StudyMaterials : CurriculumContentTab.PastPapers;
-            if (await CurriculumLinking.PlanAsync(uow, tab, Number(search, "section"), Number(search, "base"), Number(search, "lesson"), topic) is { } plan)
+            var place = await CurriculumLinking.PlaceAsync(uow, Number(search, "section"), Number(search, "base"), Number(search, "lesson"), Number(search, "course"));
+            var topics = uow.GetRepository<Domain.Entity.Curriculum.CurriculumContentTopic>().GetManyQueryable();
+            if (await CurriculumLinking.PlanAsync(uow, tab, Number(search, "section"), Number(search, "base"), Number(search, "lesson"), topic) is { } plan && !place.None)
             {
-                var own = topic is long ownTopic
-                    ? TopicMatching.TopicIn<PastPaper>(nameof(PastPaper.CoreTopicIds), [ownTopic.ToString(CultureInfo.InvariantCulture), .. plan.OwnTopicKeys])
-                    : OwnPlace(search);
-                List<System.Linq.Expressions.Expression<Func<PastPaper, bool>>> groups = [.. plan.Groups.Select(t => TopicMatching.TopicIn<PastPaper>(nameof(PastPaper.CoreTopicIds), t.TopicKeys))];
+                var own = topic is null ? OwnPlace(place) : TopicMatching.OnTopics<PastPaper>(topics, CurriculumContentKind.PastPaper, plan.OwnTopicIds);
+                List<System.Linq.Expressions.Expression<Func<PastPaper, bool>>> groups = [.. plan.Groups.Select(t => TopicMatching.OnTopics<PastPaper>(topics, CurriculumContentKind.PastPaper, t.TopicIds))];
                 query = query.Where(CurriculumLinking.Any(own, groups));
                 ranked?.Invoke(plan, CurriculumLinking.Rank(own, groups));
             }
             else
             {
-                query = query.Where(topic is long topicId ? TopicMatching.TopicIn<PastPaper>(nameof(PastPaper.CoreTopicIds), [topicId.ToString(CultureInfo.InvariantCulture)]) : OwnPlace(search));
+                // A topic the curriculum doesn't know tags no paper.
+                query = query.Where(topic is null ? OwnPlace(place) : t => false);
             }
 
             if (Number(search, "test_type") is long paperType)
             {
-                query = query.Where(t => t.CorePaperTypeId == paperType);
+                var papers = await CurriculumLinking.RowsOfAsync<Domain.Entity.Curriculum.CurriculumPaper>(uow, paperType, t => t.LegacyId == paperType, t => t.Id);
+                var resources = await CurriculumLinking.RowsOfAsync<Domain.Entity.Curriculum.CurriculumResourceType>(uow, paperType, t => t.LegacyId == paperType, t => t.Id);
+                query = query.Where(t => (t.CurriculumPaperId != null && papers.Contains(t.CurriculumPaperId.Value))
+                    || (t.CurriculumResourceTypeId != null && resources.Contains(t.CurriculumResourceTypeId.Value)));
             }
 
             if (Number(search, "level") is long level)
@@ -508,7 +510,8 @@ namespace GamaEdtech.Application.Service
 
             if (Number(search, "variant") is long variant)
             {
-                query = query.Where(t => t.Variant == variant);
+                var options = await CurriculumLinking.RowsOfAsync<Domain.Entity.Curriculum.CurriculumVariantOption>(uow, variant, t => t.LegacyId == variant, t => t.Id);
+                query = query.Where(t => t.CurriculumVariantOptionId != null && options.Contains(t.CurriculumVariantOptionId.Value));
             }
 
             if (Number(search, "holding_level") is long holding)

@@ -48,6 +48,11 @@ nothing may: data copied from it is owned and edited here.
   by `LegacyId` (`CurriculumLookup`). A topic is a unit by the curriculum's `IsUnit` (gama-api's `**` mark and metadata test
   missed some units, so a few more topics show as units than before); titles lose the leading space many lookup titles had;
   "nv" (no variant) is no longer sent as a variant title; topics have no page range (none had one).
+  Phase 5b, search (2026-12-02): paper, tutorial and exam searches translate the request's old ids to curriculum rows once
+  (`CurriculumLinking.PlaceAsync`, `RowsOfAsync`) and filter on the content's curriculum keys; topics and linked topics
+  match through `CurriculumContentTopics` (`TopicMatching.OnTopics`) instead of text matching on the "+"-joined field. An
+  old id the curriculum doesn't know matches nothing (no content carries one since the 5a migration); a course matches
+  nothing (none exist). Pages still print the old ids; they move next.
   Phase 5a (2026-12-02): content's curriculum keys are real foreign keys, written on every save by the database context
   (`CurriculumKeys`), so a curriculum row in use can't be deleted and the `LinkCurriculumContent` job is gone (migration
   `EnforceCurriculumContentKeys`). Readers still filter and print by the lookup ids; moving them onto the keys is 5b.
