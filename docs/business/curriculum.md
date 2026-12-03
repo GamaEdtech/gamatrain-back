@@ -157,7 +157,9 @@ switch either; they still count as "left out" in the content part of the check.
   `CurriculumContentTopics` (exam questions too since 2026-12-02). Since 2026-12-02 (route 1, phase 5a) they are **real
   foreign keys**, written on **every save** by the database context (`CurriculumKeys`, Infrastructure) from the lookup
   ids the row stores, whatever saved it (admin, teacher forms, the MCP import, bots). A key with no curriculum row is
-  null. A curriculum row content uses can't be deleted: the admin answers `inUse`. The 15-minute
+  null, with one exception: a paper filed under a paper type its board has on another syllabus, but not on its own, gives
+  its own syllabus that paper type (copied from the board's row; since 2026-12-03, migration
+  `AddMissingSyllabusPaperTypes` for papers saved before), so it keeps its type. A curriculum row content uses can't be deleted: the admin answers `inUse`. The 15-minute
   `LinkCurriculumContent` job that placed content before is gone (its `CurriculumLinkDate` column is no longer written);
   it only revisited changed rows, so 2,342 paper, 6,235 variant and 1,683 session keys on production pointed at rows the
   admin's list saves had made again. The migration `EnforceCurriculumContentKeys` recomputed every key and dropped topic
