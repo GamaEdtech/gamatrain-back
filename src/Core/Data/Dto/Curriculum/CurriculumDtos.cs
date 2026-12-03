@@ -221,7 +221,6 @@ namespace GamaEdtech.Data.Dto.Curriculum
         public int TopicBoardId { get; set; }
         public string? TopicBoardName { get; set; }
         public string? TopicSyllabusName { get; set; }
-        public int? LegacyRelationId { get; set; }
         public DateTimeOffset CreationDate { get; set; }
     }
 

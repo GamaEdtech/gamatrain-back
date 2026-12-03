@@ -351,11 +351,6 @@ namespace GamaEdtech.Presentation.Api.Controllers
                 Add(new HasImageSpecification(request.HasImage.Value));
             }
 
-            if (request.Boards is not null)
-            {
-                Add(new BoardIdContainsSpecification(request.Boards));
-            }
-
             if (request.BoardCodes is not null)
             {
                 Add(new BoardCodeContainsSpecification(request.BoardCodes));
@@ -938,7 +933,6 @@ namespace GamaEdtech.Presentation.Api.Controllers
                         WebSite = request.WebSite,
                         ZipCode = request.ZipCode,
                         Tags = request.Tags,
-                        Boards = request.Boards,
                         BoardCodes = request.BoardCodes,
                         DefaultImageId = request.DefaultImageId,
                         Tuition = request.Tuition,
@@ -995,7 +989,6 @@ namespace GamaEdtech.Presentation.Api.Controllers
                         WebSite = request.WebSite,
                         ZipCode = request.ZipCode,
                         Tags = request.Tags,
-                        Boards = request.Boards,
                         BoardCodes = request.BoardCodes,
                         DefaultImageId = request.DefaultImageId,
                         Tuition = request.Tuition,
@@ -1052,7 +1045,6 @@ namespace GamaEdtech.Presentation.Api.Controllers
                         WebSite = request.WebSite,
                         ZipCode = request.ZipCode,
                         Tags = request.Tags,
-                        Boards = request.Boards,
                         BoardCodes = request.BoardCodes,
                         Tuition = request.Tuition,
                         Description = request.Description,

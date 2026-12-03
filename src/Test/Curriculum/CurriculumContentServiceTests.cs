@@ -49,8 +49,6 @@ namespace GamaEdtech.Test.Curriculum
         [Fact]
         public async Task ContentGetsItsCurriculumKeysOnEverySave()
         {
-            await CopyAsync();
-
             // A save's place and topics (old ids, as the API gives them) become the keys and topic rows.
             var paper = context.Set<PastPaper>().Single(t => t.Id == 1);
             paper.PlaceInput = new(6627, 22, 2195, 6920, 7815);
@@ -69,22 +67,21 @@ namespace GamaEdtech.Test.Curriculum
             var topics = context.Set<CurriculumTopic>().Where(t => t.LegacyId == 10 || t.LegacyId == 11).Select(t => t.Id).Order().ToList();
             Assert.Equal(topics, context.Set<CurriculumContentTopic>().Where(t => t.ContentKind == CurriculumContentKind.PastPaper && t.ContentId == 1).Select(t => t.TopicId).Order());
 
-            paper.CoreTopicIds = "12";
+            paper.TopicsInput = new("12");
             _ = await context.SaveChangesAsync();
             Assert.Equal([context.Set<CurriculumTopic>().Single(t => t.LegacyId == 12).Id], context.Set<CurriculumContentTopic>().Where(t => t.ContentId == 1).Select(t => t.TopicId));
 
             // A resource type (worksheets) is its own key, not a paper.
             var worksheet = context.Set<PastPaper>().Single(t => t.Id == 2);
-            worksheet.Variant = null;
+            worksheet.PlaceInput = new(6627, 22, 2195, 310, null);
             _ = await context.SaveChangesAsync();
             worksheet = context.Set<PastPaper>().Single(t => t.Id == 2);
             Assert.Equal((null, context.Set<CurriculumResourceType>().Single(t => t.LegacyId == 310).Id), (worksheet.CurriculumPaperId, worksheet.CurriculumResourceTypeId));
         }
 
         [Fact]
-        public async Task LandingPagesReachTheSitemap()
+        public void LandingPagesReachTheSitemap()
         {
-            await CopyAsync();
             var uow = serviceProvider.GetRequiredService<IUnitOfWorkProvider>().CreateUnitOfWork();
             var native = new CurriculumSiteMapHandler();
             var paths = native.GetSiteMapData(uow).Select(t => t.Path1).ToList();
@@ -92,15 +89,6 @@ namespace GamaEdtech.Test.Curriculum
             Assert.Contains("cambridge/igcse", paths);
             Assert.Contains("cambridge/igcse/0625-physics", paths);
             Assert.Equal(paths.Count, native.GetSiteMapData(uow).Select(t => t.Id).Distinct().Count());
-        }
-
-        [Fact]
-        public async Task TheOldListsAreNotEditedOnceTheCurriculumIs()
-        {
-            var admin = new LegacyTaxonomyAdminService(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>), new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
-                new(() => NullLogger<LegacyTaxonomyAdminService>.Instance));
-            var refused = await admin.CreateItemAsync(new() { Kind = Data.Dto.Taxonomy.LegacyTaxonomyKinds.Board, Title = "New board" });
-            Assert.Equal("curriculumNative", refused.Errors!.Single().Reference);
         }
 
         [Fact]
@@ -113,8 +101,6 @@ namespace GamaEdtech.Test.Curriculum
         [Fact]
         public async Task APaperTypeTheBoardHasIsAddedToTheSyllabusThatLacksIt()
         {
-            await CopyAsync();
-
             // Another Cambridge syllabus with no paper types yet: a paper of it filed under Cambridge's Paper 4 gives the syllabus
             // its own Paper 4 (copied from the board's), and the paper keeps its type.
             var igcse = context.Set<CurriculumQualification>().Single(t => t.LegacyId == 22).Id;
@@ -123,7 +109,7 @@ namespace GamaEdtech.Test.Curriculum
             var chemistry = context.Set<CurriculumSyllabus>().Single(t => t.LegacyId == 2196).Id;
 
             var paper = context.Set<PastPaper>().Single(t => t.Id == 1);
-            paper.CoreSubjectId = 2196;
+            paper.PlaceInput = new(6627, 22, 2196, 6920, 7815);
             _ = await context.SaveChangesAsync();
 
             var row = context.Set<CurriculumPaper>().Single(t => t.SyllabusId == chemistry);
@@ -141,19 +127,17 @@ namespace GamaEdtech.Test.Curriculum
         [Fact]
         public async Task AnOldIdTheCurriculumDoesNotHaveGivesNoKey()
         {
-            await CopyAsync();
-
             // A subject the curriculum doesn't have: no key (null, never 0); its exam question and extra file the same way.
             var paper = context.Set<PastPaper>().Single(t => t.Id == 1);
-            paper.CoreSubjectId = 99999;
+            paper.PlaceInput = new(6627, 22, 99999, 6920, 7815);
             _ = await context.SaveChangesAsync();
             Assert.Null(context.Set<PastPaper>().Single(t => t.Id == 1).CurriculumSyllabusId);
 
-            var file = context.Set<PastPaperFile>().Single(t => t.CoreTypeId == 6351);
-            file.CoreTypeId = 99999;
+            var file = context.Set<PastPaperFile>().Single(t => t.CurriculumDocumentTypeId != null);
+            file.TypeInput = new(99999);
             _ = await context.SaveChangesAsync();
             Assert.Null(context.Set<PastPaperFile>().Single(t => t.Id == file.Id).CurriculumDocumentTypeId);
-            file.CoreTypeId = 6351;
+            file.TypeInput = new(6351);
             _ = await context.SaveChangesAsync();
             Assert.Equal(context.Set<CurriculumDocumentType>().Single(t => t.LegacyId == 6351).Id, context.Set<PastPaperFile>().Single(t => t.Id == file.Id).CurriculumDocumentTypeId);
         }
@@ -161,11 +145,5 @@ namespace GamaEdtech.Test.Curriculum
         private CurriculumContentService Service() => new(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>),
             new(serviceProvider.GetRequiredService<IHttpContextAccessor>), new(() => NullLogger<CurriculumContentService>.Instance));
 
-        private async Task CopyAsync()
-        {
-            var copied = await new CurriculumCopyService(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>), new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
-                new(() => NullLogger<CurriculumCopyService>.Instance)).CopyAsync();
-            Assert.NotNull(copied.Data);
-        }
     }
 }

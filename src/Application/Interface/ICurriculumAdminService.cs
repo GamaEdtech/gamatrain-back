@@ -9,8 +9,8 @@ namespace GamaEdtech.Application.Interface
     /// <summary>
     /// The admin screens of the curriculum model: boards and their profile (filters, tab scopes, order of the other boards,
     /// series types, variant kinds, SEO templates), qualifications, subjects, syllabi, papers, document types, topic trees
-    /// and topic links. A save also writes the row to the lookup lists (<c>CurriculumMirror</c>), which content still points
-    /// at. See docs/business/curriculum.md.
+    /// and topic links. A new row gets its old id (<c>LegacyId</c>) on save, the id the API and content use. See
+    /// docs/business/curriculum.md.
     /// </summary>
     [Injectable]
     public interface ICurriculumAdminService

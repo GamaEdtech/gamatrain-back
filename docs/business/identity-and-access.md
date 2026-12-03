@@ -65,7 +65,7 @@ dashboard page (`app/pages/user/index.vue`) one payload, built entirely from thi
 | `unreadMessages` | unread `Message` rows sent to the user |
 | `stats.test.total` | past papers the user owns, not deleted, any review status (`PastPapers`: `OwnerUserId`, or `CoreOwnerId` = the user's `CoreId` for a copied paper) |
 | `stats.exam.total` | exams the user owns, counted the same way (`Exams`) |
-| `examSuggestions` | gama-api's rule (`Exam_lib::suggestions`): the subjects of the user's grade (`LegacyTaxonomyItems`, kind subject, parent key `0,{grade}`, in list order), and per subject its exams with `Type` 1 (online), `Status` 1 (published), not deleted; `participated` is how many of those the user finished (`ExamAttempts.Status` 1, by `UserId` or `CoreUserId`), each exam once however many times it was taken. `total`/`participated` add up the subjects. Empty (`lessons: []`) until the user picks a grade |
+| `examSuggestions` | gama-api's rule (`Exam_lib::suggestions`): the subjects of the user's grade (the curriculum syllabi of the level whose old id is the grade, in list order), and per subject its exams with `Type` 1 (online), `Status` 1 (published), not deleted; `participated` is how many of those the user finished (`ExamAttempts.Status` 1, by `UserId` or `CoreUserId`), each exam once however many times it was taken. `total`/`participated` add up the subjects. Empty (`lessons: []`) until the user picks a grade |
 
 Both stats and suggestions are filled for every user (gama-api gave teachers only stats and students only
 suggestions); the frontend shows what fits the user type. `stats.file`/`stats.question` (multimedia and Q&A, which are
@@ -218,7 +218,7 @@ logout above (it grants nothing an admin role would). See `docs/business/schools
 
 To let someone do one admin job without making them an Admin, give them **endpoint permissions**, not a new
 role: in `admin/identities/{userId}/permissions` an admin ticks the exact Admin-area endpoints that user may
-call. Only endpoints marked `[DelegablePermission]` can be granted (today: the whole Admin `PostsController`, since 2026-11-10 the whole Admin `LocationsController`, and since 2026-11-16 the whole Admin `PastPapersController` (paper review) and `TypesController` (the lookup lists), and since 2026-11-17 the whole Admin `TutorialsController` (tutorial editing) and `TopicMatchesController` (topic match review), and since 2026-11-18 the Admin `ExamsController` and
+call. Only endpoints marked `[DelegablePermission]` can be granted (today: the whole Admin `PostsController`, since 2026-11-10 the whole Admin `LocationsController`, and since 2026-11-16 the whole Admin `PastPapersController` (paper review) and `TypesController` (the lookup lists; removed on 2026-12-03), and since 2026-11-17 the whole Admin `TutorialsController` (tutorial editing) and `TopicMatchesController` (topic match review), and since 2026-11-18 the Admin `ExamsController` and
 `ExamQuestionsController` (exams and the question bank)); the
 editor lists only those, and a grant naming any other endpoint is ignored by the `Permission` policy. That
 allow-list is what stops a grant from becoming a full takeover: `PUT admin/identities/{userId}/permissions` can set

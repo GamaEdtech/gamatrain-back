@@ -22,7 +22,7 @@ namespace GamaEdtech.Domain.Entity.Curriculum
         [Required]
         public int Id { get; set; }
 
-        /// <summary>The copied lookup item it came from (a variant, 7814-7816); shared by every board on gama-api, so several options can carry the same one.</summary>
+        /// <summary>Its old id, shared by every board's option of the same code (as gama-api shared one variant item), so several options can carry the same one; a new code gets a fresh one from the <c>CurriculumLegacyIds</c> sequence.</summary>
         [Column(nameof(LegacyId), DataType.Int)]
         public int? LegacyId { get; set; }
 

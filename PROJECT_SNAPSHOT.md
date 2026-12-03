@@ -105,9 +105,17 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **Old lookup lists and columns dropped (2026-12-03).** Route 1, phase 6 (migration `DropLookupLists`): the lookup lists
+  (`LegacyTaxonomy*`), the content's old id columns (`Core*` board/grade/subject/course/topics/paper type/exam type,
+  `Variant`, a file's `CoreTypeId`, `CurriculumLinkDate`), the copy's review list, the native `Boards`/`SchoolBoards`
+  (schools use `SchoolQualifications` only, by old id) and the empty `Grades`/`Subjects`/`Topics`/`Questions` tables are
+  gone, with their services, `boards`/`grades`/`subjects`/`topics`/`questions` endpoints, `admin/types`, the curriculum
+  copy and its check, and `CurriculumMirror`. Everything dropped was copied to `Backup_*_20261203` tables first. A
+  curriculum row made in the admin gets its old id from the `CurriculumLegacyIds` sequence (never reused). Old ids live
+  only at the API edge. Tests seed the curriculum directly (`CurriculumTestData`, `CurriculumFixture`).
 - **Saves give old ids as input, not columns (2026-12-03).** Every save (admin exams/questions/tutorials, the exam builder
   and MCP, teacher papers and files, pending edits) sets `PlaceInput`/`TopicsInput`/`TypeInput`; the context writes the
-  curriculum keys. The `Core*` columns are no longer written or read. Route 1, phase 5b part 3; phase 6 drops them.
+  curriculum keys. The `Core*` columns are no longer written or read. Route 1, phase 5b part 3 (phase 6 dropped them).
 - **Exam builder and MCP on curriculum keys (2026-12-03).** The question bank, question and exam forms, MCP paper search
   and the last readers (SEO file labels, download pricing, detection counts, topic matching) read the curriculum keys; only
   saves still use the old columns. Route 1, phase 5b part 2b.
@@ -159,9 +167,8 @@ be treated as "someone already fixed this."
   `SyncLegacyTaxonomy`, `SyncCoreBoards`), the `CopyCurriculum` job and button, and the acceptance of gama-api JWTs as bearer tokens.
   Services call their native source directly, and every admin screen writes here (no more `notNative`). A search of a
   type only gama-api had (multimedia, Q&A) answers no rows; downloads serve past papers only. Kept on purpose: the lookup
-  lists (`LegacyTaxonomy*`, still what content stores ids of, written by `CurriculumMirror`), the daily purchase link
-  (`LinkPastPaperPurchases`) and the `CoreId` columns. Next: move content onto the curriculum's own rows and drop the
-  lookup tables. See `docs/architecture/legacy-migration.md`.
+  lists (`LegacyTaxonomy*`, then what content stored ids of; dropped 2026-12-03), the daily purchase link
+  (`LinkPastPaperPurchases`) and the `CoreId` columns. See `docs/architecture/legacy-migration.md`.
 
 - **Past paper form fills itself from the PDF (2026-11-25).** An uploaded PDF's first pages are read (PdfPig): its printed
   headings say what file it is (mark scheme, insert, confidential instructions, transcript, pre-release material), and

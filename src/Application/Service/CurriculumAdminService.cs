@@ -129,8 +129,6 @@ namespace GamaEdtech.Application.Service
             entity.LanguageId = board.LanguageId;
             Touch(entity, board.Id, userId, repository);
             _ = await uow.SaveChangesAsync();
-            await CurriculumMirror.MirrorBoardAsync(uow, entity);
-            _ = await uow.SaveChangesAsync();
 
             return Ok(entity.Id);
         });
@@ -153,14 +151,6 @@ namespace GamaEdtech.Application.Service
                 {
                     (board.ListOrder, board.LastModifyDate, board.LastModifyUserId) = (i, now, userId);
                 }
-            }
-
-            // Their lookup items keep the same order (lists still read by the old ids, and the copy reads the order back).
-            var orders = boards.Where(t => t.LegacyId != null).ToDictionary(t => t.LegacyId!.Value, t => t.ListOrder);
-            List<int> legacyIds = [.. orders.Keys];
-            foreach (var item in await uow.GetRepository<Domain.Entity.LegacyTaxonomyItem, int>().GetManyQueryable(t => legacyIds.Contains(t.Id), tracking: true).ToListAsync())
-            {
-                item.ListOrder = orders[item.Id];
             }
 
             _ = await uow.SaveChangesAsync();
@@ -426,13 +416,6 @@ namespace GamaEdtech.Application.Service
             }
 
             _ = await uow.SaveChangesAsync();
-            List<int> savedKinds = [.. await kinds.GetManyQueryable(t => t.BoardId == boardId).Select(t => t.Id).ToListAsync()];
-            foreach (var option in await options.GetManyQueryable(t => savedKinds.Contains(t.VariantKindId), tracking: true).ToListAsync())
-            {
-                await CurriculumMirror.MirrorVariantAsync(uow, option);
-            }
-
-            _ = await uow.SaveChangesAsync();
 
             return Ok(true);
         });
@@ -481,8 +464,6 @@ namespace GamaEdtech.Application.Service
             entity.LanguageId = qualification.LanguageId;
             entity.ListOrder = qualification.ListOrder;
             Touch(entity, qualification.Id, userId, repository);
-            _ = await uow.SaveChangesAsync();
-            await CurriculumMirror.MirrorQualificationAsync(uow, entity);
             _ = await uow.SaveChangesAsync();
 
             return Ok(entity.Id);
@@ -617,8 +598,6 @@ namespace GamaEdtech.Application.Service
             entity.ListOrder = syllabus.ListOrder;
             Touch(entity, syllabus.Id, userId, repository);
             _ = await uow.SaveChangesAsync();
-            await CurriculumMirror.MirrorSyllabusAsync(uow, entity);
-            _ = await uow.SaveChangesAsync();
 
             return Ok(entity.Id);
         });
@@ -695,12 +674,6 @@ namespace GamaEdtech.Application.Service
             }
 
             _ = await uow.SaveChangesAsync();
-            foreach (var row in await repository.GetManyQueryable(t => t.SyllabusId == syllabusId, tracking: true).ToListAsync())
-            {
-                await CurriculumMirror.MirrorPaperAsync(uow, row);
-            }
-
-            _ = await uow.SaveChangesAsync();
 
             return Ok(true);
         });
@@ -743,8 +716,6 @@ namespace GamaEdtech.Application.Service
                 repository.Add(entity);
             }
 
-            _ = await uow.SaveChangesAsync();
-            await CurriculumMirror.MirrorDocumentTypeAsync(uow, entity);
             _ = await uow.SaveChangesAsync();
 
             return Ok(entity.Id);
@@ -822,8 +793,6 @@ namespace GamaEdtech.Application.Service
             entity.ListOrder = topic.ListOrder;
             Touch(entity, topic.Id, userId, repository);
             _ = await uow.SaveChangesAsync();
-            await CurriculumMirror.MirrorTopicsAsync(uow, entity.SyllabusId);
-            _ = await uow.SaveChangesAsync();
 
             return Ok(entity.Id);
         });
@@ -869,7 +838,6 @@ namespace GamaEdtech.Application.Service
                     TopicBoardId = places.GetValueOrDefault(t.TopicId)?.BoardId ?? 0,
                     TopicBoardName = places.GetValueOrDefault(t.TopicId)?.BoardName,
                     TopicSyllabusName = places.GetValueOrDefault(t.TopicId)?.SyllabusName,
-                    LegacyRelationId = t.LegacyRelationId,
                     CreationDate = t.CreationDate,
                 })
                 .OrderBy(t => t.TopicBoardName).ThenBy(t => t.TopicName)]);

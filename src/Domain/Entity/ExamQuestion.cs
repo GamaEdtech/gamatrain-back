@@ -55,25 +55,9 @@ namespace GamaEdtech.Domain.Entity
         [StringLength(10)]
         public string? Parent { get; set; }
 
-        [Column(nameof(CoreBoardId), DataType.Int)]
-        public int? CoreBoardId { get; set; }
-
-        [Column(nameof(CoreGradeId), DataType.Int)]
-        public int? CoreGradeId { get; set; }
-
-        [Column(nameof(CoreCourseId), DataType.Int)]
-        public int? CoreCourseId { get; set; }
-
-        [Column(nameof(CoreSubjectId), DataType.Int)]
-        public int? CoreSubjectId { get; set; }
-
         [Column(nameof(Direction), DataType.String)]
         [StringLength(5)]
         public string? Direction { get; set; }
-
-        [Column(nameof(CoreTopicIds), DataType.String)]
-        [StringLength(100)]
-        public string? CoreTopicIds { get; set; }
 
         [Column(nameof(Level), DataType.Byte)]
         public byte? Level { get; set; }
@@ -175,16 +159,16 @@ namespace GamaEdtech.Domain.Entity
         [Required]
         public DateTimeOffset SyncDate { get; set; }
 
-        /// <summary>The board in the curriculum model, from <see cref="CoreBoardId"/>; written on every save from the old ids
+        /// <summary>The board in the curriculum model; written on every save from the old ids the API gives (<see cref="PlaceInput"/>)
         /// (<c>CurriculumKeys</c>), with the topics in <c>CurriculumContentTopics</c>.</summary>
         [Column(nameof(CurriculumBoardId), DataType.Int)]
         public int? CurriculumBoardId { get; set; }
 
-        /// <summary>The qualification in the model, from <see cref="CoreGradeId"/>.</summary>
+        /// <summary>The qualification in the model.</summary>
         [Column(nameof(CurriculumQualificationId), DataType.Int)]
         public int? CurriculumQualificationId { get; set; }
 
-        /// <summary>The syllabus in the model, from <see cref="CoreSubjectId"/>.</summary>
+        /// <summary>The syllabus in the model.</summary>
         [Column(nameof(CurriculumSyllabusId), DataType.Int)]
         public int? CurriculumSyllabusId { get; set; }
 
@@ -206,7 +190,6 @@ namespace GamaEdtech.Domain.Entity
             _ = builder.HasOne<Curriculum.CurriculumSyllabus>().WithMany().HasForeignKey(t => t.CurriculumSyllabusId).OnDelete(DeleteBehavior.NoAction);
 
             _ = builder.HasOne(t => t.OwnerUser).WithMany().HasForeignKey(t => t.OwnerUserId).OnDelete(DeleteBehavior.NoAction);
-            _ = builder.HasIndex(t => new { t.CoreSubjectId, t.Status });
             _ = builder.HasIndex(t => t.OwnerUserId);
 
             // The admin dashboard's review queue (waiting).

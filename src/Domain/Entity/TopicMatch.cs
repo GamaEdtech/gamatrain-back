@@ -15,7 +15,7 @@ namespace GamaEdtech.Domain.Entity
 
     /// <summary>
     /// A suggested match between a GAMA topic and a topic of another board (gama-api's <c>topic_found_matches</c>, copied by
-    /// <c>ImportTopicMatches</c>, or suggested here). Approving it links the two topics (<c>LegacyTaxonomyRelations</c>), which
+    /// <c>ImportTopicMatches</c>, or suggested here). Approving it links the two topics (<c>CurriculumTopicLinks</c>), which
     /// makes each board's lists show the other's content. The ids are gama-api's lookup ids. See docs/business/tutorials.md,
     /// "Topic matching".
     /// </summary>

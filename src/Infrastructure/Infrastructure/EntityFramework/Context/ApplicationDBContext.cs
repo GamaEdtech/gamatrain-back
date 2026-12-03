@@ -21,9 +21,11 @@ namespace GamaEdtech.Infrastructure.EntityFramework.Context
     {
         protected override Assembly EntityAssembly => typeof(ApplicationUser).Assembly;
 
-        // Content's curriculum keys are written with it, and its topics once it has its id (CurriculumKeys).
+        // A new curriculum row gets its old id (CurriculumLegacyIdAssigner); content's curriculum keys are written with it, and
+        // its topics once it has its id (CurriculumKeys).
         public override int SaveChanges(bool acceptAllChangesOnSuccess)
         {
+            CurriculumLegacyIdAssigner.Assign(this);
             var pending = CurriculumKeys.Prepare(this);
             var saved = base.SaveChanges(acceptAllChangesOnSuccess);
             var papers = CurriculumKeys.WritePapers(pending.Papers);
@@ -34,6 +36,7 @@ namespace GamaEdtech.Infrastructure.EntityFramework.Context
 
         public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
         {
+            CurriculumLegacyIdAssigner.Assign(this);
             var pending = CurriculumKeys.Prepare(this);
             var saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
             var papers = CurriculumKeys.WritePapers(pending.Papers);

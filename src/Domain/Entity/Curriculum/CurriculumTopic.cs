@@ -22,7 +22,7 @@ namespace GamaEdtech.Domain.Entity.Curriculum
         [Required]
         public int Id { get; set; }
 
-        /// <summary>The copied lookup item's id (a topic), so content tagged with it keeps its topic; null for one added here.</summary>
+        /// <summary>Its old id, which the API speaks (the copied topic's, or a fresh one from the <c>CurriculumLegacyIds</c> sequence for one made here).</summary>
         [Column(nameof(LegacyId), DataType.Int)]
         public int? LegacyId { get; set; }
 
