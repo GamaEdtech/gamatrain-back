@@ -81,7 +81,7 @@ namespace GamaEdtech.Test.Application
             Assert.DoesNotContain("<script", tutorial.Content, StringComparison.OrdinalIgnoreCase);
             Assert.Equal(("Forces | Newton's laws", tutorial.Content!.Length), (tutorial.Description, tutorial.ContentSize!.Value));
             // Topics as gama-api stores them; the order is the last topic's list order.
-            Assert.Equal(($"{Season}+{Chapter}", 2), (tutorial.CoreTopicIds, tutorial.TopicOrder!.Value));
+            Assert.Equal(($"{Season}+{Chapter}", 2), (CurriculumKeysOf.Topics(context, CurriculumContentKind.Tutorial, 1863), tutorial.TopicOrder!.Value));
             Assert.Equal("Newton's laws | Forces", tutorial.Keywords);
             Assert.Contains(SearchService.LessonTreeCacheKey(Physics), removedCacheKeys);
         }
@@ -106,7 +106,8 @@ namespace GamaEdtech.Test.Application
 
             Assert.Equal(OperationResult.Succeeded, result.OperationResult);
             var tutorial = await TutorialAsync(1862);
-            Assert.Equal((Chemistry, null, null, "Own description"), (tutorial.CoreSubjectId!.Value, tutorial.CoreTopicIds, tutorial.TopicOrder, tutorial.Description));
+            Assert.Equal((Chemistry, null, null, "Own description"), (CurriculumKeysOf.Syllabus(context, tutorial.CurriculumSyllabusId)!.Value,
+                CurriculumKeysOf.Topics(context, CurriculumContentKind.Tutorial, 1862), tutorial.TopicOrder, tutorial.Description));
             // The views and the owner stay; keywords stay when not sent; the change date moves.
             Assert.Equal((120, 91L, "old keyword"), (tutorial.ViewCount, tutorial.OwnerUserId!.Value, tutorial.Keywords));
             Assert.True(tutorial.LastModifyDate > new DateTimeOffset(2026, 10, 1, 0, 0, 0, TimeSpan.Zero));

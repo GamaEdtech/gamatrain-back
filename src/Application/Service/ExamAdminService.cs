@@ -220,11 +220,9 @@ namespace GamaEdtech.Application.Service
                 }
 
                 exam.Title = requestDto.Title.Trim();
-                exam.CoreBoardId = Positive(requestDto.BoardId);
-                exam.CoreGradeId = Positive(requestDto.GradeId);
-                exam.CoreSubjectId = Positive(requestDto.SubjectId);
-                exam.CoreTopicIds = string.IsNullOrWhiteSpace(requestDto.CoreTopicIds) ? null : requestDto.CoreTopicIds.Trim();
-                exam.CoreExamTypeId = Positive(requestDto.ExamTypeId);
+                // The place and topics as old ids; the save turns them into the exam's curriculum keys.
+                exam.PlaceInput = new(Positive(requestDto.BoardId), Positive(requestDto.GradeId), Positive(requestDto.SubjectId), ExamType: Positive(requestDto.ExamTypeId));
+                exam.TopicsInput = new(string.IsNullOrWhiteSpace(requestDto.CoreTopicIds) ? null : requestDto.CoreTopicIds.Trim());
                 exam.Level = requestDto.Level;
                 exam.DurationMinutes = requestDto.DurationMinutes;
                 exam.ScoreType = requestDto.ScoreType ?? exam.ScoreType;
@@ -647,10 +645,9 @@ namespace GamaEdtech.Application.Service
 
         private static void Apply(ExamQuestion question, ExamQuestionEditDto edit)
         {
-            question.CoreBoardId = Positive(edit.BoardId);
-            question.CoreGradeId = Positive(edit.GradeId);
-            question.CoreSubjectId = Positive(edit.SubjectId);
-            question.CoreTopicIds = string.IsNullOrWhiteSpace(edit.CoreTopicIds) ? null : edit.CoreTopicIds.Trim();
+            // The place and topics as old ids; the save turns them into the question's curriculum keys.
+            question.PlaceInput = new(Positive(edit.BoardId), Positive(edit.GradeId), Positive(edit.SubjectId));
+            question.TopicsInput = new(string.IsNullOrWhiteSpace(edit.CoreTopicIds) ? null : edit.CoreTopicIds.Trim());
             question.Level = edit.Level;
             question.Type = edit.Type;
             question.Question = edit.Question.SanitizeHtml();

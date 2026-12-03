@@ -341,12 +341,15 @@ Non-negotiable build hygiene: `TreatWarningsAsErrors` + full analyzer set is on 
   (`CurriculumMirror` writes them); never write them anywhere else. `CoreId`/`CoreOwnerId` mean nothing for ownership
   (that is `OwnerUserId`): never match, index or backfill on them in new code.
 
-- **Content's curriculum keys are written by the database context, on every save.** (Since 2026-12-02.) `CurriculumKeys`
-  (Infrastructure, called from `ApplicationDBContext.SaveChanges`) sets a paper's, tutorial's, exam's, question's and extra
-  file's `Curriculum*Id` columns and `CurriculumContentTopics` from the lookup ids it stores. Write the lookup ids (`Core*`,
-  `Variant`) and let the save do the rest; don't set the curriculum keys by hand or bring back a background linking job
-  (the old one left thousands of keys stale). They are foreign keys: deleting a curriculum row content uses fails, and the
-  curriculum admin answers `inUse`. See `docs/business/curriculum.md`, "The write switch".
+- **Content's curriculum keys are written by the database context, from the save's input.** (Since 2026-12-02; input since
+  2026-12-03.) A save of a paper, tutorial, exam or question gives its place as the API's old ids in `PlaceInput` (board,
+  grade, subject, and a paper's type and variant or an exam's type; the whole place, a missing field is cleared), its topics
+  in `TopicsInput`, an extra file's type in `TypeInput`; none is stored. `CurriculumKeys` (Infrastructure, called from
+  `ApplicationDBContext.SaveChanges`) turns them into the `Curriculum*Id` keys and `CurriculumContentTopics`. Don't write
+  the old `Core*` columns (nothing reads them; they are dropped in phase 6), don't set the curriculum keys by hand, and don't
+  bring back a background linking job (the old one left thousands of keys stale). The keys are foreign keys: deleting a
+  curriculum row content uses fails, and the curriculum admin answers `inUse`. See `docs/business/curriculum.md`, "The write
+  switch".
 
 ## Living documentation — this is a hard requirement, not a suggestion
 

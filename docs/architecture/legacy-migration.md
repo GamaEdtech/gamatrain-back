@@ -56,7 +56,10 @@ nothing may: data copied from it is owned and edited here.
   SEO, lesson tree), exam results and the dashboard's exam suggestions do too, and the admin exam, question and tutorial
   lists and forms and the teacher's and admin's paper lists, and the exam builder (question bank, question and exam
   forms), the MCP past paper search, a paper's SEO file labels, download pricing, detection's paper type counts and topic
-  matching's first tutorials. Still on the old columns: every save (part 3).
+  matching's first tutorials. Phase 5b part 3 (2026-12-03): saves give the API's old ids as a non-stored input
+  (`PlaceInput`, `TopicsInput`, `TypeInput`), which the database context turns into the curriculum keys; no production
+  code writes or reads the `Core*` columns any more (the test context still turns the fixtures' `Core*` values into that
+  input). Left: phase 6 drops the `Core*` columns, the lookup tables, the mirror, the copy and `admin/types`.
   Phase 5b, search (2026-12-02): paper, tutorial and exam searches translate the request's old ids to curriculum rows once
   (`CurriculumLinking.PlaceAsync`, `RowsOfAsync`) and filter on the content's curriculum keys; topics and linked topics
   match through `CurriculumContentTopics` (`TopicMatching.OnTopics`) instead of text matching on the "+"-joined field. An
