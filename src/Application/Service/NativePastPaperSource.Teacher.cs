@@ -37,14 +37,8 @@ namespace GamaEdtech.Application.Service
         private static readonly (string Key, Func<IQueryable<PastPaper>, long, IQueryable<PastPaper>> Filter)[] OwnListFilters =
         [
             ("id", (q, v) => q.Where(t => t.Id == v)),
-            ("section", (q, v) => q.Where(t => t.CoreBoardId == v)),
-            ("base", (q, v) => q.Where(t => t.CoreGradeId == v)),
-            ("course", (q, v) => q.Where(t => t.CoreCourseId == v)),
-            ("lesson", (q, v) => q.Where(t => t.CoreSubjectId == v)),
             ("edu_year", (q, v) => q.Where(t => t.EduYear == v)),
             ("edu_month", (q, v) => q.Where(t => t.EduMonth == v)),
-            ("variant", (q, v) => q.Where(t => t.Variant == v)),
-            ("test_type", (q, v) => q.Where(t => t.CorePaperTypeId == v)),
         ];
 
         public async Task<ResultData<JsonObject>> GetOwnPapersAsync([NotNull] TeacherPaperRequestDto requestDto)
@@ -103,6 +97,27 @@ namespace GamaEdtech.Application.Service
                     {
                         papers = filter(papers, value);
                     }
+                }
+
+                // The place, paper type and variant filters: their old ids as curriculum rows (one the curriculum doesn't know,
+                // or a course, matches nothing).
+                var place = await CurriculumLinking.PlaceAsync(uow, Number(search, "section"), Number(search, "base"), Number(search, "lesson"), Number(search, "course"));
+                papers = place.None ? papers.Where(t => false) : papers;
+                papers = place.Board is int board ? papers.Where(t => t.CurriculumBoardId == board) : papers;
+                papers = place.Level is int level ? papers.Where(t => t.CurriculumQualificationId == level) : papers;
+                papers = place.Syllabus is int syllabus ? papers.Where(t => t.CurriculumSyllabusId == syllabus) : papers;
+                if (Number(search, "variant") is long variant)
+                {
+                    var options = await CurriculumLinking.RowsOfAsync<Domain.Entity.Curriculum.CurriculumVariantOption>(uow, variant, t => t.LegacyId == variant, t => t.Id);
+                    papers = papers.Where(t => t.CurriculumVariantOptionId != null && options.Contains(t.CurriculumVariantOptionId.Value));
+                }
+
+                if (Number(search, "test_type") is long paperType)
+                {
+                    var typeRows = await CurriculumLinking.RowsOfAsync<Domain.Entity.Curriculum.CurriculumPaper>(uow, paperType, t => t.LegacyId == paperType, t => t.Id);
+                    var resourceRows = await CurriculumLinking.RowsOfAsync<Domain.Entity.Curriculum.CurriculumResourceType>(uow, paperType, t => t.LegacyId == paperType, t => t.Id);
+                    papers = papers.Where(t => (t.CurriculumPaperId != null && typeRows.Contains(t.CurriculumPaperId.Value))
+                        || (t.CurriculumResourceTypeId != null && resourceRows.Contains(t.CurriculumResourceTypeId.Value)));
                 }
 
                 // Unlike the other filters, status 0 (waiting for review) is a value gama-api filters on.
@@ -251,16 +266,17 @@ namespace GamaEdtech.Application.Service
         /// <summary>A paper in the owner's list (gama-api's list item for a teacher).</summary>
         private JsonObject OwnListItem(PastPaper paper, Context context, bool manager = false)
         {
+            var place = context.Place(paper);
             JsonObject data = new()
             {
                 ["id"] = Invariant(paper.Id),
                 ["title"] = paper.Title,
-                ["section"] = Invariant(paper.CoreBoardId),
-                ["base"] = Invariant(paper.CoreGradeId),
-                ["course"] = Invariant(paper.CoreCourseId ?? 0),
-                ["lesson"] = Invariant(paper.CoreSubjectId),
-                ["topic"] = paper.CoreTopicIds ?? string.Empty,
-                ["test_type"] = Invariant(paper.CorePaperTypeId ?? 0),
+                ["section"] = Invariant(place.Board),
+                ["base"] = Invariant(place.Grade),
+                ["course"] = "0",
+                ["lesson"] = Invariant(place.Subject),
+                ["topic"] = place.Topics ?? string.Empty,
+                ["test_type"] = Invariant(place.PaperType ?? 0),
                 ["ref_score"] = Invariant(paper.RefereeScore),
                 ["downloads"] = Invariant(paper.DownloadCount),
                 ["status"] = Invariant(paper.Status.Value),
@@ -286,7 +302,7 @@ namespace GamaEdtech.Application.Service
                     : null;
                 data["edu_year"] = Invariant(paper.EduYear);
                 data["edu_month"] = Invariant(paper.EduMonth);
-                data["variant"] = Invariant(paper.Variant);
+                data["variant"] = Invariant(place.Variant);
             }
 
             return data;

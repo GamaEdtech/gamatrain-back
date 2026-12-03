@@ -105,6 +105,8 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **Admin and teacher lists on curriculum keys (2026-12-03).** The admin exam, question and tutorial lists (filters,
+  names, forms) and the teacher's/admin's paper list read content's curriculum keys. Route 1, phase 5b part 2b.
 - **Landing pages, exam results and dashboard on curriculum keys (2026-12-03).** The curriculum filter panel counts,
   landing papers, paper SEO, lesson tree, exam results and dashboard suggestions read content's curriculum keys. Route 1,
   phase 5b part 2b.

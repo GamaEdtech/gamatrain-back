@@ -53,8 +53,9 @@ nothing may: data copied from it is owned and edited here.
   old ids once per answer (`CurriculumLegacyIds`); the "+"-joined topic field comes from `CurriculumContentTopics` in its
   saved order (`Position`). Related content, the exam-type filter, the random question and the lesson tree's tutorials
   per topic also use the keys. Since 2026-12-03 the curriculum landing pages (filter panel counts, landing papers, paper
-  SEO, lesson tree), exam results and the dashboard's exam suggestions do too. Still on the old columns: the admin,
-  teacher, builder and MCP paths.
+  SEO, lesson tree), exam results and the dashboard's exam suggestions do too, and the admin exam, question and tutorial
+  lists and forms and the teacher's and admin's paper lists. Still on the old columns: the exam builder, the MCP paths,
+  and every save (part 3).
   Phase 5b, search (2026-12-02): paper, tutorial and exam searches translate the request's old ids to curriculum rows once
   (`CurriculumLinking.PlaceAsync`, `RowsOfAsync`) and filter on the content's curriculum keys; topics and linked topics
   match through `CurriculumContentTopics` (`TopicMatching.OnTopics`) instead of text matching on the "+"-joined field. An
