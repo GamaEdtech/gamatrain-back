@@ -214,17 +214,17 @@ namespace GamaEdtech.Infrastructure.EntityFramework.Context
             private Dictionary<int, int>? examTypes;
             private Dictionary<int, int>? documentTypes;
 
-            public int? Board(int? id) => Find(boards ??= ByLegacyId(context.Set<CurriculumBoard>().Select(t => new Row(t.Id, t.LegacyId))), id);
+            public int? Board(int? id) => Find(boards ??= ByLegacyId(context.Set<CurriculumBoard>().Where(t => t.LegacyId != null).Select(t => new Row(t.Id, t.LegacyId))), id);
 
-            public int? Level(int? id) => Find(levels ??= ByLegacyId(context.Set<CurriculumQualification>().Select(t => new Row(t.Id, t.LegacyId))), id);
+            public int? Level(int? id) => Find(levels ??= ByLegacyId(context.Set<CurriculumQualification>().Where(t => t.LegacyId != null).Select(t => new Row(t.Id, t.LegacyId))), id);
 
-            public int? Syllabus(int? id) => Find(syllabi ??= ByLegacyId(context.Set<CurriculumSyllabus>().Select(t => new Row(t.Id, t.LegacyId))), id);
+            public int? Syllabus(int? id) => Find(syllabi ??= ByLegacyId(context.Set<CurriculumSyllabus>().Where(t => t.LegacyId != null).Select(t => new Row(t.Id, t.LegacyId))), id);
 
-            public int? ResourceType(int? id) => Find(resourceTypes ??= ByLegacyId(context.Set<CurriculumResourceType>().Select(t => new Row(t.Id, t.LegacyId))), id);
+            public int? ResourceType(int? id) => Find(resourceTypes ??= ByLegacyId(context.Set<CurriculumResourceType>().Where(t => t.LegacyId != null).Select(t => new Row(t.Id, t.LegacyId))), id);
 
-            public int? ExamType(int? id) => Find(examTypes ??= ByLegacyId(context.Set<CurriculumExamType>().Select(t => new Row(t.Id, t.LegacyId))), id);
+            public int? ExamType(int? id) => Find(examTypes ??= ByLegacyId(context.Set<CurriculumExamType>().Where(t => t.LegacyId != null).Select(t => new Row(t.Id, t.LegacyId))), id);
 
-            public int? DocumentType(int? id) => Find(documentTypes ??= ByLegacyId(context.Set<CurriculumDocumentType>().Select(t => new Row(t.Id, t.LegacyId))), id);
+            public int? DocumentType(int? id) => Find(documentTypes ??= ByLegacyId(context.Set<CurriculumDocumentType>().Where(t => t.LegacyId != null).Select(t => new Row(t.Id, t.LegacyId))), id);
 
             // A paper type is one row per syllabus that uses it.
             public int? Paper(int? syllabus, int? type)
@@ -307,8 +307,9 @@ namespace GamaEdtech.Infrastructure.EntityFramework.Context
                 return level is int l && month is byte value && series.TryGetValue((l, value), out var id) ? id : null;
             }
 
+            // The rows are filtered on the entity before they are projected: SQL Server can't filter on a projected record.
             private static Dictionary<int, int> ByLegacyId(IQueryable<Row> rows) =>
-                rows.AsNoTracking().Where(t => t.LegacyId != null).AsEnumerable().GroupBy(t => t.LegacyId!.Value).ToDictionary(t => t.Key, t => t.Min(r => r.Id));
+                rows.AsNoTracking().AsEnumerable().GroupBy(t => t.LegacyId!.Value).ToDictionary(t => t.Key, t => t.Min(r => r.Id));
 
             private static int? Find(Dictionary<int, int> map, int? id) => id is int value && map.TryGetValue(value, out var key) ? key : null;
 
