@@ -750,9 +750,19 @@ namespace GamaEdtech.Test.Application
 
             /// <summary>Content saved together with the lookup items it uses got no curriculum keys (the curriculum rows were made
             /// in the same save): it is saved again, so the context's save writes them, as it does for content saved later.</summary>
-            private bool Rekey()
+            /// <summary>Saves the content again so the save writes its curriculum keys (for content seeded before the curriculum was
+            /// copied).</summary>
+            public void RekeyContent()
             {
-                if (!MirrorLookupsToCurriculum)
+                if (Rekey(force: true))
+                {
+                    _ = base.SaveChanges();
+                }
+            }
+
+            private bool Rekey(bool force = false)
+            {
+                if (!MirrorLookupsToCurriculum && !force)
                 {
                     return false;
                 }

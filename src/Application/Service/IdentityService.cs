@@ -1551,18 +1551,23 @@ namespace GamaEdtech.Application.Service
                 return new() { Lessons = [] };
             }
 
-            var subjectIds = subjects.Select(t => (int?)t.Id).ToList();
-            var exams = uow.GetRepository<Exam>().GetManyQueryable(t => t.Type == 1 && t.Status == 1 && !t.IsDeleted && subjectIds.Contains(t.CoreSubjectId));
-            var totals = await exams.GroupBy(t => t.CoreSubjectId).Select(g => new { SubjectId = g.Key, Count = g.Count() }).ToDictionaryAsync(t => t.SubjectId ?? 0, t => t.Count);
+            // The subjects' syllabuses (old id to curriculum row); exams are counted on their curriculum key.
+            var legacyIds = subjects.Select(t => (int?)t.Id).ToList();
+            var syllabi = await uow.GetRepository<Domain.Entity.Curriculum.CurriculumSyllabus, int>().GetManyQueryable(t => legacyIds.Contains(t.LegacyId))
+                .ToDictionaryAsync(t => t.Id, t => t.LegacyId!.Value);
+            List<int?> syllabusIds = [.. syllabi.Keys.Select(t => (int?)t)];
+            var exams = uow.GetRepository<Exam>().GetManyQueryable(t => t.Type == 1 && t.Status == 1 && !t.IsDeleted && syllabusIds.Contains(t.CurriculumSyllabusId));
+            var totals = (await exams.GroupBy(t => t.CurriculumSyllabusId).Select(g => new { SyllabusId = g.Key, Count = g.Count() }).ToListAsync())
+                .ToDictionary(t => syllabi[t.SyllabusId!.Value], t => t.Count);
 
             // An exam counts once however many times it was finished.
             var coreId = user.CoreId;
             var finished = await uow.GetRepository<ExamAttempt>()
                 .GetManyQueryable(t => t.Status == 1 && (t.UserId == user.Id || (coreId != null && t.CoreUserId == coreId)))
-                .Join(exams, a => a.ExamId, e => e.Id, (a, e) => new { e.CoreSubjectId, a.ExamId })
+                .Join(exams, a => a.ExamId, e => e.Id, (a, e) => new { e.CurriculumSyllabusId, a.ExamId })
                 .Distinct()
                 .ToListAsync();
-            var participated = finished.GroupBy(t => t.CoreSubjectId ?? 0).ToDictionary(g => g.Key, g => g.Count());
+            var participated = finished.GroupBy(t => syllabi[t.CurriculumSyllabusId!.Value]).ToDictionary(g => g.Key, g => g.Count());
 
             var lessons = subjects.Select(t => new DashboardResponseDto.LessonDto
             {
