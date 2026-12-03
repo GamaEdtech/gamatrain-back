@@ -190,7 +190,7 @@ namespace GamaEdtech.Application.Service
                 Apply(tutorial, requestDto, checkedEdit.TopicOrder);
 
                 var id = await SaveNewAsync(tutorial);
-                await ForgetAsync(id, tutorial.CoreSubjectId);
+                await ForgetAsync(id, requestDto.SubjectId);
                 return new(OperationResult.Succeeded) { Data = id };
             }
             catch (Exception exc)
@@ -217,7 +217,7 @@ namespace GamaEdtech.Application.Service
                     return new(OperationResult.NotValid) { Errors = checkedEdit.Errors };
                 }
 
-                var oldSubject = tutorial.CoreSubjectId;
+                var oldSubject = await SubjectOfAsync(uow, tutorial);
                 Apply(tutorial, requestDto, checkedEdit.TopicOrder);
                 if (requestDto.Status is { } status)
                 {
@@ -228,7 +228,7 @@ namespace GamaEdtech.Application.Service
                 tutorial.LastModifyDate = DateTimeOffset.UtcNow;
                 tutorial.SyncDate = tutorial.LastModifyDate.Value;
                 _ = await uow.SaveChangesAsync();
-                await ForgetAsync(id, oldSubject, tutorial.CoreSubjectId);
+                await ForgetAsync(id, oldSubject, requestDto.SubjectId);
                 return new(OperationResult.Succeeded) { Data = true };
             }
             catch (Exception exc)
@@ -252,7 +252,7 @@ namespace GamaEdtech.Application.Service
                 tutorial.Status = status;
                 tutorial.LastModifyDate = DateTimeOffset.UtcNow;
                 _ = await uow.SaveChangesAsync();
-                await ForgetAsync(id, tutorial.CoreSubjectId);
+                await ForgetAsync(id, await SubjectOfAsync(uow, tutorial));
                 return new(OperationResult.Succeeded) { Data = true };
             }
             catch (Exception exc)
@@ -282,7 +282,7 @@ namespace GamaEdtech.Application.Service
 
                 repository.Remove(tutorial);
                 _ = await uow.SaveChangesAsync();
-                await ForgetAsync(id, tutorial.CoreSubjectId);
+                await ForgetAsync(id, await SubjectOfAsync(uow, tutorial));
                 return new(OperationResult.Succeeded) { Data = true };
             }
             catch (Exception exc)
@@ -435,12 +435,10 @@ namespace GamaEdtech.Application.Service
             tutorial.Description = string.IsNullOrWhiteSpace(edit.Description)
                 ? TutorialContent.Description(content)
                 : edit.Description.Trim()[..Math.Min(edit.Description.Trim().Length, TutorialContent.DescriptionLength)];
-            tutorial.CoreBoardId = edit.BoardId;
-            tutorial.CoreGradeId = edit.GradeId is > 0 ? edit.GradeId : null;
-            tutorial.CoreCourseId = edit.CourseId is > 0 ? edit.CourseId : null;
-            tutorial.CoreSubjectId = edit.SubjectId;
+            // The place and topics as old ids (courses are gone); the save turns them into the tutorial's curriculum keys.
+            tutorial.PlaceInput = new(edit.BoardId, edit.GradeId is > 0 ? edit.GradeId : null, edit.SubjectId);
             List<int> topics = [.. (edit.TopicIds ?? []).Distinct()];
-            tutorial.CoreTopicIds = topics.Count > 0 ? string.Join('+', topics) : null;
+            tutorial.TopicsInput = new(topics.Count > 0 ? string.Join('+', topics) : null);
             tutorial.TopicOrder = topicOrder;
             if (edit.Keywords is not null)
             {
@@ -475,6 +473,11 @@ namespace GamaEdtech.Application.Service
 
         /// <summary>Drops the website's cached page and lesson trees of a changed tutorial, so the change shows at once (the
         /// search lists follow within their few minutes of cache).</summary>
+        // The tutorial's subject as its old id (the lesson tree's cache key), from its curriculum key.
+        private static async Task<int?> SubjectOfAsync(IUnitOfWork uow, Tutorial tutorial) => tutorial.CurriculumSyllabusId is int syllabus
+            ? await uow.GetRepository<Domain.Entity.Curriculum.CurriculumSyllabus, int>().GetManyQueryable(t => t.Id == syllabus).Select(t => t.LegacyId).FirstOrDefaultAsync()
+            : null;
+
         private async Task ForgetAsync(long id, params int?[] subjects)
         {
             try

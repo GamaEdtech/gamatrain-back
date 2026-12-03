@@ -128,8 +128,18 @@ namespace GamaEdtech.Domain.Entity
         [Column(nameof(CurriculumLinkDate), DataType.DateTimeOffset)]
         public DateTimeOffset? CurriculumLinkDate { get; set; }
 
+        /// <summary>Where a save puts it, as the API gave it (old ids); not stored, turned into the curriculum keys on save.</summary>
+        [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+        public Curriculum.CurriculumPlaceInput? PlaceInput { get; set; }
+
+        /// <summary>Its topics as the API gave them (old ids); not stored, written as its topic rows on save.</summary>
+        [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+        public Curriculum.CurriculumTopicsInput? TopicsInput { get; set; }
+
         public void Configure([NotNull] EntityTypeBuilder<Tutorial> builder)
         {
+            _ = builder.Ignore(t => t.PlaceInput);
+            _ = builder.Ignore(t => t.TopicsInput);
             _ = builder.HasIndex(t => t.CurriculumSyllabusId);
             _ = builder.HasIndex(t => t.CurriculumLinkDate);
             _ = builder.HasOne<Curriculum.CurriculumBoard>().WithMany().HasForeignKey(t => t.CurriculumBoardId).OnDelete(DeleteBehavior.NoAction);

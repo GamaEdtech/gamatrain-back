@@ -105,6 +105,9 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **Saves give old ids as input, not columns (2026-12-03).** Every save (admin exams/questions/tutorials, the exam builder
+  and MCP, teacher papers and files, pending edits) sets `PlaceInput`/`TopicsInput`/`TypeInput`; the context writes the
+  curriculum keys. The `Core*` columns are no longer written or read. Route 1, phase 5b part 3; phase 6 drops them.
 - **Exam builder and MCP on curriculum keys (2026-12-03).** The question bank, question and exam forms, MCP paper search
   and the last readers (SEO file labels, download pricing, detection counts, topic matching) read the curriculum keys; only
   saves still use the old columns. Route 1, phase 5b part 2b.

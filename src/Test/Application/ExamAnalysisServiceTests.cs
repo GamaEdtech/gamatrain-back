@@ -718,6 +718,7 @@ namespace GamaEdtech.Test.Application
 
             public override int SaveChanges()
             {
+                InputsFromCoreColumns();
                 MirrorLookups();
                 if (FailOnSave)
                 {
@@ -726,11 +727,18 @@ namespace GamaEdtech.Test.Application
 
                 var saved = base.SaveChanges();
                 saved += LinkMirroredParents() ? base.SaveChanges() : 0;
-                return Rekey() ? saved + base.SaveChanges() : saved;
+                if (!Rekey())
+                {
+                    return saved;
+                }
+
+                InputsFromCoreColumns();
+                return saved + base.SaveChanges();
             }
 
             public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
             {
+                InputsFromCoreColumns();
                 MirrorLookups();
                 if (FailNextSaveWith is { } next)
                 {
@@ -745,17 +753,78 @@ namespace GamaEdtech.Test.Application
 
                 var saved = await base.SaveChangesAsync(cancellationToken);
                 saved += LinkMirroredParents() ? await base.SaveChangesAsync(cancellationToken) : 0;
-                return Rekey() ? saved + await base.SaveChangesAsync(cancellationToken) : saved;
+                if (!Rekey())
+                {
+                    return saved;
+                }
+
+                InputsFromCoreColumns();
+                return saved + await base.SaveChangesAsync(cancellationToken);
             }
 
             /// <summary>Content saved together with the lookup items it uses got no curriculum keys (the curriculum rows were made
             /// in the same save): it is saved again, so the context's save writes them, as it does for content saved later.</summary>
+            /// <summary>
+            /// Fixtures still give content its place in the old <c>Core*</c> columns: when one of those changes, the save gets it as
+            /// the input the API's saves give (<c>PlaceInput</c>, <c>TopicsInput</c>, a file's <c>TypeInput</c>), which the context
+            /// turns into the curriculum keys. Goes when the fixtures seed the curriculum keys directly.
+            /// </summary>
+            private void InputsFromCoreColumns()
+            {
+                bool Changed(Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry entry, params string[] fields) =>
+                    entry.State == Microsoft.EntityFrameworkCore.EntityState.Added
+                    || (entry.State == Microsoft.EntityFrameworkCore.EntityState.Modified && fields.Any(t => entry.Property(t).IsModified));
+                string[] place = ["CoreBoardId", "CoreGradeId", "CoreSubjectId"];
+                foreach (var entry in ChangeTracker.Entries().ToList())
+                {
+                    switch (entry.Entity)
+                    {
+                        case PastPaper paper when paper.PlaceInput is null && Changed(entry, [.. place, "CorePaperTypeId", "Variant"]):
+                            paper.PlaceInput = new(paper.CoreBoardId, paper.CoreGradeId, paper.CoreSubjectId, paper.CorePaperTypeId, paper.Variant);
+                            break;
+                        case Tutorial tutorial when tutorial.PlaceInput is null && Changed(entry, place):
+                            tutorial.PlaceInput = new(tutorial.CoreBoardId, tutorial.CoreGradeId, tutorial.CoreSubjectId);
+                            break;
+                        case Exam exam when exam.PlaceInput is null && Changed(entry, [.. place, "CoreExamTypeId"]):
+                            exam.PlaceInput = new(exam.CoreBoardId, exam.CoreGradeId, exam.CoreSubjectId, ExamType: exam.CoreExamTypeId);
+                            break;
+                        case ExamQuestion question when question.PlaceInput is null && Changed(entry, place):
+                            question.PlaceInput = new(question.CoreBoardId, question.CoreGradeId, question.CoreSubjectId);
+                            break;
+                        case PastPaperFile file when file.TypeInput is null && Changed(entry, "CoreTypeId"):
+                            file.TypeInput = new(file.CoreTypeId);
+                            break;
+                        default:
+                            break;
+                    }
+
+                    switch (entry.Entity)
+                    {
+                        case PastPaper paper when paper.TopicsInput is null && Changed(entry, "CoreTopicIds"):
+                            paper.TopicsInput = new(paper.CoreTopicIds);
+                            break;
+                        case Tutorial tutorial when tutorial.TopicsInput is null && Changed(entry, "CoreTopicIds"):
+                            tutorial.TopicsInput = new(tutorial.CoreTopicIds);
+                            break;
+                        case Exam exam when exam.TopicsInput is null && Changed(entry, "CoreTopicIds"):
+                            exam.TopicsInput = new(exam.CoreTopicIds);
+                            break;
+                        case ExamQuestion question when question.TopicsInput is null && Changed(entry, "CoreTopicIds"):
+                            question.TopicsInput = new(question.CoreTopicIds);
+                            break;
+                        default:
+                            break;
+                    }
+                }
+            }
+
             /// <summary>Saves the content again so the save writes its curriculum keys (for content seeded before the curriculum was
             /// copied).</summary>
             public void RekeyContent()
             {
                 if (Rekey(force: true))
                 {
+                    InputsFromCoreColumns();
                     _ = base.SaveChanges();
                 }
             }

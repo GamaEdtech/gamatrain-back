@@ -155,8 +155,9 @@ switch either; they still count as "left out" in the content part of the check.
   `CurriculumResourceTypeId` (worksheets, coursebooks...), `CurriculumVariantOptionId` and `CurriculumSeriesTypeId`; an
   exam `CurriculumExamTypeId`; an extra file `CurriculumDocumentTypeId`; and the topics are rows of
   `CurriculumContentTopics` (exam questions too since 2026-12-02). Since 2026-12-02 (route 1, phase 5a) they are **real
-  foreign keys**, written on **every save** by the database context (`CurriculumKeys`, Infrastructure) from the lookup
-  ids the row stores, whatever saved it (admin, teacher forms, the MCP import, bots). A key with no curriculum row is
+  foreign keys**, written on **every save** by the database context (`CurriculumKeys`, Infrastructure) from the save's
+  input: the API's old ids in `PlaceInput`/`TopicsInput`/`TypeInput` (not stored; since 2026-12-03, before that the old
+  `Core*` columns, which nothing writes or reads any more), whatever saved it (admin, teacher forms, the MCP import, bots). A key with no curriculum row is
   null, with one exception: a paper filed under a paper type its board has on another syllabus, but not on its own, gives
   its own syllabus that paper type (copied from the board's row; since 2026-12-03, migration
   `AddMissingSyllabusPaperTypes` for papers saved before), so it keeps its type. A curriculum row content uses can't be deleted: the admin answers `inUse`. The 15-minute

@@ -51,9 +51,10 @@ namespace GamaEdtech.Test.Curriculum
         {
             await CopyAsync();
 
-            // A change of the old ids writes the keys and topics with it.
+            // A save's place and topics (old ids, as the API gives them) become the keys and topic rows.
             var paper = context.Set<PastPaper>().Single(t => t.Id == 1);
-            paper.CoreTopicIds = "11+10";
+            paper.PlaceInput = new(6627, 22, 2195, 6920, 7815);
+            paper.TopicsInput = new("11+10");
             paper.EduMonth = 5;
             _ = await context.SaveChangesAsync();
             paper.EduMonth = 6;

@@ -300,11 +300,9 @@ namespace GamaEdtech.Application.Service
                     };
                 }
 
-                question.CoreBoardId = Positive(requestDto.BoardId);
-                question.CoreGradeId = Positive(requestDto.GradeId);
-                question.CoreCourseId = Positive(requestDto.CourseId);
-                question.CoreSubjectId = requestDto.SubjectId;
-                question.CoreTopicIds = requestDto.TopicId is > 0 ? requestDto.TopicId.Value.ToString(CultureInfo.InvariantCulture) : null;
+                // The place and topic as old ids (courses are gone); the save turns them into the question's curriculum keys.
+                question.PlaceInput = new(Positive(requestDto.BoardId), Positive(requestDto.GradeId), requestDto.SubjectId);
+                question.TopicsInput = new(requestDto.TopicId is > 0 ? requestDto.TopicId.Value.ToString(CultureInfo.InvariantCulture) : null);
                 question.Level = requestDto.Level is > 0 and <= byte.MaxValue ? (byte)requestDto.Level : null;
                 question.Type = type;
                 question.Question = requestDto.QuestionHtml.SanitizeHtml();
@@ -423,11 +421,9 @@ namespace GamaEdtech.Application.Service
                 }
 
                 exam.Title = title;
-                exam.CoreBoardId = Positive(requestDto.BoardId);
-                exam.CoreGradeId = Positive(requestDto.GradeId);
-                exam.CoreCourseId = Positive(requestDto.CourseId);
-                exam.CoreSubjectId = requestDto.SubjectId;
-                exam.CoreExamTypeId = Positive(requestDto.PaperId);
+                // The place as old ids (courses are gone); the save turns it into the exam's curriculum keys. Its topics are
+                // kept.
+                exam.PlaceInput = new(Positive(requestDto.BoardId), Positive(requestDto.GradeId), requestDto.SubjectId, ExamType: Positive(requestDto.PaperId));
                 exam.DurationMinutes = requestDto.DurationMinutes;
                 exam.ScoreType = requestDto.NegativeMarking ? (byte)2 : (byte)1;
                 exam.Level = requestDto.Level is > 0 and <= byte.MaxValue ? (byte)requestDto.Level : null;

@@ -10,21 +10,17 @@ namespace GamaEdtech.Infrastructure.EntityFramework.Context
     using Microsoft.EntityFrameworkCore.ChangeTracking;
 
     /// <summary>
-    /// Writes content's curriculum keys on every save, from the old lookup ids it still stores: a past paper's board, level,
-    /// syllabus, paper or resource type, variant and session; a tutorial's, exam's and exam question's board, level and
-    /// syllabus (and an exam's type); an extra file's document type; and each one's topics (<c>CurriculumContentTopics</c>).
-    /// Every write path goes through the context (admin, teachers, the MCP import, the bots), so none can leave them stale.
-    /// An id the curriculum doesn't have gives no key (null), with one exception: a paper type the board has (on another of its
-    /// syllabuses) but the paper's syllabus doesn't yet is added to that syllabus, so the paper keeps its type. Replaced the
-    /// 15-minute <c>LinkCurriculumContent</c> job on 2026-12-02. See docs/business/curriculum.md, "Content keys".
+    /// Writes content's curriculum keys on save, from what the API gave (old lookup ids, the content's <c>PlaceInput</c>,
+    /// <c>TopicsInput</c> and an extra file's <c>TypeInput</c>; not stored): a past paper's board, level, syllabus, paper or
+    /// resource type, variant and session; a tutorial's, exam's and exam question's board, level and syllabus (and an exam's
+    /// type); an extra file's document type; and each one's topics (<c>CurriculumContentTopics</c>). Every write path goes
+    /// through the context (admin, teachers, the MCP import, the bots), so this is the one place old ids become curriculum rows
+    /// on the way in. An id the curriculum doesn't have gives no key (null), with one exception: a paper type the board has (on
+    /// another of its syllabuses) but the paper's syllabus doesn't yet is added to that syllabus, so the paper keeps its type.
+    /// Until 2026-12-03 this read the old <c>Core*</c> columns instead. See docs/business/curriculum.md, "Content keys".
     /// </summary>
     internal static class CurriculumKeys
     {
-        private static readonly string[] PaperFields = [nameof(PastPaper.CoreBoardId), nameof(PastPaper.CoreGradeId), nameof(PastPaper.CoreSubjectId),
-            nameof(PastPaper.CorePaperTypeId), nameof(PastPaper.Variant), nameof(PastPaper.EduMonth)];
-
-        private static readonly string[] PlaceFields = [nameof(Tutorial.CoreBoardId), nameof(Tutorial.CoreGradeId), nameof(Tutorial.CoreSubjectId)];
-
         /// <summary>A content row whose topics are written again once it has its id.</summary>
         internal sealed record PendingTopics(CurriculumContentKind Kind, object Entity, Func<object, long> Id, string? TopicIds);
 
@@ -52,60 +48,70 @@ namespace GamaEdtech.Infrastructure.EntityFramework.Context
                 switch (entry.Entity)
                 {
                     case PastPaper paper:
-                        if (Changed(entry, PaperFields))
+                        if (paper.PlaceInput is { } place)
                         {
                             var map = Load();
-                            paper.CurriculumBoardId = map.Board(paper.CoreBoardId);
-                            paper.CurriculumQualificationId = map.Level(paper.CoreGradeId);
-                            paper.CurriculumSyllabusId = map.Syllabus(paper.CoreSubjectId);
-                            paper.CurriculumPaperId = map.Paper(paper.CurriculumSyllabusId, paper.CorePaperTypeId);
-                            paper.CurriculumResourceTypeId = paper.CurriculumPaperId is null ? map.ResourceType(paper.CorePaperTypeId) : null;
-                            if (paper.CurriculumPaperId is null && paper.CurriculumResourceTypeId is null && map.AddPaper(paper.CurriculumSyllabusId, paper.CorePaperTypeId) is { } row)
+                            paper.CurriculumBoardId = map.Board(place.Board);
+                            paper.CurriculumQualificationId = map.Level(place.Grade);
+                            paper.CurriculumSyllabusId = map.Syllabus(place.Subject);
+                            paper.CurriculumPaperId = map.Paper(paper.CurriculumSyllabusId, place.PaperType);
+                            paper.CurriculumResourceTypeId = paper.CurriculumPaperId is null ? map.ResourceType(place.PaperType) : null;
+                            if (paper.CurriculumPaperId is null && paper.CurriculumResourceTypeId is null && map.AddPaper(paper.CurriculumSyllabusId, place.PaperType) is { } row)
                             {
                                 papers.Add(new(paper, row));
                             }
-                            paper.CurriculumVariantOptionId = map.Variant(paper.CurriculumBoardId, paper.Variant);
-                            paper.CurriculumSeriesTypeId = map.Series(paper.CurriculumQualificationId, paper.EduMonth);
+
+                            paper.CurriculumVariantOptionId = map.Variant(paper.CurriculumBoardId, place.Variant);
                         }
 
-                        AddTopics(entry, CurriculumContentKind.PastPaper, paper.CoreTopicIds, t => ((PastPaper)t).Id, topics);
+                        if (paper.PlaceInput is not null || Changed(entry, nameof(PastPaper.EduMonth)))
+                        {
+                            paper.CurriculumSeriesTypeId = Load().Series(paper.CurriculumQualificationId, paper.EduMonth);
+                        }
+
+                        AddTopics(CurriculumContentKind.PastPaper, paper, paper.TopicsInput, t => ((PastPaper)t).Id, topics);
+                        paper.PlaceInput = null;
                         break;
                     case Tutorial tutorial:
-                        if (Changed(entry, PlaceFields))
+                        if (tutorial.PlaceInput is { } tutorialPlace)
                         {
                             var map = Load();
-                            tutorial.CurriculumBoardId = map.Board(tutorial.CoreBoardId);
-                            tutorial.CurriculumQualificationId = map.Level(tutorial.CoreGradeId);
-                            tutorial.CurriculumSyllabusId = map.Syllabus(tutorial.CoreSubjectId);
+                            tutorial.CurriculumBoardId = map.Board(tutorialPlace.Board);
+                            tutorial.CurriculumQualificationId = map.Level(tutorialPlace.Grade);
+                            tutorial.CurriculumSyllabusId = map.Syllabus(tutorialPlace.Subject);
+                            tutorial.PlaceInput = null;
                         }
 
-                        AddTopics(entry, CurriculumContentKind.Tutorial, tutorial.CoreTopicIds, t => ((Tutorial)t).Id, topics);
+                        AddTopics(CurriculumContentKind.Tutorial, tutorial, tutorial.TopicsInput, t => ((Tutorial)t).Id, topics);
                         break;
                     case Exam exam:
-                        if (Changed(entry, [.. PlaceFields, nameof(Exam.CoreExamTypeId)]))
+                        if (exam.PlaceInput is { } examPlace)
                         {
                             var map = Load();
-                            exam.CurriculumBoardId = map.Board(exam.CoreBoardId);
-                            exam.CurriculumQualificationId = map.Level(exam.CoreGradeId);
-                            exam.CurriculumSyllabusId = map.Syllabus(exam.CoreSubjectId);
-                            exam.CurriculumExamTypeId = map.ExamType(exam.CoreExamTypeId);
+                            exam.CurriculumBoardId = map.Board(examPlace.Board);
+                            exam.CurriculumQualificationId = map.Level(examPlace.Grade);
+                            exam.CurriculumSyllabusId = map.Syllabus(examPlace.Subject);
+                            exam.CurriculumExamTypeId = map.ExamType(examPlace.ExamType);
+                            exam.PlaceInput = null;
                         }
 
-                        AddTopics(entry, CurriculumContentKind.Exam, exam.CoreTopicIds, t => ((Exam)t).Id, topics);
+                        AddTopics(CurriculumContentKind.Exam, exam, exam.TopicsInput, t => ((Exam)t).Id, topics);
                         break;
                     case ExamQuestion question:
-                        if (Changed(entry, PlaceFields))
+                        if (question.PlaceInput is { } questionPlace)
                         {
                             var map = Load();
-                            question.CurriculumBoardId = map.Board(question.CoreBoardId);
-                            question.CurriculumQualificationId = map.Level(question.CoreGradeId);
-                            question.CurriculumSyllabusId = map.Syllabus(question.CoreSubjectId);
+                            question.CurriculumBoardId = map.Board(questionPlace.Board);
+                            question.CurriculumQualificationId = map.Level(questionPlace.Grade);
+                            question.CurriculumSyllabusId = map.Syllabus(questionPlace.Subject);
+                            question.PlaceInput = null;
                         }
 
-                        AddTopics(entry, CurriculumContentKind.ExamQuestion, question.CoreTopicIds, t => ((ExamQuestion)t).Id, topics);
+                        AddTopics(CurriculumContentKind.ExamQuestion, question, question.TopicsInput, t => ((ExamQuestion)t).Id, topics);
                         break;
-                    case PastPaperFile file when Changed(entry, [nameof(PastPaperFile.CoreTypeId)]):
-                        file.CurriculumDocumentTypeId = Load().DocumentType(file.CoreTypeId);
+                    case PastPaperFile file when file.TypeInput is { } type:
+                        file.CurriculumDocumentTypeId = Load().DocumentType(type.Type);
+                        file.TypeInput = null;
                         break;
                     default:
                         break;
@@ -164,14 +170,34 @@ namespace GamaEdtech.Infrastructure.EntityFramework.Context
             .Select(t => int.TryParse(t, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : 0)
             .Where(t => t > 0);
 
-        private static bool Changed(EntityEntry entry, string[] fields) =>
-            entry.State == EntityState.Added || fields.Any(t => entry.Property(t).IsModified);
+        private static bool Changed(EntityEntry entry, string field) => entry.State == EntityState.Added || entry.Property(field).IsModified;
 
-        private static void AddTopics(EntityEntry entry, CurriculumContentKind kind, string? topicIds, Func<object, long> id, List<PendingTopics> topics)
+        // The topics a save gave are written once the row has its id; the input is used once.
+        private static void AddTopics<T>(CurriculumContentKind kind, T entity, CurriculumTopicsInput? input, Func<object, long> id, List<PendingTopics> topics)
+            where T : class
         {
-            if (Changed(entry, ["CoreTopicIds"]))
+            if (input is null)
             {
-                topics.Add(new(kind, entry.Entity, id, topicIds));
+                return;
+            }
+
+            topics.Add(new(kind, entity, id, input.Ids));
+            switch (entity)
+            {
+                case PastPaper paper:
+                    paper.TopicsInput = null;
+                    break;
+                case Tutorial tutorial:
+                    tutorial.TopicsInput = null;
+                    break;
+                case Exam exam:
+                    exam.TopicsInput = null;
+                    break;
+                case ExamQuestion question:
+                    question.TopicsInput = null;
+                    break;
+                default:
+                    break;
             }
         }
 
@@ -246,13 +272,13 @@ namespace GamaEdtech.Infrastructure.EntityFramework.Context
             private readonly Dictionary<(int, int), CurriculumPaper> added = [];
 
             // A variant is one option per board (its board's variant kind).
-            public int? Variant(int? board, short? variant)
+            public int? Variant(int? board, int? variant)
             {
                 variants ??= (from option in context.Set<CurriculumVariantOption>().AsNoTracking().Where(t => t.LegacyId != null)
                               join kind in context.Set<CurriculumVariantKind>().AsNoTracking() on option.VariantKindId equals kind.Id
                               select new { option.Id, kind.BoardId, option.LegacyId }).AsEnumerable()
                     .GroupBy(t => (t.BoardId, t.LegacyId!.Value)).ToDictionary(t => t.Key, t => t.Min(r => r.Id));
-                return board is int b && variant is short v && variants.TryGetValue((b, v), out var id) ? id : null;
+                return board is int b && variant is int v && variants.TryGetValue((b, v), out var id) ? id : null;
             }
 
             // A level's session by month: its own first, then its board's general ones.
