@@ -409,9 +409,13 @@ namespace GamaEdtech.Application.Service
                 if (named.Count > 0)
                 {
                     // A board has several "Paper 1" items; the one its papers use most is the one the site files under.
+                    // Counted on the papers' curriculum keys, by the paper type's old id.
                     var ids = named.Select(t => (int?)t.Id).ToList();
-                    var used = await uow.GetRepository<PastPaper>().GetManyQueryable(t => t.CoreBoardId == board.Id && ids.Contains(t.CorePaperTypeId))
-                        .GroupBy(t => t.CorePaperTypeId).Select(t => new { Id = t.Key, Count = t.Count() }).ToListAsync();
+                    var used = await (from p in uow.GetRepository<PastPaper>().GetManyQueryable(t => t.CurriculumPaperId != null)
+                                      join c in uow.GetRepository<Domain.Entity.Curriculum.CurriculumPaper, int>().GetManyQueryable(t => ids.Contains(t.LegacyId)) on p.CurriculumPaperId equals c.Id
+                                      join b in uow.GetRepository<Domain.Entity.Curriculum.CurriculumBoard, int>().GetManyQueryable(t => t.LegacyId == board.Id) on p.CurriculumBoardId equals b.Id
+                                      group c by c.LegacyId into g
+                                      select new { Id = g.Key, Count = g.Count() }).ToListAsync();
                     var chosen = named.OrderByDescending(t => used.FirstOrDefault(u => u.Id == t.Id)?.Count ?? 0).ThenBy(t => t.ListOrder).First();
                     detection.Classification = Item(chosen.Id, chosen.Title);
                 }

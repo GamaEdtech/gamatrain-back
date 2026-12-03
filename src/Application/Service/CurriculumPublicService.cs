@@ -217,9 +217,10 @@ namespace GamaEdtech.Application.Service
                     list.Add($"mark scheme (MS) {prefix}_ms_{paperVariant}");
                 }
 
-                List<int> extraTypes = [.. files.Where(t => t.Kind == PastPaperFileKind.Extra && t.CoreTypeId != null).Select(t => t.CoreTypeId!.Value).Distinct()];
-                var documents = await uow.GetRepository<CurriculumDocumentType, int>().GetManyQueryable(t => t.LegacyId != null && extraTypes.Contains(t.LegacyId.Value)).ToListAsync();
-                foreach (var code in extraTypes.Select(t => documents.Find(d => d.LegacyId == t)?.Code).OfType<string>().Distinct())
+                // The extra files' document types, by their curriculum keys.
+                List<int> extraTypes = [.. files.Where(t => t.Kind == PastPaperFileKind.Extra && t.CurriculumDocumentTypeId != null).Select(t => t.CurriculumDocumentTypeId!.Value).Distinct()];
+                var documents = await uow.GetRepository<CurriculumDocumentType, int>().GetManyQueryable(t => extraTypes.Contains(t.Id)).ToListAsync();
+                foreach (var code in extraTypes.Select(t => documents.Find(d => d.Id == t)?.Code).OfType<string>().Distinct())
                 {
                     if (CurriculumCopyRules.SeoFileLabels.TryGetValue(code, out var label))
                     {
