@@ -16,12 +16,6 @@ namespace GamaEdtech.Application.Service
             (questionIds ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .Select(t => long.TryParse(t, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : 0).Where(t => t > 0);
 
-        /// <summary>A lookup item's parent keys, kept as <c>a+b</c>.</summary>
-        internal static List<string> ParentKeys(string? parent) =>
-            [.. (parent ?? string.Empty).Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Where(t => t.Length is > 0 and <= 50)
-                .Distinct(StringComparer.Ordinal)];
-
         /// <summary>A true/false flag in an item's metadata JSON (<c>1</c>, <c>"1"</c>, <c>true</c>); null when it is not there.</summary>
         internal static bool? MetadataFlag(string? metadata, string name)
         {

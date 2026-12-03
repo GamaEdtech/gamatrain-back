@@ -269,8 +269,7 @@ Both policies are registered with `RequireAssertion` handlers in
   `[Permission(policy: null)]` (any authenticated user by default), then use `[AllowAnonymous]` on
   individual actions to open up specific reads (e.g. `SchoolsController.GetSchools`,
   `IdentitiesController.Login`/`Register`/`GenerateToken`). Several controllers instead put
-  `[AllowAnonymous]` at the **class** level (`BoardsController`, `LocationsController`,
-  `SubjectsController`, `TagsController`, `TopicsController`, `GradesController`,
+  `[AllowAnonymous]` at the **class** level (`LocationsController`, `TagsController`,
   `LanguagesController`, `FilesController`) — these are anonymous end to
   end at the HTTP-auth-attribute layer.
   `IdentitiesController` and `GamesController` and `HomeController` and `ExamsController` skip the

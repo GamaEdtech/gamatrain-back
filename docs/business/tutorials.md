@@ -110,8 +110,8 @@ Admin / Tutorials), manage the tutorials.
 
 ## Topic matching (`TopicMatchAdminService`, `admin/topicmatches`)
 
-Topics of different boards are linked in the curriculum (`CurriculumTopicLinks`; gama-api's `types_relation`, copied as
-`LegacyTaxonomyRelations`, is no longer read or written since 2026-12-02): a paper, exam or tutorial list for a topic,
+Topics of different boards are linked in the curriculum (`CurriculumTopicLinks`; gama-api's `types_relation` was copied as
+`LegacyTaxonomyRelations`, not read since 2026-12-02 and dropped on 2026-12-03): a paper, exam or tutorial list for a topic,
 subject, grade or board also shows the content of the topics linked to it (`CurriculumLinking`). Topics, subjects and
 their titles come from the curriculum by old id. The links are
 made by **topic matching**: an AI suggests matches between a GAMA topic and another board's topic (gama-api's

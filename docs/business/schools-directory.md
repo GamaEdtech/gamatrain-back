@@ -121,10 +121,18 @@ sub-ratings (and `AverageRate`) across a school's comments for display.
 
 ## Tags, boards, images
 
-`SchoolTag` and `SchoolBoard` (`src/Domain/Entity/SchoolTag.cs`,
-`SchoolBoard.cs`) are simple many-to-many join entities (School↔Tag,
-School↔curriculum Board) with uniqueness constraints preventing duplicate
-associations. `SchoolImage` (`src/Domain/Entity/SchoolImage.cs`) records a
+`SchoolTag` (`src/Domain/Entity/SchoolTag.cs`) is a simple many-to-many join entity (School↔Tag) with a uniqueness
+constraint preventing duplicate associations.
+
+### Boards
+
+A school's boards are curriculum boards, one `SchoolQualifications` row per board (plus any row an admin added with a
+qualification). The API names a board by its old id (the curriculum board's `LegacyId`): the forms and contributions send
+`BoardCodes`, the list filters by `BoardCodes` (`BoardCodeContainsSpecification`), and a school's page lists its boards
+with that id as both `id` and `code`, its name, icon and whether it is enabled (`SchoolBoards`, Application). Until
+2026-12-03 the native `Boards` list and `SchoolBoards` join table were kept in step too; they were dropped then (copied
+to `Backup_Boards_20261203` and `Backup_SchoolBoards_20261203`), with the old `Boards` (native ids) request field and
+filter. See `docs/business/curriculum.md`, "Schools on the model". `SchoolImage` (`src/Domain/Entity/SchoolImage.cs`) records a
 `FileId`, optional `Tag`, `IsDefault` flag, and an optional link back to the
 `Contribution` that introduced it.
 

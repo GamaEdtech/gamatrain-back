@@ -24,7 +24,7 @@ namespace GamaEdtech.Domain.Entity.Curriculum
         [Required]
         public int Id { get; set; }
 
-        /// <summary>The copied classification's id; null for one added here.</summary>
+        /// <summary>Its old id (the copied classification's, or a fresh one from the <c>CurriculumLegacyIds</c> sequence for one made here).</summary>
         [Column(nameof(LegacyId), DataType.Int)]
         public int? LegacyId { get; set; }
 

@@ -10,7 +10,7 @@ namespace GamaEdtech.Domain.Enumeration
         [Display]
         public static readonly TopicMatchStatus Pending = new(nameof(Pending), 0);
 
-        /// <summary>Approved: the two topics are linked (<c>LegacyTaxonomyRelations</c>).</summary>
+        /// <summary>Approved: the two topics are linked (<c>CurriculumTopicLinks</c>).</summary>
         [Display]
         public static readonly TopicMatchStatus Approved = new(nameof(Approved), 1);
 

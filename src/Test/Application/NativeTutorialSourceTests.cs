@@ -4,7 +4,6 @@ namespace GamaEdtech.Test.Application
     using GamaEdtech.Common.DataAccess.Context;
     using GamaEdtech.Common.DataAccess.Repositories;
     using GamaEdtech.Common.DataAccess.UnitOfWork;
-    using GamaEdtech.Data.Dto.Taxonomy;
     using GamaEdtech.Domain.Entity;
     using GamaEdtech.Domain.Entity.Identity;
     using GamaEdtech.Domain.Enumeration;
@@ -58,7 +57,6 @@ namespace GamaEdtech.Test.Application
             _ = services.AddSingleton<IUnitOfWorkProvider, UnitOfWorkProvider>();
             serviceProvider = services.BuildServiceProvider();
             context = serviceProvider.GetRequiredService<TestApplicationDBContext>();
-            context.MirrorLookupsToCurriculum = true;
 
             source = new(
                 new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>),
@@ -99,7 +97,7 @@ namespace GamaEdtech.Test.Application
         {
             // Another subject of the same grade fills the row once the subject's own run out; never the tutorial itself or a draft.
             var otherSubject = AddTutorial(1870, $"{Chapter1}", "Chemistry | Atoms", subject: 7003, day: 20);
-            otherSubject.CoreGradeId = Grade;
+            otherSubject.PlaceInput = otherSubject.PlaceInput! with { Grade = Grade };
             _ = AddTutorial(1871, $"{Chapter1}", "Another grade", subject: 7004, day: 21);
             _ = await context.SaveChangesAsync();
             context.ChangeTracker.Clear();
@@ -181,7 +179,7 @@ namespace GamaEdtech.Test.Application
         public async Task ATopicSearchAlsoTakesTheTopicsLinkedFromAnotherBoard()
         {
             // A tutorial of another board on topic 20001, linked to chapter 10543.
-            _ = context.Set<LegacyTaxonomyItem>().Add(Item(OtherBoardTopic, LegacyTaxonomyKinds.Topic, "Forces (other board)", 0, "7000"));
+            _ = new Curriculum.CurriculumFixture(context).Topic(OtherBoardTopic, "Forces (other board)", 7000);
             _ = AddTutorial(1865, $"{OtherBoardTopic}", "Other board forces", subject: 7000, day: 20);
             _ = await context.SaveChangesAsync();
             await CurriculumLinkTestData.LinkAsync(context, Chapter1, OtherBoardTopic, 7000);
@@ -202,29 +200,16 @@ namespace GamaEdtech.Test.Application
         private async Task<List<string?>> IdsAsync(string query) =>
             [.. (await source.SearchTutorialsAsync(query)).Data!["list"]!.AsArray().Select(t => (string?)t!["id"])];
 
-        private static LegacyTaxonomyItem Item(int id, short kind, string title, int order, string parent = "", string? metadata = null, string? picture = null) => new()
-        {
-            Id = id,
-            Kind = kind,
-            Title = title,
-            ListOrder = order,
-            Parent = parent,
-            Metadata = metadata,
-            Picture = picture,
-            SyncDate = DateTimeOffset.UtcNow,
-            Parents = [.. ContentFields.ParentKeys(parent).Select(t => new LegacyTaxonomyItemParent { ParentKey = t })],
-        };
-
         private void Seed()
         {
-            context.Set<LegacyTaxonomyItem>().AddRange(
-                Item(Board, LegacyTaxonomyKinds.Board, "Board", 1),
-                Item(Grade, LegacyTaxonomyKinds.Grade, "Grade 10", 1, $"{Board}"),
-                Item(Physics, LegacyTaxonomyKinds.Subject, "Physics (1)", 1, $"0,{Grade}", picture: "phys.jpg"),
-                Item(Season1, LegacyTaxonomyKinds.Topic, "**Mechanics", 1, $"{Physics}", """{"season":true}"""),
-                Item(Chapter1, LegacyTaxonomyKinds.Topic, "Forces", 2, $"{Physics}", """{"startPage":"3","endPage":"9"}"""),
-                Item(Chapter2, LegacyTaxonomyKinds.Topic, "Energy", 3, $"{Physics}"),
-                Item(Season2, LegacyTaxonomyKinds.Topic, "**Waves", 4, $"{Physics}", """{"season":true}"""));
+            _ = new Curriculum.CurriculumFixture(context)
+                .Board(Board, "Board", 1)
+                .Level(Grade, "Grade 10", Board, 1)
+                .Syllabus(Physics, "Physics", Grade, code: "1", order: 1, picture: "phys.jpg")
+                .Topic(Season1, "Mechanics", Physics, 1, unit: true)
+                .Topic(Chapter1, "Forces", Physics, 2)
+                .Topic(Chapter2, "Energy", Physics, 3)
+                .Topic(Season2, "Waves", Physics, 4, unit: true);
             _ = context.Set<ApplicationUser>().Add(new() { Id = 56, UserName = "owner@example.test", NormalizedUserName = "OWNER@EXAMPLE.TEST", FirstName = "Ethan", LastName = "Carter", ProfileVisibility = ProfileVisibility.Private, Enabled = true });
 
             var first = AddTutorial(1862, $"{Season1}+{Chapter1}", "Forces | Newton's laws", day: 16);
@@ -244,10 +229,8 @@ namespace GamaEdtech.Test.Application
                 Id = id,
                 CoreOwnerId = 900001,
                 DisplayOwnerUserId = 56,
-                CoreBoardId = subject == Physics ? Board : 7001,
-                CoreGradeId = subject == Physics ? Grade : 7002,
-                CoreSubjectId = subject,
-                CoreTopicIds = topics,
+                PlaceInput = new(subject == Physics ? Board : 7001, subject == Physics ? Grade : 7002, subject),
+                TopicsInput = new(topics),
                 Title = title,
                 Description = "<p>- First law</p>|Second law",
                 Content = "<p>Text</p>",

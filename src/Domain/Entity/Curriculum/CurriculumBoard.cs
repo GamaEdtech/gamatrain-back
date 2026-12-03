@@ -26,7 +26,7 @@ namespace GamaEdtech.Domain.Entity.Curriculum
         [Required]
         public int Id { get; set; }
 
-        /// <summary>The copied lookup item's id (<c>LegacyTaxonomyItems</c>, a board), so old links such as <c>?board=6627</c> keep working; null for a board added here.</summary>
+        /// <summary>The board's old id, which the API and old links such as <c>?board=6627</c> speak: the lookup item's it was copied from, or a fresh one from the <c>CurriculumLegacyIds</c> sequence for a board made here.</summary>
         [Column(nameof(LegacyId), DataType.Int)]
         public int? LegacyId { get; set; }
 

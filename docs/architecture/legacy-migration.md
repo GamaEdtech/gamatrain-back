@@ -21,7 +21,7 @@ nothing may: data copied from it is owned and edited here.
   curriculum). On start-up their Hangfire entries are removed (`RecurringJob.RemoveIfExists`).
 - **The curriculum copy's job and button**: `CopyCurriculum` (daily) and `POST admin/curriculum/copy`. They were already
   refused once the curriculum was edited here; running the copy now would overwrite those edits. The copy itself
-  (`ICurriculumCopyService.CopyAsync`) is kept only because the tests fill the model with it.
+  (`ICurriculumCopyService.CopyAsync`) went on 2026-12-03 with the lookup lists (route 1, phase 6, below).
 - **gama-api sign-in**: a raw gama-api JWT is no longer accepted as a bearer token (`VerifyLegacyTokenAsync`,
   `ValidateLegacyJwtAsync`, `Core:JwtSigningSecret`). Only this backend's `{userId}|{token}` shape is.
 - **Forwarding the caller's token** on downloads and the "legacy session rejected" (401) answers of
@@ -29,13 +29,18 @@ nothing may: data copied from it is owned and edited here.
 
 ## What is left from gama-api, on purpose
 
-- **The lookup lists** (`LegacyTaxonomyItems`, `LegacyTaxonomyItemParents`, `LegacyTaxonomyRelations`). Despite the
-  name they are this backend's own tables, not gama-api's: every paper, exam, tutorial and school row stores their ids
-  (board, grade, subject, topic, paper type, extra file type), the API answers and filters use those ids, and pricing,
-  detection, topic matching and search read them. They are edited only through Admin › Curriculum, which writes each
-  change into them too (`CurriculumMirror`); `admin/types` reads them and refuses changes (`curriculumNative`). Moving
-  the content onto the curriculum's own rows (looking them up by `LegacyId`), then dropping these tables and the mirror,
-  is the next step. Its first part (2026-12-01): exam types, the one list never copied, got `CurriculumExamTypes`, and
+- **Old ids at the API edge** (route 1, done 2026-12-03). The lookup lists (`LegacyTaxonomyItems`,
+  `LegacyTaxonomyItemParents`, `LegacyTaxonomyRelations`) were this backend's own tables, not gama-api's, and every paper,
+  exam, tutorial and school row stored their ids. Phase 6 (2026-12-03, migration `DropLookupLists`) dropped them, with
+  the content's old id columns (`Core*`, `Variant`, `CurriculumLinkDate`), the copy's review list
+  (`CurriculumCopyIssues`), the native board lists (`Boards`, `SchoolBoards`; schools use `SchoolQualifications` only) and
+  the unused `Grades`/`Subjects`/`Topics`/`Questions` tables and their services and endpoints, the mirror
+  (`CurriculumMirror`), the copy and `admin/types`. Everything dropped was copied to `Backup_*_20261203` tables first.
+  Content refers to curriculum rows by foreign keys only; the API, URLs and forms still speak the old ids, which are
+  each curriculum row's `LegacyId` and are translated at the API edge only (`CurriculumLinking` for requests,
+  `CurriculumLegacyIds` for answers, the save's `PlaceInput`/`TopicsInput`/`TypeInput`). A row made in the admin gets a
+  fresh old id from the `CurriculumLegacyIds` sequence (`CurriculumLegacyIdAssigner`), never one used before. How it got
+  there, phase by phase: the first part (2026-12-01): exam types, the one list never copied, got `CurriculumExamTypes`, and
   content on three deleted duplicate subjects moved to the live ones (`docs/business/curriculum.md`, "Content on deleted
   duplicates"), so every id content uses for a board, grade, subject or paper type has a curriculum row, apart from the
   few left unplaced on purpose. Reading page titles from the curriculum (#1168, #1169) was released on 2026-12-02 and
@@ -58,8 +63,7 @@ nothing may: data copied from it is owned and edited here.
   forms), the MCP past paper search, a paper's SEO file labels, download pricing, detection's paper type counts and topic
   matching's first tutorials. Phase 5b part 3 (2026-12-03): saves give the API's old ids as a non-stored input
   (`PlaceInput`, `TopicsInput`, `TypeInput`), which the database context turns into the curriculum keys; no production
-  code writes or reads the `Core*` columns any more (the test context still turns the fixtures' `Core*` values into that
-  input). Left: phase 6 drops the `Core*` columns, the lookup tables, the mirror, the copy and `admin/types`.
+  code writes or reads the `Core*` columns any more. Phase 6 (2026-12-03) dropped them, as above.
   Phase 5b, search (2026-12-02): paper, tutorial and exam searches translate the request's old ids to curriculum rows once
   (`CurriculumLinking.PlaceAsync`, `RowsOfAsync`) and filter on the content's curriculum keys; topics and linked topics
   match through `CurriculumContentTopics` (`TopicMatching.OnTopics`) instead of text matching on the "+"-joined field. An

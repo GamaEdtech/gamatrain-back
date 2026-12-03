@@ -35,7 +35,8 @@ namespace GamaEdtech.Infrastructure.EntityFramework.Context
         {
             List<PendingTopics> topics = [];
             List<PendingPaper> papers = [];
-            var entries = context.ChangeTracker.Entries().Where(t => t.State is EntityState.Added or EntityState.Modified).ToList();
+            // A row given only an input (no stored field changed) is still Unchanged: it is placed too.
+            var entries = context.ChangeTracker.Entries().Where(t => t.State is EntityState.Added or EntityState.Modified || (t.State == EntityState.Unchanged && HasInput(t.Entity))).ToList();
             if (entries.Count == 0)
             {
                 return new(topics, papers);
@@ -169,6 +170,16 @@ namespace GamaEdtech.Infrastructure.EntityFramework.Context
             .Split(['+', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(t => int.TryParse(t, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : 0)
             .Where(t => t > 0);
+
+        private static bool HasInput(object entity) => entity switch
+        {
+            PastPaper paper => paper.PlaceInput is not null || paper.TopicsInput is not null,
+            Tutorial tutorial => tutorial.PlaceInput is not null || tutorial.TopicsInput is not null,
+            Exam exam => exam.PlaceInput is not null || exam.TopicsInput is not null,
+            ExamQuestion question => question.PlaceInput is not null || question.TopicsInput is not null,
+            PastPaperFile file => file.TypeInput is not null,
+            _ => false,
+        };
 
         private static bool Changed(EntityEntry entry, string field) => entry.State == EntityState.Added || entry.Property(field).IsModified;
 

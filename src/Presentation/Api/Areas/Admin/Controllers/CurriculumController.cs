@@ -24,8 +24,7 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
     [ApiVersion("1.0")]
     [Permission(Roles = [nameof(Role.Admin)])]
     [DelegablePermission]
-    public class CurriculumController(Lazy<ILogger<CurriculumController>> logger, Lazy<ICurriculumAdminService> adminService, Lazy<ICurriculumService> curriculumService,
-        Lazy<ICurriculumCopyService> copyService)
+    public class CurriculumController(Lazy<ILogger<CurriculumController>> logger, Lazy<ICurriculumAdminService> adminService, Lazy<ICurriculumService> curriculumService)
         : ApiControllerBase<CurriculumController>(logger)
     {
         #region Boards
@@ -255,17 +254,6 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
 
         #endregion
 
-        #region The copy (phase 2)
-        /// <summary>Each copied list against its source, and how much of the content finds its place in the model.</summary>
-        [HttpGet("copy/check"), Produces<ApiResponse<CurriculumCheckDto>>()]
-        public Task<IActionResult<CurriculumCheckDto>> CheckCopy() => AnswerAsync(() => copyService.Value.CheckAsync());
-
-        /// <summary>The rows the last copy could not place without guessing, by <c>kind</c> (all when empty).</summary>
-        [HttpGet("copy/issues"), Produces<ApiResponse<IReadOnlyList<CurriculumCopyIssueDto>>>()]
-        public Task<IActionResult<IReadOnlyList<CurriculumCopyIssueDto>>> GetCopyIssues([FromQuery] string? kind) =>
-            AnswerAsync(() => copyService.Value.GetIssuesAsync(kind));
-
-        #endregion
 
         private async Task<IActionResult<T>> AnswerAsync<T>(Func<Task<ResultData<T>>> call)
         {

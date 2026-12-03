@@ -222,7 +222,7 @@ namespace GamaEdtech.Application.Service
                 var documents = await uow.GetRepository<CurriculumDocumentType, int>().GetManyQueryable(t => extraTypes.Contains(t.Id)).ToListAsync();
                 foreach (var code in extraTypes.Select(t => documents.Find(d => d.Id == t)?.Code).OfType<string>().Distinct())
                 {
-                    if (CurriculumCopyRules.SeoFileLabels.TryGetValue(code, out var label))
+                    if (CurriculumDocumentCodes.SeoFileLabels.TryGetValue(code, out var label))
                     {
                         list.Add($"{label} {prefix}_{code}_{paperVariant}");
                     }

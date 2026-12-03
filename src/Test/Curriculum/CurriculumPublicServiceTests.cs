@@ -39,6 +39,15 @@ namespace GamaEdtech.Test.Curriculum
             serviceProvider = services.BuildServiceProvider();
             context = serviceProvider.GetRequiredService<TestApplicationDBContext>();
             CurriculumTestData.Seed(context);
+
+            // The default templates the migration seeds.
+            foreach (var text in CurriculumSeoDefaults.All)
+            {
+                _ = context.Set<CurriculumSeoTemplate>().Add(new() { Page = text.Page, TitleTemplate = text.Title, DescriptionTemplate = text.Description });
+            }
+
+            _ = context.SaveChanges();
+            context.ChangeTracker.Clear();
         }
 
         public void Dispose()
@@ -50,7 +59,6 @@ namespace GamaEdtech.Test.Curriculum
         [Fact]
         public async Task TheFilterPanelHasTheBoardsFiltersWithLiveCountsAndSearchParameters()
         {
-            await CopyAsync();
             var answer = (await Service().GetFiltersAsync(6627, 22, 2195, isPaper: true)).Data!;
             Assert.True(answer.Native);
             var panel = answer.Data!;
@@ -67,7 +75,6 @@ namespace GamaEdtech.Test.Curriculum
         [Fact]
         public async Task APapersSeoTextsAreWorkedOutFromTheModel()
         {
-            await CopyAsync();
             var seo = (await Service().GetPaperSeoAsync(1)).Data!.Data!;
             Assert.Equal("Cambridge IGCSE Physics (0625) Paper 4 past paper 0625/42/M/J/23", seo.Title);
             Assert.Equal(
@@ -78,7 +85,6 @@ namespace GamaEdtech.Test.Curriculum
         [Fact]
         public async Task ALandingPageHasItsChildrenSchoolsAndTexts()
         {
-            await CopyAsync();
             var landing = (await Service().GetLandingAsync("cambridge", "igcse", null)).Data!.Data!;
             Assert.Equal(("Cambridge", "IGCSE"), (landing.Board.Name, landing.Level!.Name));
             Assert.Equal(["Physics"], landing.Children.Select(t => t.Name));
@@ -91,7 +97,6 @@ namespace GamaEdtech.Test.Curriculum
         [Fact]
         public async Task ListsFollowTheBoardsTabScopeThroughGama()
         {
-            await CopyAsync();
             var uow = serviceProvider.GetRequiredService<IUnitOfWorkProvider>().CreateUnitOfWork();
             var tutorials = await CurriculumLinking.PlanAsync(uow, CurriculumContentTab.Tutorials, null, null, null, 11);
             var gamaTopic = context.Set<CurriculumTopic>().Single(t => t.LegacyId == 21).Id;
@@ -102,7 +107,7 @@ namespace GamaEdtech.Test.Curriculum
             Assert.Empty(papers!.Groups);
 
             // The lesson tree puts GAMA's tutorials under Cambridge's chapter.
-            _ = context.Set<Tutorial>().Add(new Tutorial { Id = 900, Title = "Motion explained", CoreTopicIds = "21", Status = TutorialStatus.Confirmed, CreationDate = DateTimeOffset.UtcNow });
+            _ = context.Set<Tutorial>().Add(new Tutorial { Id = 900, Title = "Motion explained", TopicsInput = new("21"), Status = TutorialStatus.Confirmed, CreationDate = DateTimeOffset.UtcNow });
             _ = await context.SaveChangesAsync();
             var tree = (await Service().GetLessonTreeAsync(2195)).Data!.Data!;
             var chapter = tree["list"]![0]!["chapters"]![0]!;
@@ -112,7 +117,6 @@ namespace GamaEdtech.Test.Curriculum
         [Fact]
         public async Task TheFormsListsAnswerByTodaysIds()
         {
-            await CopyAsync();
             var levels = (await Service().GetTypeListAsync("base", 6627)).Data!.Data!;
             // "Shared" is under two boards on gama-api; the copy put it under the first, Cambridge.
             Assert.Equal([(22, "IGCSE"), (99, "Shared")], levels.Select(t => (t.LegacyId!.Value, t.Name)));
@@ -133,23 +137,6 @@ namespace GamaEdtech.Test.Curriculum
 
         private static readonly int[] RankSamples = [5, 15, 25, 9];
         private static readonly int[] AnySamples = [1, 50, 30];
-
-        // The copy, then the default templates the migration seeds.
-        private async Task CopyAsync()
-        {
-            var copied = await new CurriculumCopyService(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>), new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
-                new(() => NullLogger<CurriculumCopyService>.Instance)).CopyAsync();
-            Assert.NotNull(copied.Data);
-
-            // The fixtures' content was saved before the curriculum existed: saved again, it gets its curriculum keys.
-            context.RekeyContent();
-            foreach (var text in CurriculumSeoDefaults.All)
-            {
-                _ = context.Set<CurriculumSeoTemplate>().Add(new() { Page = text.Page, TitleTemplate = text.Title, DescriptionTemplate = text.Description });
-            }
-
-            _ = await context.SaveChangesAsync();
-        }
 
         private CurriculumPublicService Service()
         {

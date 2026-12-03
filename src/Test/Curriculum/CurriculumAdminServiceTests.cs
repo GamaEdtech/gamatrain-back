@@ -117,8 +117,7 @@ namespace GamaEdtech.Test.Curriculum
 
             Assert.True((await admin.ReorderBoardsAsync([c, a, b], AdminId)).Data);
             Assert.Equal([c, a, b], (await admin.GetBoardsAsync()).Data!.Select(t => t.Id));
-            var lookup = context.Set<CurriculumBoard>().Single(t => t.Id == c).LegacyId;
-            Assert.Equal(0, context.Set<Domain.Entity.LegacyTaxonomyItem>().Single(t => t.Id == lookup).ListOrder);
+            Assert.Equal(0, context.Set<CurriculumBoard>().Single(t => t.Id == c).ListOrder);
 
             // Every board once, or nothing changes.
             Assert.Equal(OperationResult.NotValid, (await admin.ReorderBoardsAsync([a, b], AdminId)).OperationResult);

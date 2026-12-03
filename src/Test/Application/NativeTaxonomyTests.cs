@@ -1,12 +1,9 @@
 namespace GamaEdtech.Test.Application
 {
-
     using GamaEdtech.Application.Service;
     using GamaEdtech.Common.DataAccess.Context;
     using GamaEdtech.Common.DataAccess.Repositories;
     using GamaEdtech.Common.DataAccess.UnitOfWork;
-    using GamaEdtech.Data.Dto.Taxonomy;
-    using GamaEdtech.Domain.Entity;
 
     using Microsoft.AspNetCore.Http;
     using Microsoft.Extensions.Configuration;
@@ -20,8 +17,7 @@ namespace GamaEdtech.Test.Application
     using TestApplicationDBContext = GamaEdtech.Test.Application.ExamAnalysisServiceTests.TestApplicationDBContext;
 
     /// <summary>
-    /// The website's lookup lists, answered from the curriculum by old id with gama-api's fields and required parents, and the
-    /// old lists' admin, which only reads now that the curriculum admin edits them.
+    /// The website's lookup lists, answered from the curriculum by old id with gama-api's fields and required parents.
     /// </summary>
     public sealed class NativeTaxonomyTests : IDisposable
     {
@@ -59,35 +55,6 @@ namespace GamaEdtech.Test.Application
                 new(() => NullLogger<NativeTaxonomySource>.Instance));
         }
 
-        private LegacyTaxonomyAdminService Admin() => new(
-            new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>),
-            new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
-            new(() => NullLogger<LegacyTaxonomyAdminService>.Instance));
-
-        [Fact]
-        public async Task TheListsAreOnlyEditedInTheCurriculumAdmin()
-        {
-            Seed(new TaxonomyItemDto { Id = Cambridge, Kind = LegacyTaxonomyKinds.Board, Title = "Cambridge", Parent = "" });
-            TaxonomyItemEditDto topic = new() { Kind = LegacyTaxonomyKinds.Topic, Title = "**Season 1", ListOrder = 2, Parent = "4164+4165" };
-            var admin = Admin();
-
-            Assert.Equal("curriculumNative", (await admin.CreateItemAsync(topic)).Errors!.Single().Reference);
-            Assert.Equal("curriculumNative", (await admin.UpdateItemAsync(Cambridge, topic)).Errors!.Single().Reference);
-            Assert.Equal("curriculumNative", (await admin.RemoveItemAsync(Cambridge)).Errors!.Single().Reference);
-
-            // Reading is fine.
-            Assert.Equal([Cambridge], (await admin.GetItemsAsync(LegacyTaxonomyKinds.Board, null, null, false, 1, 50)).Data!.Items.Select(t => t.Id));
-        }
-
-        [Theory]
-        [InlineData("6627", new[] { "6627" })]
-        [InlineData("6627+6657+6658", new[] { "6627", "6657", "6658" })]
-        [InlineData("0,6635+3,6635", new[] { "0,6635", "3,6635" })]
-        [InlineData("", new string[0])]
-        [InlineData(null, new string[0])]
-        public void ParentFieldSplitsLikeGamaApisFilter(string? parent, string[] keys) =>
-            Assert.Equal(keys, ContentFields.ParentKeys(parent));
-
         // The curriculum, each row with its old id: Cambridge (Primary, IGCSE), Edexcel; Mathematics under Primary with a unit
         // and its chapter; Cambridge's Paper 1 (on two subjects), Edexcel's Paper 2; Worksheets for both boards, Student Books
         // for Edexcel only.
@@ -96,8 +63,7 @@ namespace GamaEdtech.Test.Application
             var now = DateTimeOffset.UtcNow;
             Domain.Entity.Curriculum.CurriculumBoard cambridge = new() { LegacyId = Cambridge, Slug = "cambridge", Name = "Cambridge", ListOrder = 0, CreationDate = now };
             Domain.Entity.Curriculum.CurriculumBoard edexcel = new() { LegacyId = Edexcel, Slug = "edexcel", Name = "Edexcel", ListOrder = 1, CreationDate = now };
-            Domain.Entity.Curriculum.CurriculumBoard added = new() { Slug = "added", Name = "Added here, no old id", ListOrder = 2, CreationDate = now };
-            context.AddRange(cambridge, edexcel, added);
+            context.AddRange(cambridge, edexcel);
             _ = context.SaveChanges();
 
             Domain.Entity.Curriculum.CurriculumQualification igcse = new() { LegacyId = Igcse, BoardId = cambridge.Id, Slug = "igcse", Name = "IGCSE", ListOrder = 3, CreationDate = now };
@@ -129,7 +95,7 @@ namespace GamaEdtech.Test.Application
                 new Domain.Entity.Curriculum.CurriculumExamType { LegacyId = 6043, Name = "Paper 2", ListOrder = 2 },
                 new Domain.Entity.Curriculum.CurriculumExamType { LegacyId = 6042, Name = "Paper 1", ListOrder = 1 },
                 new Domain.Entity.Curriculum.CurriculumDocumentType { LegacyId = 6351, Code = "insert", Name = "Insert", ListOrder = 1 },
-                new Domain.Entity.Curriculum.CurriculumDocumentType { Code = "question-paper", Name = "Question Paper", ListOrder = 0 });
+                new Domain.Entity.Curriculum.CurriculumDocumentType { Code = "qp", Name = "Question Paper", ListOrder = 0 });
             Domain.Entity.Curriculum.CurriculumVariantKind cambridgeVariants = new() { BoardId = cambridge.Id, Key = "variant", Label = "Variant" };
             Domain.Entity.Curriculum.CurriculumVariantKind edexcelVariants = new() { BoardId = edexcel.Id, Key = "variant", Label = "Variant" };
             context.AddRange(cambridgeVariants, edexcelVariants);
@@ -150,7 +116,7 @@ namespace GamaEdtech.Test.Application
         {
             SeedCurriculum();
 
-            // Only rows with an old id: content and the website know no other.
+            // By old id: content and the website know no other.
             var boards = await native.GetTypeItemsAsync(new() { Type = "section" });
             Assert.Equal([Cambridge, Edexcel], boards.Data!.Select(t => t.Id));
 
@@ -220,30 +186,6 @@ namespace GamaEdtech.Test.Application
         {
             context.Dispose();
             serviceProvider.Dispose();
-        }
-
-        private void Seed(params TaxonomyItemDto[] items)
-        {
-            foreach (var item in items)
-            {
-                _ = context.Set<LegacyTaxonomyItem>().Add(new()
-                {
-                    Id = item.Id,
-                    Kind = item.Kind,
-                    Title = item.Title,
-                    ListOrder = item.ListOrder,
-                    Parent = item.Parent,
-                    IsDeleted = item.Metadata == "deleted",
-                    SyncDate = DateTimeOffset.UtcNow,
-                    Parents = [.. LegacyTaxonomyService(item.Parent)],
-                });
-            }
-
-            _ = context.SaveChanges();
-            context.ChangeTracker.Clear();
-
-            static IEnumerable<LegacyTaxonomyItemParent> LegacyTaxonomyService(string? parent) =>
-                ContentFields.ParentKeys(parent).Select(t => new LegacyTaxonomyItemParent { ParentKey = t });
         }
     }
 }

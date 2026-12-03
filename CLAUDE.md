@@ -270,7 +270,7 @@ Non-negotiable build hygiene: `TreatWarningsAsErrors` + full analyzer set is on 
 - **To give a non-admin one admin job, grant endpoint permissions, don't add a role.** (Since 2026-11-09.)
   `admin/identities/{userId}/permissions` stores `"Permission"` claims, one per endpoint, checked by
   `PermissionAuthorization.IsAuthorized`, and a claim only opens an endpoint marked `[DelegablePermission]` (today the
-  Admin `PostsController`, `LocationsController`, `PastPapersController`, `TypesController`, `TutorialsController`, `TopicMatchesController`, `ExamsController` and `ExamQuestionsController`). Never mark an endpoint that manages users, roles, tokens, passwords, 2FA, money or settings
+  Admin `PostsController`, `LocationsController`, `PastPapersController`, `TutorialsController`, `TopicMatchesController`, `ExamsController` and `ExamQuestionsController`). Never mark an endpoint that manages users, roles, tokens, passwords, 2FA, money or settings
   delegable: the permissions endpoint can set roles and the token endpoints sign in as anyone, so one such grant is a
   full takeover. Bearer-token sessions get them only through `IdentityService.BuildUserClaimsAsync`,
   so a new token/claims path must load them too, or grants silently do nothing (they did until 2026-11-09). The admin
@@ -336,19 +336,21 @@ Non-negotiable build hygiene: `TreatWarningsAsErrors` + full analyzer set is on 
   It was shut down on 2026-11-26; the migration switch (`IMigrationRouter`, `Migration:Routes`), `CoreProvider`, the
   gama-api database reader and its copy jobs were removed. Services call their source (`IPastPaperSource`,
   `IExamSource`, `ITutorialSource`, `ITaxonomySource`) directly. Never add code that calls gama-api, reads its database
-  or "keeps in sync" with it; data copied from it is owned here. The `LegacyTaxonomy*` tables are *not* gama-api: they
-  are this backend's lookup lists, still what content stores ids of, edited only through Admin › Curriculum
-  (`CurriculumMirror` writes them); never write them anywhere else. `CoreId`/`CoreOwnerId` mean nothing for ownership
+  or "keeps in sync" with it; data copied from it is owned here. `CoreId`/`CoreOwnerId` mean nothing for ownership
   (that is `OwnerUserId`): never match, index or backfill on them in new code.
 
 - **Content's curriculum keys are written by the database context, from the save's input.** (Since 2026-12-02; input since
   2026-12-03.) A save of a paper, tutorial, exam or question gives its place as the API's old ids in `PlaceInput` (board,
   grade, subject, and a paper's type and variant or an exam's type; the whole place, a missing field is cleared), its topics
   in `TopicsInput`, an extra file's type in `TypeInput`; none is stored. `CurriculumKeys` (Infrastructure, called from
-  `ApplicationDBContext.SaveChanges`) turns them into the `Curriculum*Id` keys and `CurriculumContentTopics`. Don't write
-  the old `Core*` columns (nothing reads them; they are dropped in phase 6), don't set the curriculum keys by hand, and don't
-  bring back a background linking job (the old one left thousands of keys stale). The keys are foreign keys: deleting a
-  curriculum row content uses fails, and the curriculum admin answers `inUse`. See `docs/business/curriculum.md`, "The write
+  `ApplicationDBContext.SaveChanges`) turns them into the `Curriculum*Id` keys and `CurriculumContentTopics` (a row given
+  only an input is placed too). Don't set the curriculum keys by hand, and don't bring back a background linking job (the
+  old one left thousands of keys stale). The keys are foreign keys: deleting a curriculum row content uses fails, and the
+  curriculum admin answers `inUse`. Old ids live only at the API edge: requests are translated by `CurriculumLinking`,
+  answers by `CurriculumLegacyIds`, saves by the input above; the old lookup tables and `Core*` columns were dropped on
+  2026-12-03 (backups in `Backup_*_20261203`), so never add a column or table that stores old ids again. A curriculum row
+  made here gets its old id on save from the `CurriculumLegacyIds` sequence (`CurriculumLegacyIdAssigner`): never pick or
+  reuse one by hand, a reused id points old links and tags at the wrong item. See `docs/business/curriculum.md`, "The write
   switch".
 
 ## Living documentation — this is a hard requirement, not a suggestion
