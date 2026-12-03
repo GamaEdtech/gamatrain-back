@@ -69,24 +69,29 @@ namespace GamaEdtech.Application.Service
                     query = query.Where(t => t.Status == status);
                 }
 
-                if (requestDto.BoardId is int board)
+                // The filters' old ids as curriculum rows; one the curriculum doesn't know matches nothing.
+                var place = await CurriculumLinking.PlaceAsync(uow, requestDto.BoardId, requestDto.GradeId, requestDto.SubjectId, null);
+                query = place.None ? query.Where(t => false) : query;
+                if (place.Board is int board)
                 {
-                    query = query.Where(t => t.CoreBoardId == board);
+                    query = query.Where(t => t.CurriculumBoardId == board);
                 }
 
-                if (requestDto.GradeId is int grade)
+                if (place.Level is int grade)
                 {
-                    query = query.Where(t => t.CoreGradeId == grade);
+                    query = query.Where(t => t.CurriculumQualificationId == grade);
                 }
 
-                if (requestDto.SubjectId is int subject)
+                if (place.Syllabus is int subject)
                 {
-                    query = query.Where(t => t.CoreSubjectId == subject);
+                    query = query.Where(t => t.CurriculumSyllabusId == subject);
                 }
 
                 if (requestDto.TopicId is int topic)
                 {
-                    query = query.Where(TopicMatching.TopicIn<Tutorial>(nameof(Tutorial.CoreTopicIds), [topic.ToString(CultureInfo.InvariantCulture)]));
+                    var topics = await CurriculumLinking.RowsOfAsync<Domain.Entity.Curriculum.CurriculumTopic>(uow, topic, t => t.LegacyId == topic, t => t.Id);
+                    query = query.Where(TopicMatching.OnTopics<Tutorial>(uow.GetRepository<Domain.Entity.Curriculum.CurriculumContentTopic>().GetManyQueryable(),
+                        CurriculumContentKind.Tutorial, topics));
                 }
 
                 if (requestDto.OwnerUserId is long owner)
@@ -112,11 +117,9 @@ namespace GamaEdtech.Application.Service
                         Id = t.Id,
                         Title = t.Title,
                         Status = t.Status,
-                        CoreBoardId = t.CoreBoardId,
-                        CoreGradeId = t.CoreGradeId,
-                        CoreCourseId = t.CoreCourseId,
-                        CoreSubjectId = t.CoreSubjectId,
-                        CoreTopicIds = t.CoreTopicIds,
+                        CurriculumBoardId = t.CurriculumBoardId,
+                        CurriculumQualificationId = t.CurriculumQualificationId,
+                        CurriculumSyllabusId = t.CurriculumSyllabusId,
                         Keywords = t.Keywords,
                         OwnerUserId = t.OwnerUserId,
                         DisplayOwnerUserId = t.DisplayOwnerUserId,
@@ -187,7 +190,7 @@ namespace GamaEdtech.Application.Service
                 Apply(tutorial, requestDto, checkedEdit.TopicOrder);
 
                 var id = await SaveNewAsync(tutorial);
-                await ForgetAsync(id, tutorial.CoreSubjectId);
+                await ForgetAsync(id, requestDto.SubjectId);
                 return new(OperationResult.Succeeded) { Data = id };
             }
             catch (Exception exc)
@@ -214,7 +217,7 @@ namespace GamaEdtech.Application.Service
                     return new(OperationResult.NotValid) { Errors = checkedEdit.Errors };
                 }
 
-                var oldSubject = tutorial.CoreSubjectId;
+                var oldSubject = await SubjectOfAsync(uow, tutorial);
                 Apply(tutorial, requestDto, checkedEdit.TopicOrder);
                 if (requestDto.Status is { } status)
                 {
@@ -225,7 +228,7 @@ namespace GamaEdtech.Application.Service
                 tutorial.LastModifyDate = DateTimeOffset.UtcNow;
                 tutorial.SyncDate = tutorial.LastModifyDate.Value;
                 _ = await uow.SaveChangesAsync();
-                await ForgetAsync(id, oldSubject, tutorial.CoreSubjectId);
+                await ForgetAsync(id, oldSubject, requestDto.SubjectId);
                 return new(OperationResult.Succeeded) { Data = true };
             }
             catch (Exception exc)
@@ -249,7 +252,7 @@ namespace GamaEdtech.Application.Service
                 tutorial.Status = status;
                 tutorial.LastModifyDate = DateTimeOffset.UtcNow;
                 _ = await uow.SaveChangesAsync();
-                await ForgetAsync(id, tutorial.CoreSubjectId);
+                await ForgetAsync(id, await SubjectOfAsync(uow, tutorial));
                 return new(OperationResult.Succeeded) { Data = true };
             }
             catch (Exception exc)
@@ -279,7 +282,7 @@ namespace GamaEdtech.Application.Service
 
                 repository.Remove(tutorial);
                 _ = await uow.SaveChangesAsync();
-                await ForgetAsync(id, tutorial.CoreSubjectId);
+                await ForgetAsync(id, await SubjectOfAsync(uow, tutorial));
                 return new(OperationResult.Succeeded) { Data = true };
             }
             catch (Exception exc)
@@ -432,12 +435,10 @@ namespace GamaEdtech.Application.Service
             tutorial.Description = string.IsNullOrWhiteSpace(edit.Description)
                 ? TutorialContent.Description(content)
                 : edit.Description.Trim()[..Math.Min(edit.Description.Trim().Length, TutorialContent.DescriptionLength)];
-            tutorial.CoreBoardId = edit.BoardId;
-            tutorial.CoreGradeId = edit.GradeId is > 0 ? edit.GradeId : null;
-            tutorial.CoreCourseId = edit.CourseId is > 0 ? edit.CourseId : null;
-            tutorial.CoreSubjectId = edit.SubjectId;
+            // The place and topics as old ids (courses are gone); the save turns them into the tutorial's curriculum keys.
+            tutorial.PlaceInput = new(edit.BoardId, edit.GradeId is > 0 ? edit.GradeId : null, edit.SubjectId);
             List<int> topics = [.. (edit.TopicIds ?? []).Distinct()];
-            tutorial.CoreTopicIds = topics.Count > 0 ? string.Join('+', topics) : null;
+            tutorial.TopicsInput = new(topics.Count > 0 ? string.Join('+', topics) : null);
             tutorial.TopicOrder = topicOrder;
             if (edit.Keywords is not null)
             {
@@ -472,6 +473,11 @@ namespace GamaEdtech.Application.Service
 
         /// <summary>Drops the website's cached page and lesson trees of a changed tutorial, so the change shows at once (the
         /// search lists follow within their few minutes of cache).</summary>
+        // The tutorial's subject as its old id (the lesson tree's cache key), from its curriculum key.
+        private static async Task<int?> SubjectOfAsync(IUnitOfWork uow, Tutorial tutorial) => tutorial.CurriculumSyllabusId is int syllabus
+            ? await uow.GetRepository<Domain.Entity.Curriculum.CurriculumSyllabus, int>().GetManyQueryable(t => t.Id == syllabus).Select(t => t.LegacyId).FirstOrDefaultAsync()
+            : null;
+
         private async Task ForgetAsync(long id, params int?[] subjects)
         {
             try
@@ -488,15 +494,20 @@ namespace GamaEdtech.Application.Service
             }
         }
 
-        private sealed record Names(IReadOnlyDictionary<int, string?> Types, IReadOnlyDictionary<long, string> Owners);
+        private sealed record Names(IReadOnlyDictionary<int, string?> Types, IReadOnlyDictionary<long, string> Owners, IReadOnlyDictionary<long, CurriculumLegacyIds.Place> Places)
+        {
+            /// <summary>The tutorial's place as old ids, from its curriculum keys.</summary>
+            public CurriculumLegacyIds.Place Place(Tutorial tutorial) => Places.GetValueOrDefault(tutorial.Id) ?? CurriculumLegacyIds.Place.None;
+        }
 
         private static async Task<Names> NamesAsync(IUnitOfWork uow, IReadOnlyCollection<Tutorial> tutorials)
         {
+            var places = await CurriculumLegacyIds.TutorialsAsync(uow, tutorials);
             HashSet<int> ids = [];
-            foreach (var tutorial in tutorials)
+            foreach (var place in places.Values)
             {
-                ids.UnionWith(new int?[] { tutorial.CoreBoardId, tutorial.CoreGradeId, tutorial.CoreSubjectId }.OfType<int>());
-                ids.UnionWith(TopicIds(tutorial.CoreTopicIds));
+                ids.UnionWith(new int?[] { place.Board, place.Grade, place.Subject }.OfType<int>());
+                ids.UnionWith(TopicIds(place.Topics));
             }
 
             List<int> typeIds = [.. ids];
@@ -506,7 +517,7 @@ namespace GamaEdtech.Application.Service
             var owners = await uow.GetRepository<ApplicationUser>().GetManyQueryable(t => ownerIds.Contains(t.Id))
                 .Select(t => new { t.Id, t.FirstName, t.LastName, t.UserName })
                 .ToDictionaryAsync(t => t.Id, t => $"{t.FirstName} {t.LastName}".Trim() is { Length: > 0 } name ? name : t.UserName ?? string.Empty);
-            return new(types, owners);
+            return new(types, owners, places);
         }
 
         private static T Fill<T>(T data, Tutorial tutorial, Names names)
@@ -516,14 +527,15 @@ namespace GamaEdtech.Application.Service
             data.Id = tutorial.Id;
             data.Title = tutorial.Title;
             data.Status = tutorial.Status;
-            data.BoardId = tutorial.CoreBoardId;
-            data.BoardTitle = Title(tutorial.CoreBoardId);
-            data.GradeId = tutorial.CoreGradeId;
-            data.GradeTitle = Title(tutorial.CoreGradeId);
-            data.CourseId = tutorial.CoreCourseId;
-            data.SubjectId = tutorial.CoreSubjectId;
-            data.SubjectTitle = Title(tutorial.CoreSubjectId);
-            data.Topics = [.. TopicIds(tutorial.CoreTopicIds).Select(t => new TutorialTopicDto { Id = t, Title = Title(t)?.Replace("**", string.Empty, StringComparison.Ordinal).Trim() })];
+            var place = names.Place(tutorial);
+            data.BoardId = place.Board;
+            data.BoardTitle = Title(place.Board);
+            data.GradeId = place.Grade;
+            data.GradeTitle = Title(place.Grade);
+            data.CourseId = null;
+            data.SubjectId = place.Subject;
+            data.SubjectTitle = Title(place.Subject);
+            data.Topics = [.. TopicIds(place.Topics).Select(t => new TutorialTopicDto { Id = t, Title = Title(t)?.Replace("**", string.Empty, StringComparison.Ordinal).Trim() })];
             data.Keywords = [.. (tutorial.Keywords ?? string.Empty).Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
             data.OwnerUserId = ownerId;
             data.OwnerName = ownerId is long owner ? names.Owners.GetValueOrDefault(owner) : null;

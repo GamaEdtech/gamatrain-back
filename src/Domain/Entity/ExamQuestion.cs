@@ -175,8 +175,36 @@ namespace GamaEdtech.Domain.Entity
         [Required]
         public DateTimeOffset SyncDate { get; set; }
 
+        /// <summary>The board in the curriculum model, from <see cref="CoreBoardId"/>; written on every save from the old ids
+        /// (<c>CurriculumKeys</c>), with the topics in <c>CurriculumContentTopics</c>.</summary>
+        [Column(nameof(CurriculumBoardId), DataType.Int)]
+        public int? CurriculumBoardId { get; set; }
+
+        /// <summary>The qualification in the model, from <see cref="CoreGradeId"/>.</summary>
+        [Column(nameof(CurriculumQualificationId), DataType.Int)]
+        public int? CurriculumQualificationId { get; set; }
+
+        /// <summary>The syllabus in the model, from <see cref="CoreSubjectId"/>.</summary>
+        [Column(nameof(CurriculumSyllabusId), DataType.Int)]
+        public int? CurriculumSyllabusId { get; set; }
+
+        /// <summary>Where a save puts it, as the API gave it (old ids); not stored, turned into the curriculum keys on save.</summary>
+        [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+        public Curriculum.CurriculumPlaceInput? PlaceInput { get; set; }
+
+        /// <summary>Its topics as the API gave them (old ids); not stored, written as its topic rows on save.</summary>
+        [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+        public Curriculum.CurriculumTopicsInput? TopicsInput { get; set; }
+
         public void Configure([NotNull] EntityTypeBuilder<ExamQuestion> builder)
         {
+            _ = builder.Ignore(t => t.PlaceInput);
+            _ = builder.Ignore(t => t.TopicsInput);
+            _ = builder.HasIndex(t => t.CurriculumSyllabusId);
+            _ = builder.HasOne<Curriculum.CurriculumBoard>().WithMany().HasForeignKey(t => t.CurriculumBoardId).OnDelete(DeleteBehavior.NoAction);
+            _ = builder.HasOne<Curriculum.CurriculumQualification>().WithMany().HasForeignKey(t => t.CurriculumQualificationId).OnDelete(DeleteBehavior.NoAction);
+            _ = builder.HasOne<Curriculum.CurriculumSyllabus>().WithMany().HasForeignKey(t => t.CurriculumSyllabusId).OnDelete(DeleteBehavior.NoAction);
+
             _ = builder.HasOne(t => t.OwnerUser).WithMany().HasForeignKey(t => t.OwnerUserId).OnDelete(DeleteBehavior.NoAction);
             _ = builder.HasIndex(t => new { t.CoreSubjectId, t.Status });
             _ = builder.HasIndex(t => t.OwnerUserId);

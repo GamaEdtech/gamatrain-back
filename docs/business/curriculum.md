@@ -62,6 +62,9 @@ Decided 2026-11-28 (`CurriculumLinkRules`):
   board and tab; a scope set back to its default is not stored.
 - The **order** is always own, GAMA, then the other boards: first those in the board's `CurriculumBoardLinkOrders`, then
   the rest by their list order.
+- **Matching** (since 2026-12-02): a list's own place is matched on the content's curriculum keys (syllabus, else board and
+  level) and its topics and linked topics through `CurriculumContentTopics` (`TopicMatching.OnTopics`); paper type and
+  variant filters by the curriculum rows of that old id. The API still takes old ids; they are translated once per request.
 - Each group carries its `source` (`own`, `gama`, `otherBoard`), so the website shows "From GAMA" and "Same topic in
   other boards" without knowing any board. A unit's list includes its chapters. The lesson tree follows the tutorials tab.
 
@@ -147,14 +150,22 @@ switch either; they still count as "left out" in the content part of the check.
 
 ## The write switch (phase 5)
 
-- **Content keys.** Past papers, tutorials and exams get nullable `CurriculumBoardId`, `CurriculumQualificationId`,
-  `CurriculumSyllabusId` (papers also `CurriculumPaperId`, `CurriculumVariantOptionId`, `CurriculumSeriesTypeId`) and
-  their topics as rows of `CurriculumContentTopics`. `LinkCurriculumContent` (every 15 minutes) works them out from the
-  lookup ids for every row that is new or changed since its `CurriculumLinkDate`, in batches of 1000, each row once per
-  run. A key with no curriculum row is null (until 2026-12-02 it was stored as 0). A row with a subject but no syllabus is
-  tried again once a day, so a syllabus added after the content was linked still places it (before, it stayed unplaced
-  until the content was edited; the sandbox's curriculum, rebuilt after its first link run, had 995 of its 1,000 papers
-  unplaced that way). The lookup ids stay as they are: they are what old links and gama-api's copies use.
+- **Content keys.** Past papers, tutorials, exams and exam questions carry nullable `CurriculumBoardId`,
+  `CurriculumQualificationId` and `CurriculumSyllabusId`; a paper also `CurriculumPaperId` (a paper type) or
+  `CurriculumResourceTypeId` (worksheets, coursebooks...), `CurriculumVariantOptionId` and `CurriculumSeriesTypeId`; an
+  exam `CurriculumExamTypeId`; an extra file `CurriculumDocumentTypeId`; and the topics are rows of
+  `CurriculumContentTopics` (exam questions too since 2026-12-02). Since 2026-12-02 (route 1, phase 5a) they are **real
+  foreign keys**, written on **every save** by the database context (`CurriculumKeys`, Infrastructure) from the save's
+  input: the API's old ids in `PlaceInput`/`TopicsInput`/`TypeInput` (not stored; since 2026-12-03, before that the old
+  `Core*` columns, which nothing writes or reads any more), whatever saved it (admin, teacher forms, the MCP import, bots). A key with no curriculum row is
+  null, with one exception: a paper filed under a paper type its board has on another syllabus, but not on its own, gives
+  its own syllabus that paper type (copied from the board's row; since 2026-12-03, migration
+  `AddMissingSyllabusPaperTypes` for papers saved before), so it keeps its type. A curriculum row content uses can't be deleted: the admin answers `inUse`. The 15-minute
+  `LinkCurriculumContent` job that placed content before is gone (its `CurriculumLinkDate` column is no longer written);
+  it only revisited changed rows, so 2,342 paper, 6,235 variant and 1,683 session keys on production pointed at rows the
+  admin's list saves had made again. The migration `EnforceCurriculumContentKeys` recomputed every key and dropped topic
+  ids the curriculum has no row for (`0`, `-1`, `Array`, removed topics) from the topic fields. The lookup ids stay as
+  they are: content, URLs and the API still use them, translated to curriculum rows by `LegacyId`.
 - **Edits are made here only**: the old lists' editor (`admin/types`) refuses changes (`curriculumNative`; the website
   hides it), and approving a topic match also makes the curriculum's exact link (taking it back removes it).
 - **Sitemap**: `sitemap-boards*.xml` lists the board, qualification and syllabus pages.
@@ -187,7 +198,7 @@ What keeps working now that the curriculum is edited here:
   `LegacyTaxonomyItems` (`CurriculumMirror`), with the parents and flags gama-api used. Topics are numbered flat in tree
   order with units as seasons; a paper or variant reuses the board's item of that title. The row gets that id as its
   `LegacyId`. A board made in the admin then has papers, exams, tutorials, schools, filters, links and detection like
-  any other, and `LinkCurriculumContent` places its content.
+  any other, and its content gets its keys when saved.
 - **Schools.** Saving a school's boards also brings its `SchoolQualifications` in step (`SyncSchoolAsync`), so they no
   longer wait for the copy.
 
@@ -242,7 +253,7 @@ Some content still pointed at lookup subjects that had been deleted as duplicate
 (no title from it, and missing from its subject's lists and landing pages). The migration `MoveContentOffDeletedSubjects`
 moved it onto the live subject, checked on production first: Environmental Management 0680 (6046 → 6446, 284 papers),
 ICT 0983 (6603 → 6394, 5 papers, also from IGCSE to the 9–1 IGCSE grade where 0983 is) and POA (8678 → 8687, 1 paper).
-Their curriculum link is cleared so `LinkCurriculumContent` places them again within 15 minutes; their URLs don't change.
+Their curriculum link was cleared so the (since retired) `LinkCurriculumContent` job placed them again; their URLs don't change.
 
 Left unplaced on purpose: the papers of the deleted IB and Kangaroo boards (12), the deleted paper types End Term, Mid
 Term and Coursebook (35 papers), a junk variant (2 papers), and topic ids that are deleted (matching them by name would

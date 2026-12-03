@@ -32,16 +32,17 @@ namespace GamaEdtech.Application.Service
         public static async Task<Item?> FindAsync(IUnitOfWork uow, string source, long id) => Kind(source) switch
         {
             PaperKind => await uow.GetRepository<PastPaper>().GetManyQueryable(t => t.Id == id && !t.IsDeleted)
-                .Select(t => new Item(PaperKind, t.Id, t.CoreGradeId, t.CoreSubjectId, t.EduMonth)).FirstOrDefaultAsync(),
+                .Select(t => new Item(PaperKind, t.Id, t.CurriculumQualificationId, t.CurriculumSyllabusId, t.EduMonth)).FirstOrDefaultAsync(),
             ExamKind => await uow.GetRepository<Exam>().GetManyQueryable(t => t.Id == id && !t.IsDeleted)
-                .Select(t => new Item(ExamKind, t.Id, t.CoreGradeId ?? 0, t.CoreSubjectId, t.EduMonth)).FirstOrDefaultAsync(),
+                .Select(t => new Item(ExamKind, t.Id, t.CurriculumQualificationId, t.CurriculumSyllabusId, t.EduMonth)).FirstOrDefaultAsync(),
             TutorialKind => await uow.GetRepository<Tutorial>().GetManyQueryable(t => t.Id == id)
-                .Select(t => new Item(TutorialKind, t.Id, t.CoreGradeId ?? 0, t.CoreSubjectId, null)).FirstOrDefaultAsync(),
+                .Select(t => new Item(TutorialKind, t.Id, t.CurriculumQualificationId, t.CurriculumSyllabusId, null)).FirstOrDefaultAsync(),
             _ => null,
         };
 
-        /// <summary>A page's item: its kind and id, grade (0 when it has none: no grade filter), subject and session month.</summary>
-        public sealed record Item(string ItemKind, long Id, int Grade, int? Subject, byte? Month)
+        /// <summary>A page's item: its kind and id, its curriculum level and syllabus (null when it has none: no filter on it)
+        /// and session month.</summary>
+        public sealed record Item(string ItemKind, long Id, int? Level, int? Syllabus, byte? Month)
         {
             /// <summary>Its id when it is of <paramref name="kind"/> (a list never holds the page's own item), else 0.</summary>
             public long Own(string kind) => ItemKind == kind ? Id : 0;

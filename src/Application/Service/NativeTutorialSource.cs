@@ -61,11 +61,11 @@ namespace GamaEdtech.Application.Service
                 JsonObject data = new()
                 {
                     ["id"] = Invariant(tutorial.Id),
-                    ["section"] = Invariant(tutorial.CoreBoardId ?? 0),
-                    ["base"] = Invariant(tutorial.CoreGradeId ?? 0),
-                    ["course"] = Invariant(tutorial.CoreCourseId ?? 0),
-                    ["lesson"] = Invariant(tutorial.CoreSubjectId ?? 0),
-                    ["topic"] = tutorial.CoreTopicIds ?? string.Empty,
+                    ["section"] = Invariant(context.Place(tutorial).Board ?? 0),
+                    ["base"] = Invariant(context.Place(tutorial).Grade ?? 0),
+                    ["course"] = "0",
+                    ["lesson"] = Invariant(context.Place(tutorial).Subject ?? 0),
+                    ["topic"] = context.Place(tutorial).Topics ?? string.Empty,
                     ["title"] = tutorial.Title,
                     ["content"] = Content(tutorial.Content),
                     ["up_date"] = Written(tutorial.LastModifyDate),
@@ -166,18 +166,18 @@ namespace GamaEdtech.Application.Service
 
                 var self = item.Own(RelatedContent.TutorialKind);
                 List<long> picked = [];
-                var subject = item.Subject is > 0 ? item.Subject : null;
+                var subject = item.Syllabus;
                 while (picked.Count < RelatedTutorialCount)
                 {
                     var query = uow.GetRepository<Tutorial>().GetManyQueryable(t => t.Status == TutorialStatus.Confirmed && t.Id != self && !picked.Contains(t.Id));
-                    if (item.Grade > 0)
+                    if (item.Level is int level)
                     {
-                        query = query.Where(t => t.CoreGradeId == item.Grade);
+                        query = query.Where(t => t.CurriculumQualificationId == level);
                     }
 
-                    if (subject is not null)
+                    if (subject is int syllabus)
                     {
-                        query = query.Where(t => t.CoreSubjectId == subject);
+                        query = query.Where(t => t.CurriculumSyllabusId == syllabus);
                     }
 
                     picked.AddRange(await query.OrderByDescending(t => t.LastModifyDate).ThenByDescending(t => t.Id)
@@ -262,24 +262,28 @@ namespace GamaEdtech.Application.Service
             }
 
             // The deepest place brings in its linked topics from the curriculum (one hop through GAMA, the board's tab scope,
-            // ranked); a place the curriculum doesn't know is only itself.
+            // ranked); a place the curriculum doesn't know is only itself. The request's old ids are translated to curriculum
+            // rows here, and tutorials matched on their curriculum keys.
             var lessonId = Number(search, "lesson");
             var sectionId = Number(search, "section");
-            var courseId = Number(search, "course");
             var gradeId = Number(search, "base");
             var topicId = Number(search, "topic");
-            System.Linq.Expressions.Expression<Func<Tutorial, bool>> ownPlace = lessonId is long subject
-                ? t => t.CoreSubjectId == subject
-                : t => (sectionId == null || t.CoreBoardId == sectionId) && (courseId == null || t.CoreCourseId == courseId) && (gradeId == null || t.CoreGradeId == gradeId);
-            if (await CurriculumLinking.PlanAsync(uow, CurriculumContentTab.Tutorials, sectionId, gradeId, lessonId, topicId) is not { } plan)
+            var place = await CurriculumLinking.PlaceAsync(uow, sectionId, gradeId, lessonId, Number(search, "course"));
+            System.Linq.Expressions.Expression<Func<Tutorial, bool>> ownPlace = place switch
             {
-                return query.Where(topicId is long alone ? TopicMatching.TopicIn<Tutorial>(nameof(Tutorial.CoreTopicIds), [alone.ToString(CultureInfo.InvariantCulture)]) : ownPlace);
+                { None: true } => t => false,
+                { Syllabus: int syllabus } => t => t.CurriculumSyllabusId == syllabus,
+                _ => t => (place.Board == null || t.CurriculumBoardId == place.Board) && (place.Level == null || t.CurriculumQualificationId == place.Level),
+            };
+            var topics = uow.GetRepository<Domain.Entity.Curriculum.CurriculumContentTopic>().GetManyQueryable();
+            if (place.None || await CurriculumLinking.PlanAsync(uow, CurriculumContentTab.Tutorials, sectionId, gradeId, lessonId, topicId) is not { } plan)
+            {
+                // A topic the curriculum doesn't know tags nothing.
+                return query.Where(topicId is null ? ownPlace : t => false);
             }
 
-            var ownRows = topicId is long ownTopic
-                ? TopicMatching.TopicIn<Tutorial>(nameof(Tutorial.CoreTopicIds), [ownTopic.ToString(CultureInfo.InvariantCulture), .. plan.OwnTopicKeys])
-                : ownPlace;
-            List<System.Linq.Expressions.Expression<Func<Tutorial, bool>>> groups = [.. plan.Groups.Select(t => TopicMatching.TopicIn<Tutorial>(nameof(Tutorial.CoreTopicIds), t.TopicKeys))];
+            var ownRows = topicId is null ? ownPlace : TopicMatching.OnTopics<Tutorial>(topics, CurriculumContentKind.Tutorial, plan.OwnTopicIds);
+            List<System.Linq.Expressions.Expression<Func<Tutorial, bool>>> groups = [.. plan.Groups.Select(t => TopicMatching.OnTopics<Tutorial>(topics, CurriculumContentKind.Tutorial, t.TopicIds))];
             ranked?.Invoke(plan, CurriculumLinking.Rank(ownRows, groups));
             return query.Where(CurriculumLinking.Any(ownRows, groups));
         }
@@ -316,32 +320,29 @@ namespace GamaEdtech.Application.Service
         /// <summary>Up to 20 published tutorials of each topic (gama-api's <c>getListByTopic</c>, newest change first).</summary>
         private static async Task<Dictionary<long, List<(long Id, string? Title)>>> TutorialsByTopicAsync(IUnitOfWork uow, IEnumerable<long> topicIds)
         {
-            List<string> keys = [.. topicIds.Select(t => t.ToString(CultureInfo.InvariantCulture))];
+            List<int?> legacy = [.. topicIds.Distinct().Select(t => (int?)t)];
             Dictionary<long, List<(long, string?)>> byTopic = [];
-            if (keys.Count == 0)
+            if (legacy.Count == 0)
             {
                 return byTopic;
             }
 
-            var rows = await uow.GetRepository<Tutorial>().GetManyQueryable(t => t.Status == TutorialStatus.Confirmed)
-                .Where(TopicMatching.TopicIn<Tutorial>(nameof(Tutorial.CoreTopicIds), keys))
-                .OrderByDescending(t => t.LastModifyDate).ThenByDescending(t => t.Id)
-                .Select(t => new { t.Id, t.Title, t.CoreTopicIds }).ToListAsync();
-            HashSet<string> wanted = [.. keys];
+            // Through the tutorials' topic rows: each curriculum topic of these old ids, its published tutorials.
+            var rows = await (from c in uow.GetRepository<Domain.Entity.Curriculum.CurriculumContentTopic>().GetManyQueryable(t => t.ContentKind == CurriculumContentKind.Tutorial)
+                              join topic in uow.GetRepository<Domain.Entity.Curriculum.CurriculumTopic, int>().GetManyQueryable(t => legacy.Contains(t.LegacyId)) on c.TopicId equals topic.Id
+                              join t in uow.GetRepository<Tutorial>().GetManyQueryable(t => t.Status == TutorialStatus.Confirmed) on c.ContentId equals t.Id
+                              orderby t.LastModifyDate descending, t.Id descending
+                              select new { t.Id, t.Title, Topic = topic.LegacyId!.Value }).ToListAsync();
             foreach (var row in rows)
             {
-                foreach (var topic in (row.CoreTopicIds ?? string.Empty).Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(wanted.Contains))
+                if (!byTopic.TryGetValue(row.Topic, out var list))
                 {
-                    var id = long.Parse(topic, CultureInfo.InvariantCulture);
-                    if (!byTopic.TryGetValue(id, out var list))
-                    {
-                        byTopic[id] = list = [];
-                    }
+                    byTopic[row.Topic] = list = [];
+                }
 
-                    if (list.Count < TreeTutorialsPerTopic)
-                    {
-                        list.Add((row.Id, row.Title));
-                    }
+                if (list.Count < TreeTutorialsPerTopic)
+                {
+                    list.Add((row.Id, row.Title));
                 }
             }
 
@@ -364,11 +365,11 @@ namespace GamaEdtech.Application.Service
             {
                 ["id"] = Invariant(tutorial.Id),
                 ["user_id"] = Invariant(tutorial.DisplayOwnerUserId),
-                ["section"] = Invariant(tutorial.CoreBoardId ?? 0),
-                ["base"] = Invariant(tutorial.CoreGradeId ?? 0),
-                ["course"] = Invariant(tutorial.CoreCourseId ?? 0),
-                ["lesson"] = Invariant(tutorial.CoreSubjectId ?? 0),
-                ["topic"] = tutorial.CoreTopicIds ?? string.Empty,
+                ["section"] = Invariant(context.Place(tutorial).Board ?? 0),
+                ["base"] = Invariant(context.Place(tutorial).Grade ?? 0),
+                ["course"] = "0",
+                ["lesson"] = Invariant(context.Place(tutorial).Subject ?? 0),
+                ["topic"] = context.Place(tutorial).Topics ?? string.Empty,
                 ["title"] = tutorial.Title,
                 ["description"] = PastPaperOutput.Escaped(tutorial.Description),
                 ["status"] = Invariant(tutorial.Status.Value),
@@ -390,20 +391,21 @@ namespace GamaEdtech.Application.Service
         private void AddTitles(JsonObject data, Tutorial tutorial, Context context)
         {
             string? Title(int? id) => id is > 0 && context.Items.TryGetValue(id.Value, out var item) ? item.Title : null;
-            Put(data, "section_title", Title(tutorial.CoreBoardId));
-            Put(data, "base_title", Title(tutorial.CoreGradeId));
-            Put(data, "course_title", Title(tutorial.CoreCourseId));
-            if (tutorial.CoreSubjectId is > 0)
+            var place = context.Place(tutorial);
+            Put(data, "section_title", Title(place.Board));
+            Put(data, "base_title", Title(place.Grade));
+            Put(data, "course_title", null);
+            if (place.Subject is int subjectId)
             {
-                data["lesson_title"] = Title(tutorial.CoreSubjectId);
-                data["lesson_pic"] = context.Items.TryGetValue(tutorial.CoreSubjectId.Value, out var subject) && !string.IsNullOrWhiteSpace(subject.Picture)
+                data["lesson_title"] = Title(subjectId);
+                data["lesson_pic"] = context.Items.TryGetValue(subjectId, out var subject) && !string.IsNullOrWhiteSpace(subject.Picture)
                     ? fileService.Value.GetStaticFileUrl(new() { FileId = subject.Picture, ContainerType = ContainerType.SubjectPicture })
                     : null;
             }
 
-            if (!string.IsNullOrEmpty(tutorial.CoreTopicIds))
+            if (!string.IsNullOrEmpty(place.Topics))
             {
-                data["topic_info"] = TopicInfo(tutorial.CoreTopicIds, context);
+                data["topic_info"] = TopicInfo(place.Topics, context);
             }
         }
 
@@ -470,17 +472,23 @@ namespace GamaEdtech.Application.Service
 
         private string Content(string? content) => TutorialContent.ForPage(content, fileService.Value);
 
-        internal sealed record Context(IReadOnlyDictionary<int, LookupItem> Items, IReadOnlyDictionary<long, OwnerInfo> Owners);
+        internal sealed record Context(IReadOnlyDictionary<int, LookupItem> Items, IReadOnlyDictionary<long, OwnerInfo> Owners,
+            IReadOnlyDictionary<long, CurriculumLegacyIds.Place>? Places = null)
+        {
+            /// <summary>The tutorial's place as the API prints it (old ids), from its curriculum keys.</summary>
+            public CurriculumLegacyIds.Place Place(Tutorial tutorial) => Places?.GetValueOrDefault(tutorial.Id) ?? CurriculumLegacyIds.Place.None;
+        }
 
         internal sealed record OwnerInfo(string? FirstName, string? LastName, string? AvatarId);
 
         private static async Task<Context> LoadContextAsync(IUnitOfWork uow, IReadOnlyCollection<Tutorial> tutorials)
         {
+            var places = await CurriculumLegacyIds.TutorialsAsync(uow, tutorials);
             HashSet<int> ids = [];
-            foreach (var tutorial in tutorials)
+            foreach (var place in places.Values)
             {
-                ids.UnionWith(new int?[] { tutorial.CoreBoardId, tutorial.CoreGradeId, tutorial.CoreCourseId, tutorial.CoreSubjectId }.OfType<int>().Where(t => t > 0));
-                ids.UnionWith((tutorial.CoreTopicIds ?? string.Empty).Split('+', StringSplitOptions.RemoveEmptyEntries)
+                ids.UnionWith(new int?[] { place.Board, place.Grade, place.Subject }.OfType<int>().Where(t => t > 0));
+                ids.UnionWith((place.Topics ?? string.Empty).Split('+', StringSplitOptions.RemoveEmptyEntries)
                     .Select(t => int.TryParse(t, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0).Where(t => t > 0));
             }
 
@@ -491,7 +499,7 @@ namespace GamaEdtech.Application.Service
             var owners = await uow.GetRepository<ApplicationUser>().GetManyQueryable(t => ownerIds.Contains(t.Id))
                 .Select(t => new { t.Id, t.FirstName, t.LastName, t.AvatarId })
                 .ToDictionaryAsync(t => t.Id, t => new OwnerInfo(t.FirstName, t.LastName, t.AvatarId));
-            return new(items, owners);
+            return new(items, owners, places);
         }
 
         /// <summary>Adds one view in one statement. Best effort: a failed count is logged and never fails the page.</summary>

@@ -94,7 +94,8 @@ namespace GamaEdtech.Test.Curriculum
             await CopyAsync();
             var uow = serviceProvider.GetRequiredService<IUnitOfWorkProvider>().CreateUnitOfWork();
             var tutorials = await CurriculumLinking.PlanAsync(uow, CurriculumContentTab.Tutorials, null, null, null, 11);
-            Assert.Equal([(CurriculumLinkSource.Master, "21")], tutorials!.Groups.SelectMany(t => t.TopicKeys.Select(k => (t.LinkSource, k))));
+            var gamaTopic = context.Set<CurriculumTopic>().Single(t => t.LegacyId == 21).Id;
+            Assert.Equal([(CurriculumLinkSource.Master, gamaTopic)], tutorials!.Groups.SelectMany(t => t.TopicIds.Select(k => (t.LinkSource, k))));
 
             // Past papers are the board's own by default.
             var papers = await CurriculumLinking.PlanAsync(uow, CurriculumContentTab.PastPapers, null, null, null, 11);
@@ -139,6 +140,9 @@ namespace GamaEdtech.Test.Curriculum
             var copied = await new CurriculumCopyService(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>), new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
                 new(() => NullLogger<CurriculumCopyService>.Instance)).CopyAsync();
             Assert.NotNull(copied.Data);
+
+            // The fixtures' content was saved before the curriculum existed: saved again, it gets its curriculum keys.
+            context.RekeyContent();
             foreach (var text in CurriculumSeoDefaults.All)
             {
                 _ = context.Set<CurriculumSeoTemplate>().Add(new() { Page = text.Page, TitleTemplate = text.Title, DescriptionTemplate = text.Description });

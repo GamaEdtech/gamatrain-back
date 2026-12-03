@@ -287,8 +287,8 @@
 
             // Checks the copied paper files in the private bucket and records their sizes. By hand, never scheduled.
             RecurringJob.AddOrUpdate<IPastPaperFileCheckService>("CheckPastPaperFiles", t => t.CheckAsync(), Cron.Never());
-            // Keeps papers, tutorials and exams placed in the curriculum model (phase 5): what is new or changed since the last pass.
-            RecurringJob.AddOrUpdate<ICurriculumContentService>("LinkCurriculumContent", t => t.LinkAsync(20000), "*/15 * * * *");
+            // Content's curriculum keys are written on every save since 2026-12-02 (CurriculumKeys): the 15-minute job is gone.
+            RecurringJob.RemoveIfExists("LinkCurriculumContent");
             // Turns the purchases copied from gama-api into ownership once their buyer has an account here.
             RecurringJob.AddOrUpdate<IPastPaperPurchaseImportService>("LinkPastPaperPurchases", t => t.LinkAsync(), Cron.Daily(1, 15));
 

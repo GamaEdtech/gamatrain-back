@@ -168,32 +168,33 @@ namespace GamaEdtech.Application.Service
 
                 var self = item.Own(RelatedContent.PaperKind);
                 List<long> picked = [];
-                int? paperType = null;
-                if (self > 0)
-                {
-                    var paper = await uow.GetRepository<PastPaper>().GetManyQueryable(t => t.Id == self).Select(t => new { t.CorePaperTypeId, t.RefereeScore }).FirstAsync();
-                    if (paper.RefereeScore >= 3)
-                    {
-                        picked.AddRange(await AlsoBoughtAsync(uow, self, item.Grade, item.Subject ?? 0));
-                    }
-
-                    paperType = paper.CorePaperTypeId;
-                }
-
                 var aPlus = Related(uow, self, picked).Where(t => t.RefereeScore == 5);
                 if (self > 0)
                 {
-                    aPlus = aPlus.Where(t => t.CorePaperTypeId == paperType);
+                    var paper = await uow.GetRepository<PastPaper>().GetManyQueryable(t => t.Id == self)
+                        .Select(t => new { t.CurriculumPaperId, t.CurriculumResourceTypeId, t.RefereeScore }).FirstAsync();
+                    if (paper.RefereeScore >= 3)
+                    {
+                        picked.AddRange(await AlsoBoughtAsync(uow, self, item.Level, item.Syllabus));
+                    }
+
+                    // The same paper type: every curriculum row of its old id (a paper type is one row per syllabus).
+                    var maps = await CurriculumLegacyIds.Maps.LoadAsync(uow, [], [], [], [paper.CurriculumPaperId], [paper.CurriculumResourceTypeId], [], []);
+                    var paperType = maps.Paper(paper.CurriculumPaperId) ?? maps.Resource(paper.CurriculumResourceTypeId) ?? 0;
+                    var typeRows = await CurriculumLinking.RowsOfAsync<Domain.Entity.Curriculum.CurriculumPaper>(uow, paperType, t => t.LegacyId == paperType, t => t.Id);
+                    var resourceRows = await CurriculumLinking.RowsOfAsync<Domain.Entity.Curriculum.CurriculumResourceType>(uow, paperType, t => t.LegacyId == paperType, t => t.Id);
+                    aPlus = aPlus.Where(t => (t.CurriculumPaperId != null && typeRows.Contains(t.CurriculumPaperId.Value))
+                        || (t.CurriculumResourceTypeId != null && resourceRows.Contains(t.CurriculumResourceTypeId.Value)));
                 }
 
-                picked.AddRange(await TakeRelatedAsync(BySession(aPlus, item.Grade, item.Subject, null), 2));
+                picked.AddRange(await TakeRelatedAsync(BySession(aPlus, item.Level, item.Syllabus, null), 2));
 
                 var month = item.Month;
-                var subject = item.Subject;
+                var subject = item.Syllabus;
                 for (var round = 1; round <= 3 && picked.Count < RelatedCount; round++)
                 {
                     var wanted = RelatedCount - picked.Count;
-                    var found = await TakeRelatedAsync(BySession(Related(uow, self, picked), item.Grade, subject, month), wanted);
+                    var found = await TakeRelatedAsync(BySession(Related(uow, self, picked), item.Level, subject, month), wanted);
                     picked.AddRange(found);
                     if (found.Count < wanted)
                     {
@@ -281,8 +282,7 @@ namespace GamaEdtech.Application.Service
             var total = await query.CountAsync();
 
             // Ordered in memory on the matching ids' sort keys: the default order uses the paper type's and variant's titles.
-            var keys = await query.Select(t => new SortKey(t.Id, t.EduYear, t.EduMonth, t.CorePaperTypeId, t.Variant, t.IsPaper, t.RefereeScore, t.ViewCount,
-                t.DownloadCount, t.LastModifyDate)).ToListAsync();
+            var keys = await SortKeysAsync(uow, query);
             var titles = await TitlesAsync(uow, [.. keys.Where(t => t.IsPaper).SelectMany(t => new long?[] { t.PaperType, t.Variant }).OfType<long>()]);
             var sorted = Sort(keys, SortBy(search), titles);
             Dictionary<long, int> ranks = [];
@@ -362,8 +362,7 @@ namespace GamaEdtech.Application.Service
                     ["is_paper"] = "0",
                 };
                 var query = await FilterAsync(uow, groupSearch);
-                var keys = await query.Select(t => new SortKey(t.Id, t.EduYear, t.EduMonth, t.CorePaperTypeId, t.Variant, t.IsPaper, t.RefereeScore, t.ViewCount,
-                    t.DownloadCount, t.LastModifyDate)).ToListAsync();
+                var keys = await SortKeysAsync(uow, query);
                 var ids = Sort(keys, SortBy(groupSearch), new Dictionary<long, string>()).Take(MaxPerPage).Select(t => t.Id).ToList();
                 var items = await uow.GetRepository<PastPaper>().GetManyQueryable(t => ids.Contains(t.Id)).Select(t => new { t.Id, t.Title }).ToListAsync();
                 var byId = items.ToDictionary(t => t.Id);
@@ -407,16 +406,13 @@ namespace GamaEdtech.Application.Service
         /// <summary>gama-api's paper filters (<c>Test_model::conditions</c> for a public search): published and not deleted,
         /// then each filter given. A board, grade, subject or topic also matches the topics linked to it from other boards.</summary>
         // The board's own papers for the place filter: the subject, else the board, course and grade given.
-        private static System.Linq.Expressions.Expression<Func<PastPaper, bool>> OwnPlace(Dictionary<string, string?> search)
+        // A paper is in a place by its curriculum keys: the syllabus, else the board and level.
+        private static System.Linq.Expressions.Expression<Func<PastPaper, bool>> OwnPlace(CurriculumLinking.Place place) => place switch
         {
-            var lesson = Number(search, "lesson");
-            var section = Number(search, "section");
-            var course = Number(search, "course");
-            var grade = Number(search, "base");
-            return lesson is long subject
-                ? t => t.CoreSubjectId == subject
-                : t => (section == null || t.CoreBoardId == section) && (course == null || t.CoreCourseId == course) && (grade == null || t.CoreGradeId == grade);
-        }
+            { None: true } => t => false,
+            { Syllabus: int syllabus } => t => t.CurriculumSyllabusId == syllabus,
+            _ => t => (place.Board == null || t.CurriculumBoardId == place.Board) && (place.Level == null || t.CurriculumQualificationId == place.Level),
+        };
 
         private static async Task<IQueryable<PastPaper>> FilterAsync(IUnitOfWork uow, Dictionary<string, string?> search,
             Action<CurriculumLinking.Plan, System.Linq.Expressions.Expression<Func<PastPaper, int>>>? ranked = null)
@@ -440,25 +436,30 @@ namespace GamaEdtech.Application.Service
 
             // The deepest place filter (topic, else subject, else grade, else board) brings in its linked topics from the
             // curriculum (one hop through GAMA, the board's tab scope, ranked); a place the curriculum doesn't know is only itself.
+            // The request's old ids are translated to curriculum rows here, and papers matched on their curriculum keys.
             var topic = Number(search, "topic");
             var tab = search.GetValueOrDefault("is_paper") == "0" ? CurriculumContentTab.StudyMaterials : CurriculumContentTab.PastPapers;
-            if (await CurriculumLinking.PlanAsync(uow, tab, Number(search, "section"), Number(search, "base"), Number(search, "lesson"), topic) is { } plan)
+            var place = await CurriculumLinking.PlaceAsync(uow, Number(search, "section"), Number(search, "base"), Number(search, "lesson"), Number(search, "course"));
+            var topics = uow.GetRepository<Domain.Entity.Curriculum.CurriculumContentTopic>().GetManyQueryable();
+            if (await CurriculumLinking.PlanAsync(uow, tab, Number(search, "section"), Number(search, "base"), Number(search, "lesson"), topic) is { } plan && !place.None)
             {
-                var own = topic is long ownTopic
-                    ? TopicMatching.TopicIn<PastPaper>(nameof(PastPaper.CoreTopicIds), [ownTopic.ToString(CultureInfo.InvariantCulture), .. plan.OwnTopicKeys])
-                    : OwnPlace(search);
-                List<System.Linq.Expressions.Expression<Func<PastPaper, bool>>> groups = [.. plan.Groups.Select(t => TopicMatching.TopicIn<PastPaper>(nameof(PastPaper.CoreTopicIds), t.TopicKeys))];
+                var own = topic is null ? OwnPlace(place) : TopicMatching.OnTopics<PastPaper>(topics, CurriculumContentKind.PastPaper, plan.OwnTopicIds);
+                List<System.Linq.Expressions.Expression<Func<PastPaper, bool>>> groups = [.. plan.Groups.Select(t => TopicMatching.OnTopics<PastPaper>(topics, CurriculumContentKind.PastPaper, t.TopicIds))];
                 query = query.Where(CurriculumLinking.Any(own, groups));
                 ranked?.Invoke(plan, CurriculumLinking.Rank(own, groups));
             }
             else
             {
-                query = query.Where(topic is long topicId ? TopicMatching.TopicIn<PastPaper>(nameof(PastPaper.CoreTopicIds), [topicId.ToString(CultureInfo.InvariantCulture)]) : OwnPlace(search));
+                // A topic the curriculum doesn't know tags no paper.
+                query = query.Where(topic is null ? OwnPlace(place) : t => false);
             }
 
             if (Number(search, "test_type") is long paperType)
             {
-                query = query.Where(t => t.CorePaperTypeId == paperType);
+                var papers = await CurriculumLinking.RowsOfAsync<Domain.Entity.Curriculum.CurriculumPaper>(uow, paperType, t => t.LegacyId == paperType, t => t.Id);
+                var resources = await CurriculumLinking.RowsOfAsync<Domain.Entity.Curriculum.CurriculumResourceType>(uow, paperType, t => t.LegacyId == paperType, t => t.Id);
+                query = query.Where(t => (t.CurriculumPaperId != null && papers.Contains(t.CurriculumPaperId.Value))
+                    || (t.CurriculumResourceTypeId != null && resources.Contains(t.CurriculumResourceTypeId.Value)));
             }
 
             if (Number(search, "level") is long level)
@@ -508,7 +509,8 @@ namespace GamaEdtech.Application.Service
 
             if (Number(search, "variant") is long variant)
             {
-                query = query.Where(t => t.Variant == variant);
+                var options = await CurriculumLinking.RowsOfAsync<Domain.Entity.Curriculum.CurriculumVariantOption>(uow, variant, t => t.LegacyId == variant, t => t.Id);
+                query = query.Where(t => t.CurriculumVariantOptionId != null && options.Contains(t.CurriculumVariantOptionId.Value));
             }
 
             if (Number(search, "holding_level") is long holding)
@@ -539,6 +541,30 @@ namespace GamaEdtech.Application.Service
         }
 
         // ---- gama-api's order (Test_model::orders) ----
+
+        // The sort keys of the matching papers, their paper type and variant as old ids (the titles they sort by are read by
+        // those ids).
+        private static async Task<List<SortKey>> SortKeysAsync(IUnitOfWork uow, IQueryable<PastPaper> query)
+        {
+            var rows = await query.Select(t => new
+            {
+                t.Id,
+                t.EduYear,
+                t.EduMonth,
+                t.CurriculumPaperId,
+                t.CurriculumResourceTypeId,
+                t.CurriculumVariantOptionId,
+                t.IsPaper,
+                t.RefereeScore,
+                t.ViewCount,
+                t.DownloadCount,
+                t.LastModifyDate,
+            }).ToListAsync();
+            var maps = await CurriculumLegacyIds.Maps.LoadAsync(uow, [], [], [], rows.Select(t => t.CurriculumPaperId), rows.Select(t => t.CurriculumResourceTypeId),
+                rows.Select(t => t.CurriculumVariantOptionId), []);
+            return [.. rows.Select(t => new SortKey(t.Id, t.EduYear, t.EduMonth, maps.Paper(t.CurriculumPaperId) ?? maps.Resource(t.CurriculumResourceTypeId),
+                (short?)maps.Variant(t.CurriculumVariantOptionId), t.IsPaper, t.RefereeScore, t.ViewCount, t.DownloadCount, t.LastModifyDate))];
+        }
 
         private sealed record SortKey(long Id, short? EduYear, byte? EduMonth, int? PaperType, short? Variant, bool IsPaper, byte RefereeScore, int ViewCount,
             int DownloadCount, DateTimeOffset? LastModifyDate);
@@ -611,16 +637,16 @@ namespace GamaEdtech.Application.Service
             .GetManyQueryable(t => t.Status == PastPaperStatus.Confirmed && !t.IsDeleted && t.Id != paperId && !picked.Contains(t.Id));
 
         // gama-api's related filters: the grade and subject (when set), and the session's month give or take one.
-        private static IQueryable<PastPaper> BySession(IQueryable<PastPaper> query, int grade, int? subject, byte? month)
+        private static IQueryable<PastPaper> BySession(IQueryable<PastPaper> query, int? level, int? syllabus, byte? month)
         {
-            if (grade > 0)
+            if (level is int levelId)
             {
-                query = query.Where(t => t.CoreGradeId == grade);
+                query = query.Where(t => t.CurriculumQualificationId == levelId);
             }
 
-            if (subject is > 0)
+            if (syllabus is int syllabusId)
             {
-                query = query.Where(t => t.CoreSubjectId == subject);
+                query = query.Where(t => t.CurriculumSyllabusId == syllabusId);
             }
 
             if (month is > 0)
@@ -639,7 +665,7 @@ namespace GamaEdtech.Application.Service
 
         /// <summary>gama-api's "smart" picks: what this paper's buyers of the last day bought after it, of the same grade and
         /// subject, most bought first; at most 2 published ones, newest update first.</summary>
-        private static async Task<List<long>> AlsoBoughtAsync(IUnitOfWork uow, long paperId, int grade, int subject)
+        private static async Task<List<long>> AlsoBoughtAsync(IUnitOfWork uow, long paperId, int? level, int? syllabus)
         {
             var since = DateTimeOffset.UtcNow.AddDays(-1);
             var purchases = uow.GetRepository<ContentPurchase>().GetManyQueryable(t => t.ContentType == PurchasableContentType.PastPaper);
@@ -654,7 +680,7 @@ namespace GamaEdtech.Application.Service
                 .Select(t => new { t.UserId, t.ContentId, t.CreationDate }).ToListAsync();
             var bought = later.Where(t => buyers.Any(b => b.UserId == t.UserId && t.CreationDate > b.CreationDate)).ToList();
             List<long> candidates = [.. bought.Select(t => t.ContentId).Distinct()];
-            var sameSubject = (await uow.GetRepository<PastPaper>().GetManyQueryable(t => candidates.Contains(t.Id) && t.CoreGradeId == grade && t.CoreSubjectId == subject)
+            var sameSubject = (await uow.GetRepository<PastPaper>().GetManyQueryable(t => candidates.Contains(t.Id) && t.CurriculumQualificationId == level && t.CurriculumSyllabusId == syllabus)
                 .Select(t => t.Id).ToListAsync()).ToHashSet();
             List<long> top = [.. bought.Where(t => sameSubject.Contains(t.ContentId)).GroupBy(t => t.ContentId)
                 .OrderByDescending(t => t.Count()).Take(2).Select(t => t.Key)];
@@ -671,7 +697,7 @@ namespace GamaEdtech.Application.Service
                 ["id"] = Invariant(paper.Id),
                 ["title"] = paper.Title,
                 ["thumb_pic"] = thumbnail,
-                ["test_type"] = Invariant(paper.CorePaperTypeId ?? 0),
+                ["test_type"] = Invariant(context.Place(paper).PaperType ?? 0),
                 ["edu_month"] = Invariant(paper.EduMonth),
                 ["q_file_pages"] = Invariant(paper.Files?.FirstOrDefault(t => t.Kind == PastPaperFileKind.Question)?.PageCount),
                 ["referee_score"] = Invariant(paper.RefereeScore),
@@ -686,20 +712,30 @@ namespace GamaEdtech.Application.Service
         // ---- What every answer needs: lookup items, owners, prices ----
 
         private sealed record Context(IReadOnlyDictionary<long, LookupItem> Items, IReadOnlyDictionary<long, OwnerInfo> Owners,
-            IReadOnlyDictionary<string, int> BasePrices, PastPaperTypePrices TypePrices);
+            IReadOnlyDictionary<string, int> BasePrices, PastPaperTypePrices TypePrices, IReadOnlyDictionary<long, CurriculumLegacyIds.Place> Places,
+            IReadOnlyDictionary<int, int> FileTypes)
+        {
+            /// <summary>The paper's place as the API prints it (old ids), from its curriculum keys.</summary>
+            public CurriculumLegacyIds.Place Place(PastPaper paper) => Places.GetValueOrDefault(paper.Id) ?? CurriculumLegacyIds.Place.None;
+
+            /// <summary>An extra file's type as an old id, from its curriculum document type.</summary>
+            public int? FileType(PastPaperFile file) => file.CurriculumDocumentTypeId is int id && FileTypes.TryGetValue(id, out var legacy) ? legacy : null;
+        }
 
         private sealed record OwnerInfo(string? FirstName, string? LastName, GenderType? Gender, string? AvatarId, string? Handle);
 
         private static async Task<Context> LoadContextAsync(IUnitOfWork uow, IReadOnlyCollection<PastPaper> papers)
         {
-            HashSet<long> ids = [];
-            foreach (var paper in papers)
+            var places = await CurriculumLegacyIds.PapersAsync(uow, papers);
+            var fileTypes = await CurriculumLegacyIds.DocumentTypesAsync(uow, papers.SelectMany(t => t.Files ?? []).Select(t => t.CurriculumDocumentTypeId));
+            HashSet<long> ids = [.. fileTypes.Values.Select(t => (long)t)];
+            foreach (var place in places.Values)
             {
-                ids.UnionWith(new long?[] { paper.CoreBoardId, paper.CoreGradeId, paper.CoreSubjectId, paper.CoreCourseId, paper.CorePaperTypeId, paper.Variant, paper.CoreAreaId }
-                    .OfType<long>().Where(t => t > 0));
-                ids.UnionWith(TopicIds(paper.CoreTopicIds));
-                ids.UnionWith(paper.Files?.Where(t => t.CoreTypeId is not null).Select(t => (long)t.CoreTypeId!.Value) ?? []);
+                ids.UnionWith(new long?[] { place.Board, place.Grade, place.Subject, place.PaperType, place.Variant }.OfType<long>().Where(t => t > 0));
+                ids.UnionWith(TopicIds(place.Topics));
             }
+
+            ids.UnionWith(papers.Select(t => (long?)t.CoreAreaId).OfType<long>().Where(t => t > 0));
 
             List<int> itemIds = [.. ids.Select(t => (int)t)];
             var items = (await CurriculumLookup.LoadAsync(uow, itemIds)).ToDictionary(t => (long)t.Key, t => t.Value);
@@ -711,7 +747,7 @@ namespace GamaEdtech.Application.Service
 
             var prices = await uow.GetRepository<PastPaperFilePrice>().GetManyQueryable(t => t.CoreType == 1).OrderBy(t => t.Id)
                 .Select(t => new { t.Extensions, t.BasePrice }).ToListAsync();
-            return new(items, owners, PastPaperPricing.BasePrices(prices.Select(t => (t.Extensions, t.BasePrice))), await PastPaperTypePrices.LoadAsync(uow));
+            return new(items, owners, PastPaperPricing.BasePrices(prices.Select(t => (t.Extensions, t.BasePrice))), await PastPaperTypePrices.LoadAsync(uow), places, fileTypes);
         }
 
         private static async Task<Dictionary<long, string>> TitlesAsync(IUnitOfWork uow, IReadOnlyCollection<long> ids)
@@ -737,13 +773,13 @@ namespace GamaEdtech.Application.Service
                 ["id"] = Invariant(paper.Id),
                 ["teacher_id"] = Invariant(paper.CoreTeacherId),
                 ["user_"] = Invariant(paper.CoreOwnerId),
-                ["section"] = Invariant(paper.CoreBoardId),
-                ["base"] = Invariant(paper.CoreGradeId),
-                ["course"] = Invariant(paper.CoreCourseId ?? 0),
-                ["lesson"] = Invariant(paper.CoreSubjectId),
-                ["topic"] = paper.CoreTopicIds ?? string.Empty,
+                ["section"] = Invariant(context.Place(paper).Board),
+                ["base"] = Invariant(context.Place(paper).Grade),
+                ["course"] = "0",
+                ["lesson"] = Invariant(context.Place(paper).Subject),
+                ["topic"] = context.Place(paper).Topics ?? string.Empty,
                 ["level"] = Invariant(paper.Level),
-                ["test_type"] = Invariant(paper.CorePaperTypeId ?? 0),
+                ["test_type"] = Invariant(context.Place(paper).PaperType ?? 0),
                 ["answer_type"] = Invariant(paper.AnswerType),
                 ["holding_level"] = Invariant(paper.HoldingLevel),
                 ["state"] = paper.State,
@@ -752,7 +788,7 @@ namespace GamaEdtech.Application.Service
                 ["edu_year"] = Invariant(paper.EduYear),
                 ["edu_month"] = Invariant(paper.EduMonth),
                 ["edu_session"] = Invariant(paper.EduSession),
-                ["variant"] = Invariant(paper.Variant),
+                ["variant"] = Invariant(context.Place(paper).Variant),
                 ["title"] = paper.Title,
                 ["description"] = PastPaperOutput.Escaped(paper.Description),
                 ["q_file"] = question is not null,
@@ -804,15 +840,15 @@ namespace GamaEdtech.Application.Service
                 ["id"] = Invariant(paper.Id),
                 ["user_id"] = Invariant(paper.CoreOwnerId),
                 ["teacher_id"] = Invariant(paper.CoreTeacherId),
-                ["section"] = Invariant(paper.CoreBoardId),
-                ["course"] = Invariant(paper.CoreCourseId ?? 0),
-                ["base"] = Invariant(paper.CoreGradeId),
-                ["lesson"] = Invariant(paper.CoreSubjectId),
-                ["test_type"] = Invariant(paper.CorePaperTypeId ?? 0),
+                ["section"] = Invariant(context.Place(paper).Board),
+                ["course"] = "0",
+                ["base"] = Invariant(context.Place(paper).Grade),
+                ["lesson"] = Invariant(context.Place(paper).Subject),
+                ["test_type"] = Invariant(context.Place(paper).PaperType ?? 0),
                 ["edu_year"] = Invariant(paper.EduYear),
                 ["edu_month"] = Invariant(paper.EduMonth),
                 ["edu_session"] = Invariant(paper.EduSession),
-                ["variant"] = Invariant(paper.Variant),
+                ["variant"] = Invariant(context.Place(paper).Variant),
                 ["title"] = paper.Title,
                 ["description"] = PastPaperOutput.Escaped(paper.Description),
                 ["level"] = Invariant(paper.Level),
@@ -841,11 +877,11 @@ namespace GamaEdtech.Application.Service
             JsonObject data = new()
             {
                 ["id"] = Invariant(paper.Id),
-                ["test_type"] = Invariant(paper.CorePaperTypeId ?? 0),
+                ["test_type"] = Invariant(context.Place(paper).PaperType ?? 0),
                 ["edu_year"] = Invariant(paper.EduYear),
                 ["edu_month"] = Invariant(paper.EduMonth),
                 ["edu_session"] = Invariant(paper.EduSession),
-                ["variant"] = Invariant(paper.Variant),
+                ["variant"] = Invariant(context.Place(paper).Variant),
                 ["title"] = paper.Title,
                 ["q_file"] = question is not null,
                 ["q_file_word"] = File(paper, PastPaperFileKind.QuestionWord) is not null,
@@ -939,18 +975,19 @@ namespace GamaEdtech.Application.Service
         private void AddTitles(JsonObject data, PastPaper paper, Context context, bool detail, bool directory = false)
         {
             string? Title(long? id) => id is > 0 && context.Items.TryGetValue(id.Value, out var item) ? item.Title : null;
+            var place = context.Place(paper);
 
             if (!directory)
             {
-                Put(data, "section_title", Title(paper.CoreBoardId));
-                Put(data, "base_title", Title(paper.CoreGradeId));
-                Put(data, "course_title", Title(paper.CoreCourseId));
-                Put(data, "lesson_title", Title(paper.CoreSubjectId));
-                data["lesson_pic"] = context.Items.TryGetValue(paper.CoreSubjectId, out var subject) ? SubjectPictureUrl(subject.Picture) : null;
+                Put(data, "section_title", Title(place.Board));
+                Put(data, "base_title", Title(place.Grade));
+                Put(data, "course_title", null);
+                Put(data, "lesson_title", Title(place.Subject));
+                data["lesson_pic"] = place.Subject is int subjectId && context.Items.TryGetValue(subjectId, out var subject) ? SubjectPictureUrl(subject.Picture) : null;
                 // Only the page decodes the topics; gama-api's list items carry the raw topic field alone.
                 if (detail)
                 {
-                    var topics = Topics(paper.CoreTopicIds, context);
+                    var topics = Topics(place.Topics, context);
                     if (topics.Count > 0)
                     {
                         data["topics"] = topics;
@@ -958,14 +995,14 @@ namespace GamaEdtech.Application.Service
                 }
             }
 
-            if (paper.CorePaperTypeId is int paperType and > 0)
+            if (place.PaperType is int paperType and > 0)
             {
                 Put(data, "test_type_title", Title(paperType));
                 data["is_paper"] = context.Items.TryGetValue(paperType, out var type) && type.IsPaper == true;
             }
 
             Put(data, "area_title", Title(paper.CoreAreaId));
-            Put(data, "variant_title", Title(paper.Variant));
+            Put(data, "variant_title", Title(place.Variant));
         }
 
         /// <summary>gama-api's <c>topicsDecoder</c>: each topic's id, order, title (season marks removed) and page range,
@@ -1015,12 +1052,13 @@ namespace GamaEdtech.Application.Service
             foreach (var file in StoredFiles(paper))
             {
                 var extra = file.Kind == PastPaperFileKind.Extra;
-                var type = extra && file.CoreTypeId is int t && context.Items.TryGetValue(t, out var item) ? item : null;
+                var typeId = extra ? context.FileType(file) : null;
+                var type = typeId is int t && context.Items.TryGetValue(t, out var item) ? item : null;
 
                 // Pages as PastPaperTypePrices.Pages says; each file by its document type's multiplier (and a question paper or
                 // mark scheme by the paper's too).
                 var pages = PastPaperTypePrices.Pages(file.Kind, file.PageCount, file.Length, questionPages);
-                var price = context.TypePrices.Price(context.BasePrices, file.Kind, file.CoreTypeId, Extension(file.Path), pages,
+                var price = context.TypePrices.Price(context.BasePrices, file.Kind, context.FileType(file), Extension(file.Path), pages,
                     paper.RefereeScore, paper.PriceMultiplier);
                 files.Add(new JsonObject
                 {
@@ -1030,7 +1068,7 @@ namespace GamaEdtech.Application.Service
                     ["size"] = PastPaperOutput.FormatSize(file.Size!.Value),
                     ["pages"] = file.PageCount,
                     ["length"] = file.Length,
-                    ["type_id"] = extra ? file.CoreTypeId : null,
+                    ["type_id"] = typeId,
                     ["type_title"] = type?.Title,
                     ["price"] = price,
                 });

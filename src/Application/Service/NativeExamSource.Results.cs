@@ -94,7 +94,7 @@ namespace GamaEdtech.Application.Service
                         ["startID"] = Invariant(attempt.Id),
                         ["admin"] = false,
                         ["referee"] = false,
-                        ["exam"] = TakingExam(exam),
+                        ["exam"] = TakingExam(exam, context.Place(exam)),
                         ["remainedSeconds"] = remained,
                         // In exam order, without their answers.
                         ["tests"] = new JsonArray([.. ids.Where(questions.ContainsKey).Select(t => (JsonNode)TakingQuestion(questions[t], context))]),
@@ -264,6 +264,7 @@ namespace GamaEdtech.Application.Service
                     }
                 }
 
+                var place = (await CurriculumLegacyIds.ExamsAsync(uow, [exam])).GetValueOrDefault(exam.Id) ?? CurriculumLegacyIds.Place.None;
                 var student = attempt.UserId is long studentId
                     ? await uow.GetRepository<ApplicationUser>().GetManyQueryable(t => t.Id == studentId).Select(t => new { t.Id, t.FirstName, t.LastName, t.Gender, t.AvatarId }).FirstOrDefaultAsync()
                     : null;
@@ -288,7 +289,7 @@ namespace GamaEdtech.Application.Service
                         ["activeResult"] = active
                             ? new JsonObject { ["status"] = 1 }
                             : new JsonObject { ["status"] = 0, ["error"] = new JsonObject { ["activeAfter"] = exam.EndDate?.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) } },
-                        ["exam"] = ResultExam(exam),
+                        ["exam"] = ResultExam(exam, place),
                         ["isEnhanced"] = !NormalAnswerTypes.Contains(exam.Type),
                         ["price"] = Price(exam)["pdf"]!.DeepClone(),
                         ["userData"] = new JsonObject
@@ -370,15 +371,17 @@ namespace GamaEdtech.Application.Service
                 var any = false;
                 foreach (var (key, apply) in new (string, Func<IQueryable<Exam>, int, IQueryable<Exam>>)[]
                 {
-                    ("section", (q, id) => q.Where(t => t.CoreBoardId == id)),
-                    ("base", (q, id) => q.Where(t => t.CoreGradeId == id)),
-                    ("course", (q, id) => q.Where(t => t.CoreCourseId == id)),
-                    ("lesson", (q, id) => q.Where(t => t.CoreSubjectId == id)),
+                    ("section", (q, id) => q.Where(t => t.CurriculumBoardId == id)),
+                    ("base", (q, id) => q.Where(t => t.CurriculumQualificationId == id)),
+                    ("course", (q, id) => q.Where(t => false)),
+                    ("lesson", (q, id) => q.Where(t => t.CurriculumSyllabusId == id)),
                 })
                 {
+                    // The old ids of the request, as curriculum rows (none: nothing matches).
                     if (Number(search, key) is long id and > 0 and <= int.MaxValue)
                     {
-                        filtered = apply(filtered, (int)id);
+                        var place = await CurriculumLinking.PlaceAsync(uow, key == "section" ? id : null, key == "base" ? id : null, key == "lesson" ? id : null, null);
+                        filtered = apply(filtered, (key switch { "section" => place.Board, "base" => place.Level, "lesson" => place.Syllabus, _ => null }) ?? -1);
                         any = true;
                     }
                 }
@@ -398,6 +401,7 @@ namespace GamaEdtech.Application.Service
                 {
                     var exam = exams.GetValueOrDefault(attempt.ExamId);
                     string? Title(int? id) => id is > 0 && context.Items.TryGetValue(id.Value, out var item) ? item.Title : null;
+                    var place = exam is null ? CurriculumLegacyIds.Place.None : context.Place(exam);
                     items.Add(new JsonObject
                     {
                         ["id"] = Invariant(attempt.Id),
@@ -406,11 +410,11 @@ namespace GamaEdtech.Application.Service
                         ["result_score"] = attempt.ResultScore,
                         ["status"] = Invariant(attempt.Status),
                         ["subdate"] = PastPaperOutput.Written(attempt.CreationDate),
-                        ["base"] = Invariant(exam?.CoreGradeId),
-                        ["lesson"] = Invariant(exam?.CoreSubjectId),
+                        ["base"] = Invariant(place.Grade),
+                        ["lesson"] = Invariant(place.Subject),
                         ["exam_title"] = exam?.Title,
-                        ["base_title"] = Title(exam?.CoreGradeId),
-                        ["lesson_title"] = Title(exam?.CoreSubjectId),
+                        ["base_title"] = Title(place.Grade),
+                        ["lesson_title"] = Title(place.Subject),
                         ["title_url"] = PastPaperOutput.TitleUrl(exam?.Title),
                     });
                 }
@@ -643,16 +647,16 @@ namespace GamaEdtech.Application.Service
             _ => null,
         };
 
-        private static JsonObject TakingExam(Exam exam) => new()
+        private static JsonObject TakingExam(Exam exam, CurriculumLegacyIds.Place place) => new()
         {
             ["id"] = Invariant(exam.Id),
             ["code"] = exam.Code,
             ["user_"] = Invariant(exam.CoreOwnerId),
-            ["base"] = Invariant(exam.CoreGradeId),
-            ["lesson"] = Invariant(exam.CoreSubjectId),
-            ["topics"] = exam.CoreTopicIds ?? string.Empty,
+            ["base"] = Invariant(place.Grade),
+            ["lesson"] = Invariant(place.Subject),
+            ["topics"] = place.Topics ?? string.Empty,
             ["type"] = Invariant(exam.Type),
-            ["azmoon_type"] = Invariant(exam.CoreExamTypeId),
+            ["azmoon_type"] = Invariant(place.ExamType),
             ["file_pdf"] = !string.IsNullOrEmpty(exam.FilePdf),
             ["title"] = exam.Title,
             ["tests"] = exam.QuestionIds,
@@ -665,9 +669,9 @@ namespace GamaEdtech.Application.Service
             ["isEnhanced"] = !NormalAnswerTypes.Contains(exam.Type),
         };
 
-        private static JsonObject ResultExam(Exam exam)
+        private static JsonObject ResultExam(Exam exam, CurriculumLegacyIds.Place place)
         {
-            var data = TakingExam(exam);
+            var data = TakingExam(exam, place);
             _ = data.Remove("start_date");
             _ = data.Remove("azmoon_type");
             _ = data.Remove("isEnhanced");
@@ -678,6 +682,7 @@ namespace GamaEdtech.Application.Service
         private JsonObject TakingQuestion(ExamQuestion question, Context context)
         {
             var (title, text) = ExamQuestionText.SplitTitle(question.Question);
+            var place = context.Place(question);
             return new()
             {
                 ["id"] = Invariant(question.Id),
@@ -685,8 +690,8 @@ namespace GamaEdtech.Application.Service
                 ["user_"] = Invariant(question.CoreOwnerId),
                 ["question"] = text,
                 ["title"] = title,
-                ["lesson"] = Invariant(question.CoreSubjectId),
-                ["lesson_title"] = question.CoreSubjectId is int subject && context.Items.TryGetValue(subject, out var item) ? item.Title : null,
+                ["lesson"] = Invariant(place.Subject),
+                ["lesson_title"] = place.Subject is int subject && context.Items.TryGetValue(subject, out var item) ? item.Title : null,
                 ["type"] = ExamQuestionText.TypeTitle(question.Type),
                 ["answer_a"] = question.AnswerA,
                 ["answer_b"] = question.AnswerB,
@@ -707,8 +712,9 @@ namespace GamaEdtech.Application.Service
         private JsonObject ResultQuestion(ExamQuestion question, int given, Context context)
         {
             var data = TakingQuestion(question, context);
-            data["topics"] = question.CoreTopicIds ?? string.Empty;
-            data["topics_title"] = FirstTopic(question.CoreTopicIds) is int topic && context.Items.TryGetValue(topic, out var item)
+            var topics = context.Place(question).Topics;
+            data["topics"] = topics ?? string.Empty;
+            data["topics_title"] = FirstTopic(topics) is int topic && context.Items.TryGetValue(topic, out var item)
                 ? (item.Title ?? string.Empty).Replace("**", string.Empty, StringComparison.Ordinal).Trim()
                 : null;
             data["answer_full"] = question.AnswerFull ?? string.Empty;

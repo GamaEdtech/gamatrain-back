@@ -214,7 +214,8 @@ namespace GamaEdtech.Application.Service
                 }
 
                 string?[] files = [question.FileA, question.FileB, question.FileC, question.FileD];
-                var topic = question.CoreTopicIds?.Split(['+', ','], StringSplitOptions.RemoveEmptyEntries).LastOrDefault(t => int.TryParse(t, NumberStyles.None, CultureInfo.InvariantCulture, out _));
+                var place = (await CurriculumLegacyIds.QuestionsAsync(uow, [question])).GetValueOrDefault(question.Id) ?? CurriculumLegacyIds.Place.None;
+                var topic = place.Topics?.Split('+', StringSplitOptions.RemoveEmptyEntries).LastOrDefault();
                 return new(OperationResult.Succeeded)
                 {
                     Data = new()
@@ -222,10 +223,10 @@ namespace GamaEdtech.Application.Service
                         Id = question.Id,
                         Code = question.Code,
                         Status = question.Status,
-                        BoardId = question.CoreBoardId,
-                        GradeId = question.CoreGradeId,
-                        CourseId = question.CoreCourseId,
-                        SubjectId = question.CoreSubjectId,
+                        BoardId = place.Board,
+                        GradeId = place.Grade,
+                        CourseId = null,
+                        SubjectId = place.Subject,
                         TopicId = topic is null ? null : int.Parse(topic, CultureInfo.InvariantCulture),
                         Level = question.Level,
                         Type = QuestionTypes.FirstOrDefault(t => t.Value == question.Type).Key,
@@ -299,11 +300,9 @@ namespace GamaEdtech.Application.Service
                     };
                 }
 
-                question.CoreBoardId = Positive(requestDto.BoardId);
-                question.CoreGradeId = Positive(requestDto.GradeId);
-                question.CoreCourseId = Positive(requestDto.CourseId);
-                question.CoreSubjectId = requestDto.SubjectId;
-                question.CoreTopicIds = requestDto.TopicId is > 0 ? requestDto.TopicId.Value.ToString(CultureInfo.InvariantCulture) : null;
+                // The place and topic as old ids (courses are gone); the save turns them into the question's curriculum keys.
+                question.PlaceInput = new(Positive(requestDto.BoardId), Positive(requestDto.GradeId), requestDto.SubjectId);
+                question.TopicsInput = new(requestDto.TopicId is > 0 ? requestDto.TopicId.Value.ToString(CultureInfo.InvariantCulture) : null);
                 question.Level = requestDto.Level is > 0 and <= byte.MaxValue ? (byte)requestDto.Level : null;
                 question.Type = type;
                 question.Question = requestDto.QuestionHtml.SanitizeHtml();
@@ -422,11 +421,9 @@ namespace GamaEdtech.Application.Service
                 }
 
                 exam.Title = title;
-                exam.CoreBoardId = Positive(requestDto.BoardId);
-                exam.CoreGradeId = Positive(requestDto.GradeId);
-                exam.CoreCourseId = Positive(requestDto.CourseId);
-                exam.CoreSubjectId = requestDto.SubjectId;
-                exam.CoreExamTypeId = Positive(requestDto.PaperId);
+                // The place as old ids (courses are gone); the save turns it into the exam's curriculum keys. Its topics are
+                // kept.
+                exam.PlaceInput = new(Positive(requestDto.BoardId), Positive(requestDto.GradeId), requestDto.SubjectId, ExamType: Positive(requestDto.PaperId));
                 exam.DurationMinutes = requestDto.DurationMinutes;
                 exam.ScoreType = requestDto.NegativeMarking ? (byte)2 : (byte)1;
                 exam.Level = requestDto.Level is > 0 and <= byte.MaxValue ? (byte)requestDto.Level : null;
@@ -563,29 +560,35 @@ namespace GamaEdtech.Application.Service
                 // Published questions, and the caller's own whatever their status.
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
                 var query = uow.GetRepository<ExamQuestion>().GetManyQueryable(t => t.Status == 1 || t.OwnerUserId == requestDto.UserId);
-                if (requestDto.BoardId is int board)
+                // The filters' old ids as curriculum rows; one the curriculum doesn't know matches nothing.
+                var place = await CurriculumLinking.PlaceAsync(uow, requestDto.BoardId, requestDto.GradeId, requestDto.SubjectId, null);
+                query = place.None ? query.Where(t => false) : query;
+                if (place.Board is int board)
                 {
-                    query = query.Where(t => t.CoreBoardId == board);
+                    query = query.Where(t => t.CurriculumBoardId == board);
                 }
 
-                if (requestDto.GradeId is int grade)
+                if (place.Level is int grade)
                 {
-                    query = query.Where(t => t.CoreGradeId == grade);
+                    query = query.Where(t => t.CurriculumQualificationId == grade);
                 }
 
-                if (requestDto.SubjectId is int subject)
+                if (place.Syllabus is int subject)
                 {
-                    query = query.Where(t => t.CoreSubjectId == subject);
+                    query = query.Where(t => t.CurriculumSyllabusId == subject);
                 }
 
                 if (requestDto.TopicId is int topic)
                 {
-                    query = query.Where(TopicMatching.TopicIn<ExamQuestion>(nameof(ExamQuestion.CoreTopicIds), [topic.ToString(CultureInfo.InvariantCulture)]));
+                    var topics = await CurriculumLinking.RowsOfAsync<Domain.Entity.Curriculum.CurriculumTopic>(uow, topic, t => t.LegacyId == topic, t => t.Id);
+                    query = query.Where(TopicMatching.OnTopics<ExamQuestion>(uow.GetRepository<Domain.Entity.Curriculum.CurriculumContentTopic>().GetManyQueryable(),
+                        CurriculumContentKind.ExamQuestion, topics));
                 }
 
                 var size = Math.Clamp(requestDto.PageSize, 1, MaxPerPage * 2);
                 var total = await query.CountAsync();
                 var questions = await query.OrderByDescending(t => t.Id).Skip((Math.Max(requestDto.Page, 1) - 1) * size).Take(size).ToListAsync();
+                var topicFields = await CurriculumLegacyIds.TopicsAsync(uow, CurriculumContentKind.ExamQuestion, questions.Select(t => t.Id));
                 return new(OperationResult.Succeeded)
                 {
                     Data = new()
@@ -600,7 +603,7 @@ namespace GamaEdtech.Application.Service
                             OptionsHtml = [t.AnswerA, t.AnswerB, t.AnswerC, t.AnswerD],
                             CorrectOption = t.TrueAnswer,
                             Level = t.Level,
-                            Topics = t.CoreTopicIds,
+                            Topics = topicFields.GetValueOrDefault(t.Id),
                             Owner = t.OwnerUserId == requestDto.UserId,
                             Status = t.Status,
                         })],
@@ -621,19 +624,20 @@ namespace GamaEdtech.Application.Service
         private static ExamImportDraftDto Draft(Exam exam, Context context, long userId)
         {
             string? Title(int? id) => id is int key && context.Items.TryGetValue(key, out var item) ? item.Title?.Trim() : null;
+            var place = context.Place(exam);
             return new()
             {
                 Id = exam.Id,
                 Title = exam.Title,
-                BoardId = exam.CoreBoardId,
-                Board = Title(exam.CoreBoardId),
-                GradeId = exam.CoreGradeId,
-                Grade = Title(exam.CoreGradeId),
-                CourseId = exam.CoreCourseId,
-                SubjectId = exam.CoreSubjectId,
-                Subject = Title(exam.CoreSubjectId),
-                PaperId = exam.CoreExamTypeId,
-                Paper = Title(exam.CoreExamTypeId),
+                BoardId = place.Board,
+                Board = Title(place.Board),
+                GradeId = place.Grade,
+                Grade = Title(place.Grade),
+                CourseId = null,
+                SubjectId = place.Subject,
+                Subject = Title(place.Subject),
+                PaperId = place.ExamType,
+                Paper = Title(place.ExamType),
                 DurationMinutes = exam.DurationMinutes,
                 Year = exam.EduYear is > 0 ? exam.EduYear : null,
                 SessionMonth = exam.EduMonth is > 0 ? exam.EduMonth : null,

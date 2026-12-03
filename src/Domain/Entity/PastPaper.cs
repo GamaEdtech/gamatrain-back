@@ -228,7 +228,7 @@ namespace GamaEdtech.Domain.Entity
 
         public ICollection<PastPaperPendingFile>? PendingFiles { get; set; }
 
-        /// <summary>The board in the curriculum model (<c>CurriculumBoards</c>), from <see cref="CoreBoardId"/>; kept filled by <c>LinkCurriculumContent</c>.</summary>
+        /// <summary>The board in the curriculum model (<c>CurriculumBoards</c>), from <see cref="CoreBoardId"/>; written on every save from the old ids (<c>CurriculumKeys</c>), and a curriculum row in use can't be deleted (foreign key).</summary>
         [Column(nameof(CurriculumBoardId), DataType.Int)]
         public int? CurriculumBoardId { get; set; }
 
@@ -244,6 +244,11 @@ namespace GamaEdtech.Domain.Entity
         [Column(nameof(CurriculumPaperId), DataType.Int)]
         public int? CurriculumPaperId { get; set; }
 
+        /// <summary>The resource type in the model (worksheets, coursebooks...), from <see cref="CorePaperTypeId"/> when that is
+        /// not a paper.</summary>
+        [Column(nameof(CurriculumResourceTypeId), DataType.Int)]
+        public int? CurriculumResourceTypeId { get; set; }
+
         /// <summary>The variant in the model, from <see cref="Variant"/>.</summary>
         [Column(nameof(CurriculumVariantOptionId), DataType.Int)]
         public int? CurriculumVariantOptionId { get; set; }
@@ -252,14 +257,31 @@ namespace GamaEdtech.Domain.Entity
         [Column(nameof(CurriculumSeriesTypeId), DataType.Int)]
         public int? CurriculumSeriesTypeId { get; set; }
 
-        /// <summary>When <c>LinkCurriculumContent</c> last placed it in the model; it is placed again after any change.</summary>
+        /// <summary>When the retired <c>LinkCurriculumContent</c> job last placed it; no longer written (the keys are written on save since 2026-12-02).</summary>
         [Column(nameof(CurriculumLinkDate), DataType.DateTimeOffset)]
         public DateTimeOffset? CurriculumLinkDate { get; set; }
 
+        /// <summary>Where a save puts it, as the API gave it (old ids); not stored, turned into the curriculum keys on save.</summary>
+        [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+        public Curriculum.CurriculumPlaceInput? PlaceInput { get; set; }
+
+        /// <summary>Its topics as the API gave them (old ids); not stored, written as its topic rows on save.</summary>
+        [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+        public Curriculum.CurriculumTopicsInput? TopicsInput { get; set; }
+
         public void Configure([NotNull] EntityTypeBuilder<PastPaper> builder)
         {
+            _ = builder.Ignore(t => t.PlaceInput);
+            _ = builder.Ignore(t => t.TopicsInput);
             _ = builder.HasIndex(t => t.CurriculumSyllabusId);
             _ = builder.HasIndex(t => t.CurriculumLinkDate);
+            _ = builder.HasOne<Curriculum.CurriculumBoard>().WithMany().HasForeignKey(t => t.CurriculumBoardId).OnDelete(DeleteBehavior.NoAction);
+            _ = builder.HasOne<Curriculum.CurriculumQualification>().WithMany().HasForeignKey(t => t.CurriculumQualificationId).OnDelete(DeleteBehavior.NoAction);
+            _ = builder.HasOne<Curriculum.CurriculumSyllabus>().WithMany().HasForeignKey(t => t.CurriculumSyllabusId).OnDelete(DeleteBehavior.NoAction);
+            _ = builder.HasOne<Curriculum.CurriculumPaper>().WithMany().HasForeignKey(t => t.CurriculumPaperId).OnDelete(DeleteBehavior.NoAction);
+            _ = builder.HasOne<Curriculum.CurriculumResourceType>().WithMany().HasForeignKey(t => t.CurriculumResourceTypeId).OnDelete(DeleteBehavior.NoAction);
+            _ = builder.HasOne<Curriculum.CurriculumVariantOption>().WithMany().HasForeignKey(t => t.CurriculumVariantOptionId).OnDelete(DeleteBehavior.NoAction);
+            _ = builder.HasOne<Curriculum.CurriculumSeriesType>().WithMany().HasForeignKey(t => t.CurriculumSeriesTypeId).OnDelete(DeleteBehavior.NoAction);
             _ = builder.OwnEnumeration<PastPaper, PastPaperStatus, byte>(t => t.Status);
             _ = builder.Property(t => t.PriceMultiplier).HasPrecision(9, 4);
             _ = builder.HasOne(t => t.OwnerUser).WithMany().HasForeignKey(t => t.OwnerUserId).OnDelete(DeleteBehavior.NoAction);

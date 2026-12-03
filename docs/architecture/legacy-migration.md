@@ -48,6 +48,26 @@ nothing may: data copied from it is owned and edited here.
   by `LegacyId` (`CurriculumLookup`). A topic is a unit by the curriculum's `IsUnit` (gama-api's `**` mark and metadata test
   missed some units, so a few more topics show as units than before); titles lose the leading space many lookup titles had;
   "nv" (no variant) is no longer sent as a variant title; topics have no page range (none had one).
+  Phase 5b, pages (2026-12-02): paper, tutorial and exam pages, search items, exam questions and related content print
+  their board, grade, subject, paper type, variant, exam type and topics from the content's curriculum keys, turned into
+  old ids once per answer (`CurriculumLegacyIds`); the "+"-joined topic field comes from `CurriculumContentTopics` in its
+  saved order (`Position`). Related content, the exam-type filter, the random question and the lesson tree's tutorials
+  per topic also use the keys. Since 2026-12-03 the curriculum landing pages (filter panel counts, landing papers, paper
+  SEO, lesson tree), exam results and the dashboard's exam suggestions do too, and the admin exam, question and tutorial
+  lists and forms and the teacher's and admin's paper lists, and the exam builder (question bank, question and exam
+  forms), the MCP past paper search, a paper's SEO file labels, download pricing, detection's paper type counts and topic
+  matching's first tutorials. Phase 5b part 3 (2026-12-03): saves give the API's old ids as a non-stored input
+  (`PlaceInput`, `TopicsInput`, `TypeInput`), which the database context turns into the curriculum keys; no production
+  code writes or reads the `Core*` columns any more (the test context still turns the fixtures' `Core*` values into that
+  input). Left: phase 6 drops the `Core*` columns, the lookup tables, the mirror, the copy and `admin/types`.
+  Phase 5b, search (2026-12-02): paper, tutorial and exam searches translate the request's old ids to curriculum rows once
+  (`CurriculumLinking.PlaceAsync`, `RowsOfAsync`) and filter on the content's curriculum keys; topics and linked topics
+  match through `CurriculumContentTopics` (`TopicMatching.OnTopics`) instead of text matching on the "+"-joined field. An
+  old id the curriculum doesn't know matches nothing (no content carries one since the 5a migration); a course matches
+  nothing (none exist). Pages still print the old ids; they move next.
+  Phase 5a (2026-12-02): content's curriculum keys are real foreign keys, written on every save by the database context
+  (`CurriculumKeys`), so a curriculum row in use can't be deleted and the `LinkCurriculumContent` job is gone (migration
+  `EnforceCurriculumContentKeys`). Readers still filter and print by the lookup ids; moving them onto the keys is 5b.
   Phase 4 (2026-12-02): writes and checks read the curriculum too. Exam and tutorial admin check that a board, grade,
   subject and topic exist (and name them) by old id in the curriculum, a teacher's paper takes `IsPaper` from the
   curriculum's paper or resource type, paper detection matches boards, grades, subjects, paper types, variants and extra

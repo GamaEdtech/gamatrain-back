@@ -152,7 +152,8 @@ namespace GamaEdtech.Test.Application
             // 2026 before 2025; in 2026, Paper 1 before Paper 2, and variant "nv" (no number) before "1".
             Assert.Equal(["45832", "45831", "45833"], list.Select(t => (string?)t!["id"]));
             var first = list[0]!;
-            Assert.Equal(("Paper 1", "nv", true), ((string?)first["test_type_title"], (string?)first["variant_title"], (bool)first["is_paper"]!));
+            // "nv" has no curriculum option (it means no variant), so no variant title is printed.
+            Assert.Equal(("Paper 1", null, true), ((string?)first["test_type_title"], (string?)first["variant_title"], (bool)first["is_paper"]!));
             Assert.Equal(["question"], first["files"]!.AsArray().Select(t => (string?)t!["role"]));
             Assert.Equal("[2527]", (string?)list.Single(t => (string?)t!["id"] == "45831")!["exam_id"]);
         }

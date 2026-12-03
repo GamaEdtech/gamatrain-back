@@ -105,6 +105,27 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **Saves give old ids as input, not columns (2026-12-03).** Every save (admin exams/questions/tutorials, the exam builder
+  and MCP, teacher papers and files, pending edits) sets `PlaceInput`/`TopicsInput`/`TypeInput`; the context writes the
+  curriculum keys. The `Core*` columns are no longer written or read. Route 1, phase 5b part 3; phase 6 drops them.
+- **Exam builder and MCP on curriculum keys (2026-12-03).** The question bank, question and exam forms, MCP paper search
+  and the last readers (SEO file labels, download pricing, detection counts, topic matching) read the curriculum keys; only
+  saves still use the old columns. Route 1, phase 5b part 2b.
+- **Admin and teacher lists on curriculum keys (2026-12-03).** The admin exam, question and tutorial lists (filters,
+  names, forms) and the teacher's/admin's paper list read content's curriculum keys. Route 1, phase 5b part 2b.
+- **Landing pages, exam results and dashboard on curriculum keys (2026-12-03).** The curriculum filter panel counts,
+  landing papers, paper SEO, lesson tree, exam results and dashboard suggestions read content's curriculum keys. Route 1,
+  phase 5b part 2b.
+- **Pages print from curriculum keys (2026-12-02).** Paper, tutorial and exam pages, search items, questions and related
+  content print their old ids from the curriculum keys (`CurriculumLegacyIds`), topics in saved order. Route 1, phase 5b
+  part 2a.
+- **Search filters on curriculum keys (2026-12-02).** Paper, tutorial and exam searches filter on the curriculum keys and
+  `CurriculumContentTopics`, with the request's old ids translated once; no more text matching on topic fields (board-wide
+  tutorial/exam searches took over 90 s on the sandbox that way). Route 1, phase 5b part 1.
+- **Content's curriculum keys are foreign keys, written on save (2026-12-02).** Papers, tutorials, exams, exam questions
+  and extra files get their curriculum keys and topics on every save (`CurriculumKeys` in the database context), with
+  foreign keys so a curriculum row in use can't be deleted; the 15-minute `LinkCurriculumContent` job is retired. It had
+  left thousands of keys stale on production, recomputed by the migration. Route 1, phase 5a.
 - **Admin checks, detection and pricing from the curriculum (2026-12-02).** Exam/tutorial admin validation and names,
   the teacher paper save, paper detection and file pricing read only the curriculum; tutorials' `TopicOrder` renumbered
   to curriculum places. Route 1, phase 4.

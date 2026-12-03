@@ -486,19 +486,16 @@ namespace GamaEdtech.Application.Service
                 return result;
             }
 
-            var rows = await uow.GetRepository<Tutorial>().GetManyQueryable(t => t.Status == TutorialStatus.Confirmed)
-                .Where(TopicMatching.TopicIn<Tutorial>(nameof(Tutorial.CoreTopicIds), [.. topicIds.Select(t => t.ToString(CultureInfo.InvariantCulture))]))
-                .OrderBy(t => t.TopicOrder).ThenBy(t => t.Id).Select(t => new { t.Id, t.Title, t.CoreTopicIds }).ToListAsync();
-            HashSet<int> wanted = [.. topicIds];
+            // Through the tutorials' topic rows: each topic (old id), its published tutorials, first by topic order.
+            List<int?> wanted = [.. topicIds.Select(t => (int?)t)];
+            var rows = await (from c in uow.GetRepository<CurriculumContentTopic>().GetManyQueryable(t => t.ContentKind == CurriculumContentKind.Tutorial)
+                              join topic in uow.GetRepository<CurriculumTopic, int>().GetManyQueryable(t => wanted.Contains(t.LegacyId)) on c.TopicId equals topic.Id
+                              join t in uow.GetRepository<Tutorial>().GetManyQueryable(t => t.Status == TutorialStatus.Confirmed) on c.ContentId equals t.Id
+                              orderby t.TopicOrder, t.Id
+                              select new { t.Id, t.Title, Topic = topic.LegacyId!.Value }).ToListAsync();
             foreach (var row in rows)
             {
-                foreach (var part in (row.CoreTopicIds ?? string.Empty).Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                {
-                    if (int.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out var topic) && wanted.Contains(topic))
-                    {
-                        _ = result.TryAdd(topic, new() { Id = row.Id, Title = row.Title });
-                    }
-                }
+                _ = result.TryAdd(row.Topic, new() { Id = row.Id, Title = row.Title });
             }
 
             return result;
