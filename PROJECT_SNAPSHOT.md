@@ -105,6 +105,9 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **Exam builder and MCP on curriculum keys (2026-12-03).** The question bank, question and exam forms, MCP paper search
+  and the last readers (SEO file labels, download pricing, detection counts, topic matching) read the curriculum keys; only
+  saves still use the old columns. Route 1, phase 5b part 2b.
 - **Admin and teacher lists on curriculum keys (2026-12-03).** The admin exam, question and tutorial lists (filters,
   names, forms) and the teacher's/admin's paper list read content's curriculum keys. Route 1, phase 5b part 2b.
 - **Landing pages, exam results and dashboard on curriculum keys (2026-12-03).** The curriculum filter panel counts,
