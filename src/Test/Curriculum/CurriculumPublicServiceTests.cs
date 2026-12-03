@@ -140,6 +140,9 @@ namespace GamaEdtech.Test.Curriculum
             var copied = await new CurriculumCopyService(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>), new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
                 new(() => NullLogger<CurriculumCopyService>.Instance)).CopyAsync();
             Assert.NotNull(copied.Data);
+
+            // The fixtures' content was saved before the curriculum existed: saved again, it gets its curriculum keys.
+            context.RekeyContent();
             foreach (var text in CurriculumSeoDefaults.All)
             {
                 _ = context.Set<CurriculumSeoTemplate>().Add(new() { Page = text.Page, TitleTemplate = text.Title, DescriptionTemplate = text.Description });

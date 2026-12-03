@@ -105,6 +105,9 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **Landing pages, exam results and dashboard on curriculum keys (2026-12-03).** The curriculum filter panel counts,
+  landing papers, paper SEO, lesson tree, exam results and dashboard suggestions read content's curriculum keys. Route 1,
+  phase 5b part 2b.
 - **Pages print from curriculum keys (2026-12-02).** Paper, tutorial and exam pages, search items, questions and related
   content print their old ids from the curriculum keys (`CurriculumLegacyIds`), topics in saved order. Route 1, phase 5b
   part 2a.
