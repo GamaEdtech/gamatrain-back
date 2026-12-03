@@ -12,8 +12,8 @@ namespace GamaEdtech.Domain.Entity.Curriculum
 
     /// <summary>
     /// What kind of exam an exam is (Paper 1, Topical, Multiple Choice, Olympiad...): gama-api's <c>exam_type</c> list (lookup
-    /// list 22), the one lookup list the curriculum copy never brought over. An exam stores the old id
-    /// (<c>Exams.CoreExamTypeId</c>), so a row keeps it in <see cref="LegacyId"/>. Filled on 2026-12-01 from the lookup list
+    /// list 22), the one lookup list the curriculum copy never brought over. The API speaks the old id, so a
+    /// row keeps it in <see cref="LegacyId"/>; an exam points at the row (<c>Exams.CurriculumExamTypeId</c>). Filled on 2026-12-01 from the lookup list
     /// (migration <c>AddCurriculumExamTypes</c>). See docs/business/curriculum.md.
     /// </summary>
     [Table(nameof(CurriculumExamType))]
@@ -25,7 +25,7 @@ namespace GamaEdtech.Domain.Entity.Curriculum
         [Required]
         public int Id { get; set; }
 
-        /// <summary>The lookup item's id, which exams store; null for one added here.</summary>
+        /// <summary>Its old id, which the API speaks (a fresh one from the <c>CurriculumLegacyIds</c> sequence for one made here).</summary>
         [Column(nameof(LegacyId), DataType.Int)]
         public int? LegacyId { get; set; }
 

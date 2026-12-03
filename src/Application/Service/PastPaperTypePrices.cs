@@ -30,7 +30,7 @@ namespace GamaEdtech.Application.Service
             var rows = await uow.GetRepository<CurriculumDocumentType, int>().GetManyQueryable()
                 .Select(t => new { t.Code, t.LegacyId, t.BasePrice, t.PriceMultiplier }).ToListAsync();
             return new(
-                rows.Where(t => CurriculumCopyRules.IsPaperFile(t.Code)).ToDictionary(t => t.Code!, t => (t.BasePrice, t.PriceMultiplier)),
+                rows.Where(t => CurriculumDocumentCodes.IsPaperFile(t.Code)).ToDictionary(t => t.Code!, t => (t.BasePrice, t.PriceMultiplier)),
                 rows.Where(t => t.LegacyId != null).GroupBy(t => t.LegacyId!.Value).ToDictionary(t => t.Key, t => (t.First().BasePrice, t.First().PriceMultiplier)));
         }
 
@@ -70,14 +70,14 @@ namespace GamaEdtech.Application.Service
                 return typeId is int id && byLegacyId.TryGetValue(id, out var type) ? type : default;
             }
 
-            var code = CurriculumCopyRules.QuestionPaperCode;
+            var code = CurriculumDocumentCodes.QuestionPaperCode;
             if (kind == PastPaperFileKind.Answer)
             {
-                code = CurriculumCopyRules.MarkSchemeCode;
+                code = CurriculumDocumentCodes.MarkSchemeCode;
             }
             else if (kind == PastPaperFileKind.QuestionWord)
             {
-                code = CurriculumCopyRules.QuestionPaperWordCode;
+                code = CurriculumDocumentCodes.QuestionPaperWordCode;
             }
 
             return byCode.GetValueOrDefault(code);

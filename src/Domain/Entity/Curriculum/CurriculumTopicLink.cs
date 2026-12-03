@@ -40,10 +40,6 @@ namespace GamaEdtech.Domain.Entity.Curriculum
         [Required]
         public CurriculumLinkKind Kind { get; set; } = CurriculumLinkKind.Exact;
 
-        /// <summary>The copied link it came from (<c>LegacyTaxonomyRelations</c>); null for one made here.</summary>
-        [Column(nameof(LegacyRelationId), DataType.Int)]
-        public int? LegacyRelationId { get; set; }
-
         [Column(nameof(CreationDate), DataType.DateTimeOffset)]
         [Required]
         public DateTimeOffset CreationDate { get; set; }
@@ -56,7 +52,6 @@ namespace GamaEdtech.Domain.Entity.Curriculum
             _ = builder.OwnEnumeration<CurriculumTopicLink, CurriculumLinkKind, byte>(t => t.Kind);
             _ = builder.HasIndex(t => new { t.MasterTopicId, t.TopicId }).IsUnique(true);
             _ = builder.HasIndex(t => t.TopicId);
-            _ = builder.HasIndex(t => t.LegacyRelationId).IsUnique(true).HasFilter("[LegacyRelationId] IS NOT NULL");
             _ = builder.HasOne<CurriculumTopic>().WithMany().HasForeignKey(t => t.MasterTopicId).OnDelete(DeleteBehavior.NoAction);
             _ = builder.HasOne<CurriculumTopic>().WithMany().HasForeignKey(t => t.TopicId).OnDelete(DeleteBehavior.NoAction);
         }

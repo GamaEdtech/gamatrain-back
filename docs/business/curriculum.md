@@ -1,7 +1,7 @@
 # Curriculum model (any exam board, defined as data)
 
-Since 2026-11-28 (phase 1 of the curriculum proposal). Boards, levels, subjects, papers, sessions and variants are today a
-copy of gama-api's lookup lists (`LegacyTaxonomyItems`) plus board details written into the website (Cambridge ids,
+Since 2026-11-28 (phase 1 of the curriculum proposal). Boards, levels, subjects, papers, sessions and variants were a
+copy of gama-api's lookup lists (`LegacyTaxonomyItems`, dropped on 2026-12-03) plus board details written into the website (Cambridge ids,
 sessions per grade, variants 1-3, years, code regexes, Cambridge-only SEO). The curriculum model replaces both with data
 an admin edits: define a board, and its filter panel, paper codes, topic links and SEO texts follow.
 
@@ -22,8 +22,11 @@ Each phase is its own PR. Nothing visitors see changes before phase 4, and every
 Phases 3 to 5 were switched with the same router as the move off gama-api. Since 2026-12-01 the switch is gone and the
 model is always on: the website reads it and edits are made here only (see `docs/architecture/legacy-migration.md`).
 
-**Copied rows** (`LegacyId` set) are edited like any other. A copied row is never deleted: old links (`?board=6627`) and
-content point at it.
+**Copied rows** (`LegacyId` set) are edited like any other. A row is kept while something uses it: content placed on
+it (papers, tutorials, exams, questions), a school teaching the board, a paper file of the document type, content
+tagged with the topic, or its own child rows; the admin answers `inUse`. The old id alone doesn't keep a row: since
+2026-12-03 every new row gets one, so a row added by mistake can still be deleted (until then any row with an old id was
+refused). The question paper, its Word file and the mark scheme document types are built in and never deleted.
 
 ## The model
 
@@ -40,9 +43,9 @@ content point at it.
 | `CurriculumSeriesTypes` | When exams are sat: May/June (code M/J, file letter s, months 5,6), per board or one qualification |
 | `CurriculumVariantKinds` / `CurriculumVariantOptions` | Zone 1/2/3, time zone TZ1/TZ2, set 65/2/3... A board with none shows no variant filter |
 | `CurriculumDocumentTypes` | qp, ms, insert, audio... with label and icon |
-| `CurriculumExamTypes` | What kind of exam an exam is: Paper 1, Topical, Multiple Choice, Olympiad... (gama-api's `exam_type`, lookup list 22, which the copy never brought over; filled on 2026-12-01 with each type's old id in `LegacyId`, the id exams store in `CoreExamTypeId`) |
+| `CurriculumExamTypes` | What kind of exam an exam is: Paper 1, Topical, Multiple Choice, Olympiad... (gama-api's `exam_type`, lookup list 22, which the copy never brought over; filled on 2026-12-01 with each type's old id in `LegacyId`, the id the API speaks; exams point at it by `CurriculumExamTypeId`) |
 | `CurriculumBoardResourceTypes` | The resource types a board offers (Worksheets for Cambridge, Edexcel, AQA, OCR and GAMA; Student Books for Edexcel only): the board's classification list on the website after its papers. Since 2026-12-02, filled from the old list's parents and the boards whose papers use each type; not editable in the admin yet |
-| `CurriculumTopics` | A syllabus's units and chapters, in order (two levels) |
+| `CurriculumTopics` | A syllabus's units and chapters, in order (two levels). A unit is `IsUnit`; gama-api marked it by starting the title with "**", which the copy kept in the name until 2026-12-03 (migration `RemoveTopicStarMarks`) |
 | `CurriculumTopicLinks` | A reviewed link between a GAMA topic and another board's topic, `Exact` or `Partial` |
 | `CurriculumSeoTemplates` | Title and description templates per page kind, default (no board) or a board's own |
 
@@ -91,12 +94,12 @@ Template syntax:
 
 ## The copy (phase 2)
 
-`ICurriculumCopyService.CopyAsync` filled the model once, before it was edited here. Its job (`CopyCurriculum`) and
-admin button (`POST admin/curriculum/copy`) were removed on 2026-12-01, since running it now would overwrite those edits;
-the code is kept only because the tests fill the model with it. It reads only this backend's own copies (`LegacyTaxonomyItems`, `LegacyTaxonomyRelations`,
-`SchoolBoards`, and the past papers for what they use) and writes only the curriculum tables, so it can run on a live
-site. It is **rerunnable**: copied rows are matched by their old id and only updated, never deleted because the source
-lost them (old links and content may still point at them).
+History: the copy (`ICurriculumCopyService.CopyAsync`) filled the model once, before it was edited here. Its job
+(`CopyCurriculum`) and admin button were removed on 2026-12-01, since running it again would overwrite those edits, and
+its code, review list (`CurriculumCopyIssues`) and check (`admin/curriculum/copy/check`, `copy/issues`) on 2026-12-03,
+with the tables it read (`LegacyTaxonomyItems`, `LegacyTaxonomyRelations`, `SchoolBoards`; kept as `Backup_*_20261203`
+tables). The tests now seed the curriculum directly (`CurriculumTestData`, `CurriculumFixture`). What it made of each
+source:
 
 | Source | Becomes |
 |---|---|
@@ -116,12 +119,10 @@ Set **once** per board or level (an admin's later edits are kept): the sessions 
 its papers were sat in; the search panel's filters (Level, Subject, Year, Session, Paper, and Variant where the board has
 variants); Cambridge's past paper SEO texts and GAMA's tutorial title.
 
-What can't be placed without guessing goes to the **review list** (`CurriculumCopyIssues`, `GET admin/curriculum/copy/issues`),
-replaced on each run. **The check** (`GET admin/curriculum/copy/check`) counts each list against its source (missing
-must be 0 before phase 3) and how many past papers, tutorials and exams find their board, level, subject, paper or
-resource type, variant and topics in the model, with what left the others out.
+What couldn't be placed without guessing went to a review list, and a check counted each list against its source (missing
+had to be 0 before phase 3) and how much content found its place in the model.
 
-**Orphans count as deleted** (since 2026-12-01, `CurriculumCopyRules.Orphans`). A level, subject or topic that isn't deleted
+**Orphans counted as deleted** (since 2026-12-01). A level, subject or topic that isn't deleted
 itself but has no live parent (every board, level or subject above it is deleted, missing or itself an orphan) is skipped
 by the copy without a review row, and is not a source row in the check. On production the first check showed 21 levels,
 29 subjects and 163 topics "missing", all under deleted boards (Kangaroo, Türkiye, IB, an old "Lower Secondary" board),
@@ -156,23 +157,25 @@ switch either; they still count as "left out" in the content part of the check.
   exam `CurriculumExamTypeId`; an extra file `CurriculumDocumentTypeId`; and the topics are rows of
   `CurriculumContentTopics` (exam questions too since 2026-12-02). Since 2026-12-02 (route 1, phase 5a) they are **real
   foreign keys**, written on **every save** by the database context (`CurriculumKeys`, Infrastructure) from the save's
-  input: the API's old ids in `PlaceInput`/`TopicsInput`/`TypeInput` (not stored; since 2026-12-03, before that the old
-  `Core*` columns, which nothing writes or reads any more), whatever saved it (admin, teacher forms, the MCP import, bots). A key with no curriculum row is
+  input: the API's old ids in `PlaceInput`/`TopicsInput`/`TypeInput` (not stored; a row given only an input is placed too),
+  whatever saved it (admin, teacher forms, the MCP import, bots). A key with no curriculum row is
   null, with one exception: a paper filed under a paper type its board has on another syllabus, but not on its own, gives
   its own syllabus that paper type (copied from the board's row; since 2026-12-03, migration
   `AddMissingSyllabusPaperTypes` for papers saved before), so it keeps its type. A curriculum row content uses can't be deleted: the admin answers `inUse`. The 15-minute
-  `LinkCurriculumContent` job that placed content before is gone (its `CurriculumLinkDate` column is no longer written);
+  `LinkCurriculumContent` job that placed content before is gone (its `CurriculumLinkDate` column was dropped on 2026-12-03);
   it only revisited changed rows, so 2,342 paper, 6,235 variant and 1,683 session keys on production pointed at rows the
   admin's list saves had made again. The migration `EnforceCurriculumContentKeys` recomputed every key and dropped topic
-  ids the curriculum has no row for (`0`, `-1`, `Array`, removed topics) from the topic fields. The lookup ids stay as
-  they are: content, URLs and the API still use them, translated to curriculum rows by `LegacyId`.
-- **Edits are made here only**: the old lists' editor (`admin/types`) refuses changes (`curriculumNative`; the website
-  hides it), and approving a topic match also makes the curriculum's exact link (taking it back removes it).
+  ids the curriculum has no row for (`0`, `-1`, `Array`, removed topics) from the topic fields. Content kept its old id
+  columns (`CoreBoardId`, `CoreGradeId`, `CoreSubjectId`, `CoreCourseId`, `CoreTopicIds`, `CorePaperTypeId`, `Variant`,
+  `CoreExamTypeId`, a file's `CoreTypeId`) until 2026-12-03, when migration `DropLookupLists` dropped them (copied to
+  `Backup_{table}_Lookups_20261203`). URLs and the API still speak old ids: they are translated to curriculum rows by
+  `LegacyId` at the API edge only (`CurriculumLinking`, `CurriculumLegacyIds`).
+- **Edits are made here only**: the old lists' editor (`admin/types`) refused changes from 2026-12-01 and was removed on
+  2026-12-03; approving a topic match makes the curriculum's link (taking it back removes it).
 - **Sitemap**: `sitemap-boards*.xml` lists the board, qualification and syllabus pages.
 - **`GET api/v1/curriculum/status`**: `{ readNative, writeNative }`, both always true since 2026-12-01.
 
-The old lookup tables stay until the content moves onto the curriculum's own rows (see
-`docs/architecture/legacy-migration.md`).
+The old lookup tables were dropped on 2026-12-03 once nothing read them (see `docs/architecture/legacy-migration.md`).
 
 ## Paper detection (phase 6)
 
@@ -193,17 +196,15 @@ in the admin with its codes, papers and sessions is detected without a code chan
 
 What keeps working now that the curriculum is edited here:
 
-- **New rows get lookup ids.** Every past paper, tutorial, exam, form and list still speaks the lookup lists' ids. So a
-  board, level, syllabus, topic, paper or variant made or renamed in Admin › Curriculum is also written to
-  `LegacyTaxonomyItems` (`CurriculumMirror`), with the parents and flags gama-api used. Topics are numbered flat in tree
-  order with units as seasons; a paper or variant reuses the board's item of that title. The row gets that id as its
-  `LegacyId`. A board made in the admin then has papers, exams, tutorials, schools, filters, links and detection like
-  any other, and its content gets its keys when saved.
-- **Schools.** Saving a school's boards also brings its `SchoolQualifications` in step (`SyncSchoolAsync`), so they no
-  longer wait for the copy.
-
-
-Dropping the old tables is a separate change (see `docs/architecture/legacy-migration.md`).
+- **New rows get old ids.** The API, forms, URLs and lists still speak old ids, so every board, level, syllabus, topic,
+  resource type, document type, exam type, paper type and variant made in Admin › Curriculum gets a `LegacyId` on save
+  (`CurriculumLegacyIdAssigner`, in the database context). A paper type reuses the old id of one of the same name on its
+  board, and a variant one of the same code (or label) on any board, as the lookup lists shared them; any other row gets
+  a fresh id from the `CurriculumLegacyIds` sequence, which starts above every id the lookup lists and the curriculum
+  ever gave, so an id is never used twice (a reused id made old links and tags point at the wrong item). The question
+  paper, its Word file and the mark scheme get none. A board made in the admin then has papers, exams, tutorials, schools,
+  filters, links and detection like any other. Until 2026-12-03 the ids came from writing each row to
+  `LegacyTaxonomyItems` too (`CurriculumMirror`).
 
 ## Topic matching on the model (phase 8)
 
@@ -224,28 +225,23 @@ Dropping the old tables is a separate change (see `docs/architecture/legacy-migr
 - **Boards by code.** A school's boards are given by their lookup id (`BoardCodes`, the curriculum board's `LegacyId`,
   the id every other list uses) on the school contributions (`POST schools/contributions`,
   `POST/PUT schools/{id}/contributions`) and the admin's school forms. Given, they set the school's
-  `SchoolQualifications` (rows of other boards go, a qualification's too) and its `SchoolBoards` follow with the native
-  boards of those codes, so both stay in step until the old tables go (`CurriculumMirror.SetSchoolBoardsAsync`). The old
-  `Boards` (native ids) still work as before.
-- **Reading.** A school's page lists its curriculum boards (code, name, the
-  native board's id where there is one, and `isEnabled`: since 2026-12-02 the school page links an enabled board to its
+  `SchoolQualifications` (rows of other boards go, a qualification's too; `SchoolBoards.SetAsync`). Since 2026-12-03 these
+  are a school's only boards: the native `Boards`/`SchoolBoards` tables and the old `Boards` (native ids) request field
+  and filter are gone (the website sent only `boardCodes` already).
+- **Reading.** A school's page lists its curriculum boards (`SchoolBoards.OfAsync`: id and code both the old id, name, icon,
+  and `isEnabled`: since 2026-12-02 the school page links an enabled board to its
   search page, `/search?type=paper&section={code}`, and leaves a hidden one as text, since its search page would be empty). The school list filters by `BoardCodes` through `SchoolQualifications`, before
   the switch too.
-- **The boards list.** The website asks `curriculum/boards` instead of `boards` once the switch is on (the frontend's
-  `useApiService` answers `/api/v2/boards` from the model, with each board's id being its code).
-- **New boards.** A board made in Admin › Curriculum after the write switch also gets its native `Boards` row (by code,
-  renamed with it), for old clients and old school rows. Its `Title` takes up to 200 characters, like the board's
-  `Name`: until 2026-12-02 it took 50, so saving a board with a longer name ("Board of Intermediate and Secondary Education,
-  Dhaka") failed with "Maximum length exceeded" and left the board without its lookup id or native row.
-- **Logos.** The copy sets a board's `Logo` to the site's image of its native icon (`/images/boards/{icon}.svg`) when none
-  is set; the icon name is read back from it (`CurriculumMirror.IconOf`).
+- **The boards list.** The website asks `curriculum/boards` (the frontend's `useApiService` answers `/api/v2/boards` from
+  the model, with each board's id being its code); the old `boards` endpoints were removed on 2026-12-03.
+- **Logos.** The copy set a board's `Logo` to the site's image of its native icon (`/images/boards/{icon}.svg`); a
+  school's board icon is the name read back from it (`SchoolBoards.IconOf`).
 
 ## Document type prices
 
 A document type carries the price multiplier of its files (`PriceMultiplier`, empty is 1): the question paper's and mark
-scheme's times the paper's own, an extra file's alone. Copied types take their lookup item's `price_multiplier`; after the
-write switch it is written back there with a new type's lookup item, so paper files keep working (see
-docs/business/past-papers.md, "Prices").
+scheme's times the paper's own, an extra file's alone. Copied types took their lookup item's `price_multiplier`; pricing
+reads only the document type (see docs/business/past-papers.md, "Prices").
 
 ## Content on deleted duplicates (2026-12-01)
 

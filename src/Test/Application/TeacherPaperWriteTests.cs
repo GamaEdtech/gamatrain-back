@@ -12,7 +12,6 @@ namespace GamaEdtech.Test.Application
     using GamaEdtech.Common.DataAccess.Repositories;
     using GamaEdtech.Common.DataAccess.UnitOfWork;
     using GamaEdtech.Data.Dto.File;
-    using GamaEdtech.Data.Dto.Taxonomy;
     using GamaEdtech.Domain.Entity;
     using GamaEdtech.Domain.Entity.Identity;
     using GamaEdtech.Domain.Enumeration;
@@ -70,7 +69,6 @@ namespace GamaEdtech.Test.Application
             _ = services.AddSingleton<IUnitOfWorkProvider, UnitOfWorkProvider>();
             serviceProvider = services.BuildServiceProvider();
             context = serviceProvider.GetRequiredService<TestApplicationDBContext>();
-            context.MirrorLookupsToCurriculum = true;
 
             source = new(
                 new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>),
@@ -406,22 +404,13 @@ namespace GamaEdtech.Test.Application
 
             context.Set<ApplicationUserRole>().AddRange(new ApplicationUserRole { UserId = Teacher, RoleId = 2 }, new ApplicationUserRole { UserId = OtherTeacher, RoleId = 2 });
             // The place a new paper is filed under, and its topics (the curriculum copies them).
-            static LegacyTaxonomyItem Item(int id, short kind, string title, string parent) => new()
-            {
-                Id = id,
-                Kind = kind,
-                Title = title,
-                Parent = parent,
-                SyncDate = DateTimeOffset.UtcNow,
-                Parents = [.. ContentFields.ParentKeys(parent).Select(t => new LegacyTaxonomyItemParent { ParentKey = t })],
-            };
-            context.Set<LegacyTaxonomyItem>().AddRange(
-                Item(Cambridge, LegacyTaxonomyKinds.Board, "Cambridge", string.Empty),
-                Item(ALevel, LegacyTaxonomyKinds.Grade, "AS & A Level", $"{Cambridge}"),
-                Item(Biology, LegacyTaxonomyKinds.Subject, "Biology (9700)", $"0,{ALevel}"),
-                Item(11, LegacyTaxonomyKinds.Topic, "Cells", $"{Biology}"),
-                Item(12, LegacyTaxonomyKinds.Topic, "Enzymes", $"{Biology}"));
-            _ = context.Set<LegacyTaxonomyItem>().Add(new() { Id = Paper1, Kind = LegacyTaxonomyKinds.Classification, Title = "Paper 1", Parent = $"{Cambridge}", IsPaper = true, SyncDate = DateTimeOffset.UtcNow });
+            _ = new Curriculum.CurriculumFixture(context)
+                .Board(Cambridge, "Cambridge")
+                .Level(ALevel, "AS & A Level", Cambridge)
+                .Syllabus(Biology, "Biology", ALevel, code: "9700")
+                .Topic(11, "Cells", Biology)
+                .Topic(12, "Enzymes", Biology)
+                .Paper(Paper1, "Paper 1", 0, Biology);
             _ = context.Set<PastPaper>().Add(new()
             {
                 Id = 45830,
@@ -431,11 +420,7 @@ namespace GamaEdtech.Test.Application
                 Title = "Biology 9700/11",
                 Description = "Old",
                 Status = PastPaperStatus.Pending,
-                CoreBoardId = Cambridge,
-                CoreGradeId = ALevel,
-                CoreSubjectId = Biology,
-                CoreCourseId = 5,
-                CorePaperTypeId = Paper1,
+                PlaceInput = new(Cambridge, ALevel, Biology, Paper1),
                 CreationDate = DateTimeOffset.UtcNow.AddDays(-1),
                 SyncDate = DateTimeOffset.UtcNow,
                 Files =

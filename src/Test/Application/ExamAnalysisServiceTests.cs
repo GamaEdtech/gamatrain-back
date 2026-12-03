@@ -17,6 +17,7 @@ namespace GamaEdtech.Test.Application
     using GamaEdtech.Data.Dto.Game;
     using GamaEdtech.Data.Dto.Provider.Ai;
     using GamaEdtech.Domain.Entity;
+    using GamaEdtech.Domain.Entity.Curriculum;
     using GamaEdtech.Domain.Enumeration;
     using GamaEdtech.Infrastructure.EntityFramework.Context;
     using GamaEdtech.Infrastructure.Interface;
@@ -709,37 +710,23 @@ namespace GamaEdtech.Test.Application
         {
             public bool FailOnSave { get; set; }
 
-            /// <summary>When on, each lookup item a test saves also gets its curriculum row, as the curriculum copy made them, so
-            /// fixtures written as lookup items still give the pages their titles (pages read the curriculum since 2026-12-02).</summary>
-            public bool MirrorLookupsToCurriculum { get; set; }
-
             /// <summary>Thrown by the next async save only, as a database would for a lost race.</summary>
             public Exception? FailNextSaveWith { get; set; }
 
             public override int SaveChanges()
             {
-                InputsFromCoreColumns();
-                MirrorLookups();
                 if (FailOnSave)
                 {
                     throw new InvalidOperationException("Save failed");
                 }
 
+                var again = Inputs();
                 var saved = base.SaveChanges();
-                saved += LinkMirroredParents() ? base.SaveChanges() : 0;
-                if (!Rekey())
-                {
-                    return saved;
-                }
-
-                InputsFromCoreColumns();
-                return saved + base.SaveChanges();
+                return again is null || !Reapply(again) ? saved : saved + base.SaveChanges();
             }
 
             public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
             {
-                InputsFromCoreColumns();
-                MirrorLookups();
                 if (FailNextSaveWith is { } next)
                 {
                     FailNextSaveWith = null;
@@ -751,280 +738,59 @@ namespace GamaEdtech.Test.Application
                     throw new InvalidOperationException("Save failed");
                 }
 
+                var again = Inputs();
                 var saved = await base.SaveChangesAsync(cancellationToken);
-                saved += LinkMirroredParents() ? await base.SaveChangesAsync(cancellationToken) : 0;
-                if (!Rekey())
-                {
-                    return saved;
-                }
-
-                InputsFromCoreColumns();
-                return saved + await base.SaveChangesAsync(cancellationToken);
+                return again is null || !Reapply(again) ? saved : saved + await base.SaveChangesAsync(cancellationToken);
             }
 
-            /// <summary>Content saved together with the lookup items it uses got no curriculum keys (the curriculum rows were made
-            /// in the same save): it is saved again, so the context's save writes them, as it does for content saved later.</summary>
             /// <summary>
-            /// Fixtures still give content its place in the old <c>Core*</c> columns: when one of those changes, the save gets it as
-            /// the input the API's saves give (<c>PlaceInput</c>, <c>TopicsInput</c>, a file's <c>TypeInput</c>), which the context
-            /// turns into the curriculum keys. Goes when the fixtures seed the curriculum keys directly.
+            /// A fixture often adds curriculum rows and the content placed on them in one save; the save looks the old ids up in
+            /// the database, where those rows aren't yet, so the content got no keys. The content's inputs are kept here and
+            /// given again in a second save. Null when the save adds no curriculum row.
             /// </summary>
-            private void InputsFromCoreColumns()
+            private List<(object Entity, CurriculumPlaceInput? Place, CurriculumTopicsInput? Topics, CurriculumFileTypeInput? Type)>? Inputs()
             {
-                bool Changed(Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry entry, params string[] fields) =>
-                    entry.State == Microsoft.EntityFrameworkCore.EntityState.Added
-                    || (entry.State == Microsoft.EntityFrameworkCore.EntityState.Modified && fields.Any(t => entry.Property(t).IsModified));
-                string[] place = ["CoreBoardId", "CoreGradeId", "CoreSubjectId"];
-                foreach (var entry in ChangeTracker.Entries().ToList())
-                {
-                    switch (entry.Entity)
+                var entries = ChangeTracker.Entries().ToList();
+                return !entries.Any(t => t.State == Microsoft.EntityFrameworkCore.EntityState.Added && t.Entity.GetType().Namespace == typeof(CurriculumBoard).Namespace)
+                    ? null
+                    : [.. entries.Select(t => t.Entity switch
                     {
-                        case PastPaper paper when paper.PlaceInput is null && Changed(entry, [.. place, "CorePaperTypeId", "Variant"]):
-                            paper.PlaceInput = new(paper.CoreBoardId, paper.CoreGradeId, paper.CoreSubjectId, paper.CorePaperTypeId, paper.Variant);
-                            break;
-                        case Tutorial tutorial when tutorial.PlaceInput is null && Changed(entry, place):
-                            tutorial.PlaceInput = new(tutorial.CoreBoardId, tutorial.CoreGradeId, tutorial.CoreSubjectId);
-                            break;
-                        case Exam exam when exam.PlaceInput is null && Changed(entry, [.. place, "CoreExamTypeId"]):
-                            exam.PlaceInput = new(exam.CoreBoardId, exam.CoreGradeId, exam.CoreSubjectId, ExamType: exam.CoreExamTypeId);
-                            break;
-                        case ExamQuestion question when question.PlaceInput is null && Changed(entry, place):
-                            question.PlaceInput = new(question.CoreBoardId, question.CoreGradeId, question.CoreSubjectId);
-                            break;
-                        case PastPaperFile file when file.TypeInput is null && Changed(entry, "CoreTypeId"):
-                            file.TypeInput = new(file.CoreTypeId);
-                            break;
-                        default:
-                            break;
-                    }
+                        PastPaper paper => (t.Entity, Place: paper.PlaceInput, Topics: paper.TopicsInput, Type: (CurriculumFileTypeInput?)null),
+                        Tutorial tutorial => (t.Entity, Place: tutorial.PlaceInput, Topics: tutorial.TopicsInput, Type: null),
+                        Exam exam => (t.Entity, Place: exam.PlaceInput, Topics: exam.TopicsInput, Type: null),
+                        ExamQuestion question => (t.Entity, Place: question.PlaceInput, Topics: question.TopicsInput, Type: null),
+                        PastPaperFile file => (t.Entity, Place: null, Topics: null, Type: file.TypeInput),
+                        _ => (t.Entity, Place: null, Topics: null, Type: null),
+                    }).Where(t => t.Place is not null || t.Topics is not null || t.Type is not null)];
+            }
 
-                    switch (entry.Entity)
+            private static bool Reapply(List<(object Entity, CurriculumPlaceInput? Place, CurriculumTopicsInput? Topics, CurriculumFileTypeInput? Type)> inputs)
+            {
+                foreach (var (entity, place, topics, type) in inputs)
+                {
+                    switch (entity)
                     {
-                        case PastPaper paper when paper.TopicsInput is null && Changed(entry, "CoreTopicIds"):
-                            paper.TopicsInput = new(paper.CoreTopicIds);
+                        case PastPaper paper:
+                            (paper.PlaceInput, paper.TopicsInput) = (place, topics);
                             break;
-                        case Tutorial tutorial when tutorial.TopicsInput is null && Changed(entry, "CoreTopicIds"):
-                            tutorial.TopicsInput = new(tutorial.CoreTopicIds);
+                        case Tutorial tutorial:
+                            (tutorial.PlaceInput, tutorial.TopicsInput) = (place, topics);
                             break;
-                        case Exam exam when exam.TopicsInput is null && Changed(entry, "CoreTopicIds"):
-                            exam.TopicsInput = new(exam.CoreTopicIds);
+                        case Exam exam:
+                            (exam.PlaceInput, exam.TopicsInput) = (place, topics);
                             break;
-                        case ExamQuestion question when question.TopicsInput is null && Changed(entry, "CoreTopicIds"):
-                            question.TopicsInput = new(question.CoreTopicIds);
+                        case ExamQuestion question:
+                            (question.PlaceInput, question.TopicsInput) = (place, topics);
+                            break;
+                        case PastPaperFile file:
+                            file.TypeInput = type;
                             break;
                         default:
                             break;
                     }
                 }
-            }
 
-            /// <summary>Saves the content again so the save writes its curriculum keys (for content seeded before the curriculum was
-            /// copied).</summary>
-            public void RekeyContent()
-            {
-                if (Rekey(force: true))
-                {
-                    InputsFromCoreColumns();
-                    _ = base.SaveChanges();
-                }
-            }
-
-            private bool Rekey(bool force = false)
-            {
-                if (!MirrorLookupsToCurriculum && !force)
-                {
-                    return false;
-                }
-
-                var changed = false;
-                void Touch(object entity, params string[] fields)
-                {
-                    var entry = Entry(entity);
-                    foreach (var field in fields)
-                    {
-                        entry.Property(field).IsModified = true;
-                    }
-
-                    changed = true;
-                }
-
-                foreach (var paper in Set<PastPaper>().Where(t => t.CurriculumSyllabusId == null && t.CoreSubjectId > 0).ToList())
-                {
-                    Touch(paper, nameof(PastPaper.CoreSubjectId), nameof(PastPaper.CoreTopicIds));
-                }
-
-                foreach (var tutorial in Set<Tutorial>().Where(t => t.CurriculumSyllabusId == null && t.CoreSubjectId > 0).ToList())
-                {
-                    Touch(tutorial, nameof(Tutorial.CoreSubjectId), nameof(Tutorial.CoreTopicIds));
-                }
-
-                foreach (var exam in Set<Exam>().Where(t => t.CurriculumSyllabusId == null && t.CoreSubjectId > 0).ToList())
-                {
-                    Touch(exam, nameof(Exam.CoreSubjectId), nameof(Exam.CoreTopicIds));
-                }
-
-                foreach (var question in Set<ExamQuestion>().Where(t => t.CurriculumSyllabusId == null && t.CoreSubjectId > 0).ToList())
-                {
-                    Touch(question, nameof(ExamQuestion.CoreSubjectId), nameof(ExamQuestion.CoreTopicIds));
-                }
-
-                foreach (var file in Set<PastPaperFile>().Where(t => t.CurriculumDocumentTypeId == null && t.CoreTypeId > 0).ToList())
-                {
-                    Touch(file, nameof(PastPaperFile.CoreTypeId));
-                }
-
-                return changed;
-            }
-
-            /// <summary>Puts the mirrored grades, subjects and topics under the rows of their lookup items' parents (a board, a
-            /// "0,grade", a subject), once both are saved; the lists and the lesson tree follow those links.</summary>
-            private bool LinkMirroredParents()
-            {
-                if (!MirrorLookupsToCurriculum)
-                {
-                    return false;
-                }
-
-                var parents = Set<LegacyTaxonomyItem>().AsNoTracking().Where(t => t.Kind == 2 || t.Kind == 4 || t.Kind == 6 || t.Kind == 11).ToDictionary(t => t.Id, t => t.Parent ?? string.Empty);
-                int? Of<T>(int? legacyId, Func<T, int?> legacy, Func<T, int> id)
-                    where T : class
-                {
-                    var parent = legacyId is int item && parents.TryGetValue(item, out var key) ? key.Split('+')[0].Split(',')[^1] : null;
-                    return int.TryParse(parent, System.Globalization.CultureInfo.InvariantCulture, out var parentId)
-                        ? Set<T>().AsEnumerable().Where(t => legacy(t) == parentId).Select(t => (int?)id(t)).FirstOrDefault()
-                        : null;
-                }
-
-                var changed = false;
-                foreach (var grade in Set<Domain.Entity.Curriculum.CurriculumQualification>().Where(t => t.BoardId == 0).ToList())
-                {
-                    if (Of<Domain.Entity.Curriculum.CurriculumBoard>(grade.LegacyId, t => t.LegacyId, t => t.Id) is int board)
-                    {
-                        (grade.BoardId, changed) = (board, true);
-                    }
-                }
-
-                foreach (var subject in Set<Domain.Entity.Curriculum.CurriculumSyllabus>().Where(t => t.QualificationId == 0).ToList())
-                {
-                    if (Of<Domain.Entity.Curriculum.CurriculumQualification>(subject.LegacyId, t => t.LegacyId, t => t.Id) is int grade)
-                    {
-                        (subject.QualificationId, changed) = (grade, true);
-                    }
-                }
-
-                foreach (var topic in Set<Domain.Entity.Curriculum.CurriculumTopic>().Where(t => t.SyllabusId == 0).ToList())
-                {
-                    if (Of<Domain.Entity.Curriculum.CurriculumSyllabus>(topic.LegacyId, t => t.LegacyId, t => t.Id) is int subject)
-                    {
-                        (topic.SyllabusId, changed) = (subject, true);
-                    }
-                }
-
-                // A paper type goes under a syllabus of its board; a resource type is offered by each of its boards.
-                foreach (var paper in Set<Domain.Entity.Curriculum.CurriculumPaper>().Where(t => t.SyllabusId == 0).ToList())
-                {
-                    var board = Of<Domain.Entity.Curriculum.CurriculumBoard>(paper.LegacyId, t => t.LegacyId, t => t.Id);
-                    var syllabus = board is null ? null : (from q in Set<Domain.Entity.Curriculum.CurriculumQualification>().AsEnumerable()
-                                                           where q.BoardId == board
-                                                           join y in Set<Domain.Entity.Curriculum.CurriculumSyllabus>().AsEnumerable() on q.Id equals y.QualificationId
-                                                           orderby y.Id
-                                                           select (int?)y.Id).FirstOrDefault();
-                    if (syllabus is int id)
-                    {
-                        (paper.SyllabusId, changed) = (id, true);
-                    }
-                }
-
-                var offered = Set<Domain.Entity.Curriculum.CurriculumBoardResourceType>().AsEnumerable().Select(t => (t.BoardId, t.ResourceTypeId)).ToHashSet();
-                foreach (var resource in Set<Domain.Entity.Curriculum.CurriculumResourceType>().Where(t => t.LegacyId != null).ToList())
-                {
-                    foreach (var key in parents.GetValueOrDefault(resource.LegacyId!.Value, string.Empty).Split('+', StringSplitOptions.RemoveEmptyEntries))
-                    {
-                        var board = int.TryParse(key, System.Globalization.CultureInfo.InvariantCulture, out var legacy)
-                            ? Set<Domain.Entity.Curriculum.CurriculumBoard>().AsEnumerable().FirstOrDefault(t => t.LegacyId == legacy)?.Id
-                            : null;
-                        if (board is int boardId && offered.Add((boardId, resource.Id)))
-                        {
-                            _ = Set<Domain.Entity.Curriculum.CurriculumBoardResourceType>().Add(new() { BoardId = boardId, ResourceTypeId = resource.Id });
-                            changed = true;
-                        }
-                    }
-                }
-
-                return changed;
-            }
-
-            private void MirrorLookups()
-            {
-                if (!MirrorLookupsToCurriculum)
-                {
-                    return;
-                }
-
-                var now = DateTimeOffset.UtcNow;
-                foreach (var item in ChangeTracker.Entries<LegacyTaxonomyItem>().Where(t => t.State == Microsoft.EntityFrameworkCore.EntityState.Added).Select(t => t.Entity).ToList())
-                {
-                    var title = item.Title?.Trim() ?? string.Empty;
-                    var slug = $"item-{item.Id}";
-                    switch (item.Kind)
-                    {
-                        case 1:
-                            _ = Set<Domain.Entity.Curriculum.CurriculumBoard>().Add(new() { LegacyId = item.Id, Name = title, Slug = slug, ListOrder = item.ListOrder, CreationDate = now });
-                            break;
-                        case 2:
-                            _ = Set<Domain.Entity.Curriculum.CurriculumQualification>().Add(new() { LegacyId = item.Id, Name = title, Slug = slug, ListOrder = item.ListOrder, CreationDate = now });
-                            break;
-                        case 4:
-                            // "Physics (0625)" is the name and the code, as the copy split them.
-                            var open = title.EndsWith(')') ? title.LastIndexOf('(') : -1;
-                            _ = Set<Domain.Entity.Curriculum.CurriculumSyllabus>().Add(new()
-                            {
-                                LegacyId = item.Id,
-                                Name = open > 0 ? title[..open].Trim() : title,
-                                Code = open > 0 ? title[(open + 1)..^1].Trim() : null,
-                                Picture = item.Picture,
-                                Slug = slug,
-                                ListOrder = item.ListOrder,
-                                CreationDate = now,
-                            });
-                            break;
-                        case 11:
-                            _ = Set<Domain.Entity.Curriculum.CurriculumTopic>().Add(new()
-                            {
-                                LegacyId = item.Id,
-                                Name = item.Title,
-                                IsUnit = item.IsSeason is true || PastPaperOutput.IsSeason(item.Metadata) || title.StartsWith("**", StringComparison.Ordinal),
-                                ListOrder = item.ListOrder,
-                                CreationDate = now,
-                            });
-                            break;
-                        case 6 when item.IsPaper is true:
-                            _ = Set<Domain.Entity.Curriculum.CurriculumPaper>().Add(new() { LegacyId = item.Id, Name = title, ShortLabel = title, ListOrder = item.ListOrder });
-                            break;
-                        case 6:
-                            _ = Set<Domain.Entity.Curriculum.CurriculumResourceType>().Add(new() { LegacyId = item.Id, Name = title, Slug = slug, ListOrder = item.ListOrder });
-                            break;
-                        case 20:
-                            var multiplier = PastPaperPricing.ExtraTypeMultiplier(item.Metadata);
-                            _ = Set<Domain.Entity.Curriculum.CurriculumDocumentType>().Add(new()
-                            {
-                                LegacyId = item.Id,
-                                Code = slug,
-                                Name = title,
-                                ListOrder = item.ListOrder,
-                                PriceMultiplier = multiplier == 1 ? null : multiplier,
-                            });
-                            break;
-                        case 22:
-                            _ = Set<Domain.Entity.Curriculum.CurriculumExamType>().Add(new() { LegacyId = item.Id, Name = title, ListOrder = item.ListOrder });
-                            break;
-                        case 29:
-                            _ = Set<Domain.Entity.Curriculum.CurriculumVariantOption>().Add(new() { LegacyId = item.Id, Label = title, Code = title, ListOrder = item.ListOrder });
-                            break;
-                        default:
-                            break;
-                    }
-                }
+                return inputs.Count > 0;
             }
         }
     }

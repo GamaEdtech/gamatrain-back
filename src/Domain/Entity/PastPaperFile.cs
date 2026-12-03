@@ -53,11 +53,7 @@ namespace GamaEdtech.Domain.Entity
         [Column(nameof(Length), DataType.Int)]
         public int? Length { get; set; }
 
-        /// <summary>What an extra file is (<c>tests_extra_files.type</c>), a gama-api lookup item id.</summary>
-        [Column(nameof(CoreTypeId), DataType.Int)]
-        public int? CoreTypeId { get; set; }
-
-        /// <summary>The extra file's document type in the curriculum model, from <see cref="CoreTypeId"/>; written on every save.</summary>
+        /// <summary>The extra file's document type in the curriculum model; written on every save from <see cref="TypeInput"/>.</summary>
         [Column(nameof(CurriculumDocumentTypeId), DataType.Int)]
         public int? CurriculumDocumentTypeId { get; set; }
 

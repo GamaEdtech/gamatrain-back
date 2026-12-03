@@ -16,7 +16,6 @@ namespace GamaEdtech.Application.Service
     using GamaEdtech.Common.DataAccess.UnitOfWork;
     using GamaEdtech.Common.Service;
     using GamaEdtech.Data.Dto.ApplicationSettings;
-    using GamaEdtech.Data.Dto.Board;
     using GamaEdtech.Data.Dto.Contribution;
     using GamaEdtech.Data.Dto.School;
     using GamaEdtech.Data.Dto.SiteMap;
@@ -44,7 +43,7 @@ namespace GamaEdtech.Application.Service
 
     public class SchoolService(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor, Lazy<IStringLocalizer<SchoolService>> localizer, Lazy<IEmailService> emailService
         , Lazy<ILogger<SchoolService>> logger, Lazy<IFileService> fileService, Lazy<IContributionService> contributionService, Lazy<IIdentityService> identityService, Lazy<IApplicationSettingsService> applicationSettingsService
-        , Lazy<IConfiguration> configuration, Lazy<ITagService> tagService, Lazy<IReactionService> reactionService, Lazy<ILocationService> locationService, Lazy<IBoardService> boardService, Lazy<IContentLocalizationService> contentLocalizationService)
+        , Lazy<IConfiguration> configuration, Lazy<ITagService> tagService, Lazy<IReactionService> reactionService, Lazy<ILocationService> locationService, Lazy<IContentLocalizationService> contentLocalizationService)
         : LocalizableServiceBase<SchoolService>(unitOfWorkProvider, httpContextAccessor, localizer, logger), ISchoolService, ISiteMapHandler
     {
         /// <summary>Up to this many schools a map tile lists each one; above it the tile answers with area counts.</summary>
@@ -476,13 +475,6 @@ namespace GamaEdtech.Application.Service
                         Name = s.Tag.Name,
                         TagType = s.Tag.TagType,
                     }),
-                    Boards = t.SchoolBoards.Select(s => new BoardDto
-                    {
-                        Id = s.BoardId,
-                        Code = s.Board.Code,
-                        Icon = s.Board.Icon,
-                        Title = s.Board.Title,
-                    }),
                     t.CountryRank,
                     t.StateRank,
                     t.CityRank,
@@ -532,7 +524,7 @@ namespace GamaEdtech.Application.Service
                     }),
                     Tags = school.Tags,
                     // A school's boards are its curriculum boards.
-                    Boards = await CurriculumMirror.SchoolBoardsAsync(uow, school.Id),
+                    Boards = await SchoolBoards.OfAsync(uow, school.Id),
                     Description = localizedValues.Data?.Find(t => t.ContentId == school.Id && t.Name == nameof(School.Description))?.Value ?? school.Description,
                     ViewCount = school.ViewCount,
                     CountryRank = school.CountryRank,
@@ -582,7 +574,7 @@ namespace GamaEdtech.Application.Service
 
                 if (requestDto.Id.HasValue)
                 {
-                    school = await repository.GetAsync(requestDto.Id.Value, includes: (t) => t.Include(s => s.SchoolTags).Include(s => s.SchoolBoards));
+                    school = await repository.GetAsync(requestDto.Id.Value, includes: (t) => t.Include(s => s.SchoolTags));
                     if (school is null)
                     {
                         return new(OperationResult.NotFound)
@@ -643,36 +635,6 @@ namespace GamaEdtech.Application.Service
                             }
                         }
                     }
-
-                    if (requestDto.BoardCodes is null && requestDto.Boards?.Any() == true)
-                    {
-                        var schoolBoardRepository = uow.GetRepository<SchoolBoard>();
-
-                        var removedBoards = school.SchoolBoards?.Where(t => !requestDto.Boards.Contains(t.BoardId));
-                        var newBoards = requestDto.Boards?.Where(t => school.SchoolBoards is null || school.SchoolBoards.All(s => s.BoardId != t));
-
-                        if (removedBoards is not null)
-                        {
-                            foreach (var item in removedBoards)
-                            {
-                                schoolBoardRepository.Remove(item);
-                            }
-                        }
-
-                        if (newBoards is not null)
-                        {
-                            foreach (var item in newBoards)
-                            {
-                                schoolBoardRepository.Add(new SchoolBoard
-                                {
-                                    SchoolId = requestDto.Id.Value,
-                                    BoardId = item,
-                                    CreationDate = requestDto.Date,
-                                    CreationUserId = requestDto.UserId,
-                                });
-                            }
-                        }
-                    }
                 }
                 else
                 {
@@ -705,37 +667,15 @@ namespace GamaEdtech.Application.Service
                             CreationDate=requestDto.Date,
                         })];
                     }
-                    if (requestDto.BoardCodes is null && requestDto.Boards is not null)
-                    {
-                        var boards = await boardService.Value.GetBoardsListAsync();
-                        if (boards.Data is null)
-                        {
-                            return new(OperationResult.NotFound)
-                            {
-                                Errors = [new() { Message = Localizer.Value["BoardsNotFound"] },],
-                            };
-                        }
-
-                        school.SchoolBoards = [.. requestDto.Boards.Select(t => new SchoolBoard {
-                            BoardId = t,
-                            CreationUserId = requestDto.UserId,
-                            CreationDate = requestDto.Date,
-                        })];
-                    }
                     repository.Add(school);
                 }
 
                 _ = await uow.SaveChangesAsync();
 
-                // The school's boards in the curriculum model follow (they no longer wait for the curriculum copy). Given by
-                // their lookup ids, the curriculum's boards are what is set, and the native rows follow them.
+                // The school's boards: curriculum boards, given by their old ids.
                 if (requestDto.BoardCodes is not null)
                 {
-                    await CurriculumMirror.SetSchoolBoardsAsync(uow, school.Id, requestDto.BoardCodes, requestDto.UserId, requestDto.Date);
-                }
-                else if (requestDto.Boards is not null)
-                {
-                    await CurriculumMirror.SyncSchoolAsync(uow, school.Id);
+                    await SchoolBoards.SetAsync(uow, school.Id, requestDto.BoardCodes, requestDto.UserId, requestDto.Date);
                 }
 
                 if (requestDto.DefaultImageId.HasValue)
@@ -1873,7 +1813,6 @@ namespace GamaEdtech.Application.Service
                     ZipCode = contributionResult.Data.Data.ZipCode,
                     Id = requestDto.SchoolId,
                     Tags = contributionResult.Data.Data.Tags,
-                    Boards = contributionResult.Data.Data.Boards,
                     BoardCodes = contributionResult.Data.Data.BoardCodes,
                     UserId = contributionResult.Data.CreationUserId,
                     Date = contributionResult.Data.CreationDate,

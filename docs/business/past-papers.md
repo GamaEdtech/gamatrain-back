@@ -32,20 +32,21 @@ can never collide with a gama-api id.
 The copy (`ImportPastPapers`, removed on 2026-12-01 with the rest of gama-api's code) read gama-api's database:
 
 - `tests` → `PastPapers`. Every business field, under a clear name (`section` → `CoreBoardId`, `base` → `CoreGradeId`,
-  `lesson` → `CoreSubjectId`, `test_type` → `CorePaperTypeId`, `msg` → `ReviewNote`, `bit_delete` → `IsDeleted`, ...).
+  `lesson` → `CoreSubjectId`, `test_type` → `CorePaperTypeId`, `msg` → `ReviewNote`, `bit_delete` → `IsDeleted`, ...;
+  the board, grade, subject, topic, paper type and variant columns were dropped on 2026-12-03 for the curriculum keys).
   `Status` keeps gama-api's codes (`PastPaperStatus`: 0 pending, 1 confirmed, 2 rejected, 3 needs changes, 4 deactivated,
   5 deleted, 6 edited).
 - The paper's `q_file`, `a_file` and `q_file_word` → one `PastPaperFiles` row each (`Kind` Question, Answer,
   QuestionWord).
-- `tests_extra_files` → `PastPaperFiles` rows of `Kind` Extra, keyed by `CoreExtraFileId`; `CoreTypeId` says what the
-  file is (a lookup item: insert, audio, solved paper, ...).
+- `tests_extra_files` → `PastPaperFiles` rows of `Kind` Extra, keyed by `CoreExtraFileId`; what the file is (insert,
+  audio, solved paper, ...) is its `CurriculumDocumentTypeId` (the lookup item column `CoreTypeId` was dropped on 2026-12-03).
 
 `PastPaperFiles.Path` is gama-api's path inside its paper folder, unchanged (`2025/06/22/name.pdf`, or `name.pdf` for
 older files), which is also the file's key in the private bucket's `PastPaper` container. Rows and files therefore match
 without renaming.
 
-The `Core...` columns hold the lookup lists' ids (board, grade, subject, topics, paper type: `LegacyTaxonomyItems`) and
-gama-api's ids of the owner, teacher, school and area, with no foreign key. The owner is `OwnerUserId`, this backend's
+The `Core...` columns left hold gama-api's ids of the owner, teacher, school and area, with no foreign key; a paper's
+place is its curriculum keys (`CurriculumBoardId`, ..., see `docs/business/curriculum.md`). The owner is `OwnerUserId`, this backend's
 user.
 
 **The owner shown on a paper** is `DisplayOwnerUserId`: `OwnerUserId`, or, when the owner has no account here, the
@@ -66,8 +67,7 @@ sandbox `sandbox`) with rclone, read-only on the source and checked with `rclone
 
 Owners' avatars are not copied: the owner shown is our own user (`DisplayOwnerUserId`), with our user's avatar, or none.
 
-A subject's picture comes from gama-api's `lessons_pic` (copied into `LegacyTaxonomyItems.Picture`, and from there into
-`CurriculumSyllabus.Picture`, which the pages read since 2026-12-02) and is resolved the
+A subject's picture comes from gama-api's `lessons_pic` (copied through the old lookup list into `CurriculumSyllabus.Picture`, which the pages read since 2026-12-02) and is resolved the
 way gama-api did: the `.jpg` of the stored name if that file is in the `SubjectPicture` container, else its `.webp`, else
 none. The sandbox holds only its own papers' thumbnails.
 
@@ -351,9 +351,8 @@ multiplier: question paper, Word file, mark scheme = the paper's PriceMultiplier
 - **Referee factor** (`RefereeScore`): D (1) 0, C (2) 1, B (3) 1.5, A and A+ (4, 5) 2, none 0. A Word file whose factor
   is 0 gets 0.5 instead.
 - **Multiplier** (`CurriculumDocumentTypes.PriceMultiplier`, 0-10, empty is 1). Copied types took their lookup item's
-  `price_multiplier` (`FillDocumentTypePriceMultipliers`, and the copy). After the write switch, saving an extra file type
-  also writes it to its lookup item, and a new type gets its lookup item so files can use it
-  (`CurriculumMirror.MirrorDocumentTypeAsync`).
+  `price_multiplier` (`FillDocumentTypePriceMultipliers`, and the copy). A new type gets an old id on save (the API
+  names a file's type by it), and pricing reads only the document type.
 - **The paper's own multiplier** (`PastPapers.PriceMultiplier`, 1 by default) scales its question paper, Word file and mark
   scheme on top of their type's price; extra files never use it. So a paper with a score and multiplier 0 has a free question
   paper but a paid solved paper, as on gama-api (its paper page's admin tools, `tests/priceMultiplier`). Admins set it on

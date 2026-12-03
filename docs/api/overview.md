@@ -160,7 +160,6 @@ constructor (`src/Core/Common/Data/ApiResponse.cs:15-43`) flattens every model-s
 - What *is* used is the older **`[ResponseCache]`** attribute (client/shared HTTP caching via the
   `Cache-Control` header, not server-side output caching) on a handful of public, anonymous,
   read-only GET actions:
-  - `BoardsController.GetBoards` — `Duration = 300` (`src/Presentation/Api/Controllers/BoardsController.cs:22`)
   - `PostsController.GetPosts` — `Duration = 120` (`src/Presentation/Api/Controllers/PostsController.cs:36`)
   - two more `PostsController` actions — `Duration = 60` and `Duration = 300`
     (`src/Presentation/Api/Controllers/PostsController.cs:98,110`)

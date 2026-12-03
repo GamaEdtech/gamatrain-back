@@ -6,7 +6,6 @@ namespace GamaEdtech.Test.Application
     using GamaEdtech.Common.DataAccess.Repositories;
     using GamaEdtech.Common.DataAccess.UnitOfWork;
     using GamaEdtech.Data.Dto.ExamAdmin;
-    using GamaEdtech.Data.Dto.Taxonomy;
     using GamaEdtech.Domain.Entity;
     using GamaEdtech.Domain.Entity.Identity;
     using GamaEdtech.Domain.Enumeration;
@@ -57,7 +56,6 @@ namespace GamaEdtech.Test.Application
             _ = services.AddSingleton<IUnitOfWorkProvider, UnitOfWorkProvider>();
             serviceProvider = services.BuildServiceProvider();
             context = serviceProvider.GetRequiredService<TestApplicationDBContext>();
-            context.MirrorLookupsToCurriculum = true;
             Seed();
         }
 
@@ -219,18 +217,17 @@ namespace GamaEdtech.Test.Application
 
         private void Seed()
         {
-            context.Set<LegacyTaxonomyItem>().AddRange(
-                new LegacyTaxonomyItem { Id = Board, Kind = LegacyTaxonomyKinds.Board, Title = "Cambridge", SyncDate = DateTimeOffset.UtcNow, Parents = [] },
-                new LegacyTaxonomyItem { Id = Biology, Kind = LegacyTaxonomyKinds.Subject, Title = "Biology", SyncDate = DateTimeOffset.UtcNow, Parents = [] },
-                new LegacyTaxonomyItem { Id = Cells, Kind = LegacyTaxonomyKinds.Topic, Title = "**Cells", SyncDate = DateTimeOffset.UtcNow, Parents = [] });
+            _ = new Curriculum.CurriculumFixture(context)
+                .Board(Board, "Cambridge")
+                .Syllabus(Biology, "Biology", 0)
+                .Topic(Cells, "Cells", Biology, unit: true);
             _ = context.Set<ApplicationUser>().Add(new() { Id = 56, UserName = "u56", NormalizedUserName = "U56", FirstName = "Marila", LastName = "Lombrozo", ProfileVisibility = ProfileVisibility.Private, Enabled = true });
             _ = context.Set<Exam>().Add(new()
             {
                 Id = 2540,
                 CoreOwnerId = 1718,
                 OwnerUserId = 56,
-                CoreBoardId = Board,
-                CoreSubjectId = Biology,
+                PlaceInput = new(Board, null, Biology),
                 Type = 1,
                 Title = "Biology predicted",
                 Code = "Cx1",
@@ -247,8 +244,8 @@ namespace GamaEdtech.Test.Application
                 {
                     Id = id,
                     Code = $"q{id}",
-                    CoreSubjectId = Biology,
-                    CoreTopicIds = topic,
+                    PlaceInput = new(null, null, Biology),
+                    TopicsInput = new(topic),
                     Type = 1,
                     Question = text,
                     FileA = id == 77448 ? "a.png" : null,
