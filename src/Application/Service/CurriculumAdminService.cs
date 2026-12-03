@@ -98,6 +98,20 @@ namespace GamaEdtech.Application.Service
                 return Duplicate<int>("slug");
             }
 
+            // One board per real board: a name or short name another board already has (as its name or short name, case,
+            // spaces and punctuation ignored) is the same board, e.g. a bot that didn't find it and made it again.
+            var others = await repository.GetManyQueryable(t => t.Id != board.Id).Select(t => new { t.Name, t.ShortName }).ToListAsync();
+            HashSet<string> taken = [.. others.SelectMany(t => new[] { BoardKey(t.Name), BoardKey(t.ShortName) }).Where(t => t.Length > 0)];
+            if (taken.Contains(BoardKey(board.Name)))
+            {
+                return Duplicate<int>("name");
+            }
+
+            if (taken.Contains(BoardKey(board.ShortName)))
+            {
+                return Duplicate<int>("shortName");
+            }
+
             if (board.IsMaster && await repository.AnyAsync(t => t.IsMaster && t.Id != board.Id))
             {
                 return Refused<int>("Another board is already the master board (GAMA).", "isMaster");
@@ -1045,6 +1059,9 @@ namespace GamaEdtech.Application.Service
         private static string? Key(string? value, string field = "key") => value is { Length: <= 20 } && KeyPattern().IsMatch(value) ? null : field;
 
         private static string? Trim(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+        // A board name for comparing: letters and digits only, case ignored ("BISE  Barishal" = "bise-barishal").
+        private static string BoardKey(string? value) => string.Concat((value ?? string.Empty).Where(char.IsLetterOrDigit)).ToUpperInvariant();
 
         private static ResultData<T> Ok<T>(T data) => new(OperationResult.Succeeded) { Data = data };
 
