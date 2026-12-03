@@ -2,6 +2,7 @@ namespace GamaEdtech.Application.Service
 {
     using System.Diagnostics.CodeAnalysis;
     using System.Linq;
+    using System.Linq.Expressions;
     using System.Text.RegularExpressions;
 
     using GamaEdtech.Application.Interface;
@@ -10,6 +11,7 @@ namespace GamaEdtech.Application.Service
     using GamaEdtech.Common.DataAccess.UnitOfWork;
     using GamaEdtech.Common.Service;
     using GamaEdtech.Data.Dto.Curriculum;
+    using GamaEdtech.Domain.Entity;
     using GamaEdtech.Domain.Entity.Curriculum;
     using GamaEdtech.Domain.Enumeration;
 
@@ -166,14 +168,11 @@ namespace GamaEdtech.Application.Service
                 return NotFound<bool>();
             }
 
-            if (board.LegacyId is not null)
-            {
-                return Refused<bool>("A copied board is kept: old links point at it. Turn it off instead.", "legacyId");
-            }
-
             if (await uow.GetRepository<CurriculumQualification, int>().AnyAsync(t => t.BoardId == id)
                 || await repository.AnyAsync(t => t.ParentBoardId == id)
-                || await uow.GetRepository<CurriculumBoardLinkOrder, int>().AnyAsync(t => t.OtherBoardId == id))
+                || await uow.GetRepository<CurriculumBoardLinkOrder, int>().AnyAsync(t => t.OtherBoardId == id)
+                || await uow.GetRepository<SchoolQualification, long>().AnyAsync(t => t.BoardId == id)
+                || await PlacesContentAsync(uow, t => t.CurriculumBoardId == id, t => t.CurriculumBoardId == id, t => t.CurriculumBoardId == id, t => t.CurriculumBoardId == id))
             {
                 return InUse<bool>();
             }
@@ -373,7 +372,6 @@ namespace GamaEdtech.Application.Service
             var kindIds = existingKinds.Select(t => t.Id).ToList();
             var existingOptions = await options.GetManyQueryable(t => kindIds.Contains(t.VariantKindId), tracking: true).ToListAsync();
 
-            // A copied option (it carries a LegacyId) can't be removed while the copy still writes them.
             var removed = existingOptions.Where(t => variantKinds.SelectMany(k => k.Options).All(o => o.Id != t.Id)).ToList();
             foreach (var old in removed)
             {
@@ -478,13 +476,9 @@ namespace GamaEdtech.Application.Service
                 return NotFound<bool>();
             }
 
-            if (entity.LegacyId is not null)
-            {
-                return Refused<bool>("A copied qualification is kept: old links and content point at it.", "legacyId");
-            }
-
             if (await uow.GetRepository<CurriculumSyllabus, int>().AnyAsync(t => t.QualificationId == id)
-                || await uow.GetRepository<CurriculumSeriesType, int>().AnyAsync(t => t.QualificationId == id))
+                || await uow.GetRepository<CurriculumSeriesType, int>().AnyAsync(t => t.QualificationId == id)
+                || await PlacesContentAsync(uow, t => t.CurriculumQualificationId == id, t => t.CurriculumQualificationId == id, t => t.CurriculumQualificationId == id, t => t.CurriculumQualificationId == id))
             {
                 return InUse<bool>();
             }
@@ -611,12 +605,8 @@ namespace GamaEdtech.Application.Service
                 return NotFound<bool>();
             }
 
-            if (entity.LegacyId is not null)
-            {
-                return Refused<bool>("A copied syllabus is kept: old links and content point at it.", "legacyId");
-            }
-
-            if (await uow.GetRepository<CurriculumTopic, int>().AnyAsync(t => t.SyllabusId == id))
+            if (await uow.GetRepository<CurriculumTopic, int>().AnyAsync(t => t.SyllabusId == id)
+                || await PlacesContentAsync(uow, t => t.CurriculumSyllabusId == id, t => t.CurriculumSyllabusId == id, t => t.CurriculumSyllabusId == id, t => t.CurriculumSyllabusId == id))
             {
                 return InUse<bool>();
             }
@@ -730,9 +720,14 @@ namespace GamaEdtech.Application.Service
                 return NotFound<bool>();
             }
 
-            if (entity.LegacyId is not null)
+            if (CurriculumDocumentCodes.IsPaperFile(entity.Code))
             {
-                return Refused<bool>("A copied document type is kept: paper files point at it.", "legacyId");
+                return Refused<bool>("The question paper, its Word file and the mark scheme are built in.", "code");
+            }
+
+            if (await uow.GetRepository<PastPaperFile, long>().AnyAsync(t => t.CurriculumDocumentTypeId == id))
+            {
+                return InUse<bool>();
             }
 
             repository.Remove(entity);
@@ -806,13 +801,9 @@ namespace GamaEdtech.Application.Service
                 return NotFound<bool>();
             }
 
-            if (entity.LegacyId is not null)
-            {
-                return Refused<bool>("A copied topic is kept: content is tagged with it.", "legacyId");
-            }
-
             if (await repository.AnyAsync(t => t.ParentTopicId == id)
-                || await uow.GetRepository<CurriculumTopicLink, int>().AnyAsync(t => t.MasterTopicId == id || t.TopicId == id))
+                || await uow.GetRepository<CurriculumTopicLink, int>().AnyAsync(t => t.MasterTopicId == id || t.TopicId == id)
+                || await uow.GetRepository<CurriculumContentTopic, long>().AnyAsync(t => t.TopicId == id))
             {
                 return InUse<bool>();
             }
@@ -1064,6 +1055,15 @@ namespace GamaEdtech.Application.Service
         private static ResultData<T> InUse<T>() => new(OperationResult.NotValid) { Errors = [new() { Message = "Still in use: remove what points at it first.", Reference = "inUse" }] };
 
         private static ResultData<T> Refused<T>(string message, string field) => new(OperationResult.NotValid) { Errors = [new() { Message = message, Reference = field }] };
+
+        // A row that content is placed on is kept: papers, tutorials, exams and questions point at it by foreign key. A row
+        // with an old id but no content can go: every new row gets an old id now, so the id alone says nothing about use.
+        private static async Task<bool> PlacesContentAsync(IUnitOfWork uow, Expression<Func<PastPaper, bool>> paper, Expression<Func<Tutorial, bool>> tutorial,
+            Expression<Func<Exam, bool>> exam, Expression<Func<ExamQuestion, bool>> question) =>
+            await uow.GetRepository<PastPaper, long>().AnyAsync(paper)
+            || await uow.GetRepository<Tutorial, long>().AnyAsync(tutorial)
+            || await uow.GetRepository<Exam, long>().AnyAsync(exam)
+            || await uow.GetRepository<ExamQuestion, long>().AnyAsync(question);
 
         private static CurriculumBoardDto ToDto(CurriculumBoard t) => new()
         {

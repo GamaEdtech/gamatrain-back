@@ -22,8 +22,11 @@ Each phase is its own PR. Nothing visitors see changes before phase 4, and every
 Phases 3 to 5 were switched with the same router as the move off gama-api. Since 2026-12-01 the switch is gone and the
 model is always on: the website reads it and edits are made here only (see `docs/architecture/legacy-migration.md`).
 
-**Copied rows** (`LegacyId` set) are edited like any other. A copied row is never deleted: old links (`?board=6627`) and
-content point at it.
+**Copied rows** (`LegacyId` set) are edited like any other. A row is kept while something uses it: content placed on
+it (papers, tutorials, exams, questions), a school teaching the board, a paper file of the document type, content
+tagged with the topic, or its own child rows; the admin answers `inUse`. The old id alone doesn't keep a row: since
+2026-12-03 every new row gets one, so a row added by mistake can still be deleted (until then any row with an old id was
+refused). The question paper, its Word file and the mark scheme document types are built in and never deleted.
 
 ## The model
 
