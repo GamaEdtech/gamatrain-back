@@ -14,8 +14,9 @@ namespace GamaEdtech.Infrastructure.EntityFramework.Context
     /// syllabus, paper or resource type, variant and session; a tutorial's, exam's and exam question's board, level and
     /// syllabus (and an exam's type); an extra file's document type; and each one's topics (<c>CurriculumContentTopics</c>).
     /// Every write path goes through the context (admin, teachers, the MCP import, the bots), so none can leave them stale.
-    /// An id the curriculum doesn't have gives no key (null). Replaced the 15-minute <c>LinkCurriculumContent</c> job on
-    /// 2026-12-02. See docs/business/curriculum.md, "Content keys".
+    /// An id the curriculum doesn't have gives no key (null), with one exception: a paper type the board has (on another of its
+    /// syllabuses) but the paper's syllabus doesn't yet is added to that syllabus, so the paper keeps its type. Replaced the
+    /// 15-minute <c>LinkCurriculumContent</c> job on 2026-12-02. See docs/business/curriculum.md, "Content keys".
     /// </summary>
     internal static class CurriculumKeys
     {
@@ -27,14 +28,21 @@ namespace GamaEdtech.Infrastructure.EntityFramework.Context
         /// <summary>A content row whose topics are written again once it has its id.</summary>
         internal sealed record PendingTopics(CurriculumContentKind Kind, object Entity, Func<object, long> Id, string? TopicIds);
 
-        /// <summary>Sets the keys of the content being saved; answers the rows whose topics change, written after the save.</summary>
-        internal static List<PendingTopics> Prepare(DbContext context)
+        /// <summary>A paper whose syllabus gets its paper type in this save: its key is set once the new row has its id.</summary>
+        internal sealed record PendingPaper(PastPaper Paper, CurriculumPaper Row);
+
+        /// <summary>What is written after the save: topics, and papers' keys to paper types added in it.</summary>
+        internal sealed record Pending(List<PendingTopics> Topics, List<PendingPaper> Papers);
+
+        /// <summary>Sets the keys of the content being saved; answers what is written after the save.</summary>
+        internal static Pending Prepare(DbContext context)
         {
             List<PendingTopics> topics = [];
+            List<PendingPaper> papers = [];
             var entries = context.ChangeTracker.Entries().Where(t => t.State is EntityState.Added or EntityState.Modified).ToList();
             if (entries.Count == 0)
             {
-                return topics;
+                return new(topics, papers);
             }
 
             Maps? maps = null;
@@ -52,6 +60,10 @@ namespace GamaEdtech.Infrastructure.EntityFramework.Context
                             paper.CurriculumSyllabusId = map.Syllabus(paper.CoreSubjectId);
                             paper.CurriculumPaperId = map.Paper(paper.CurriculumSyllabusId, paper.CorePaperTypeId);
                             paper.CurriculumResourceTypeId = paper.CurriculumPaperId is null ? map.ResourceType(paper.CorePaperTypeId) : null;
+                            if (paper.CurriculumPaperId is null && paper.CurriculumResourceTypeId is null && map.AddPaper(paper.CurriculumSyllabusId, paper.CorePaperTypeId) is { } row)
+                            {
+                                papers.Add(new(paper, row));
+                            }
                             paper.CurriculumVariantOptionId = map.Variant(paper.CurriculumBoardId, paper.Variant);
                             paper.CurriculumSeriesTypeId = map.Series(paper.CurriculumQualificationId, paper.EduMonth);
                         }
@@ -100,7 +112,19 @@ namespace GamaEdtech.Infrastructure.EntityFramework.Context
                 }
             }
 
-            return topics;
+            return new(topics, papers);
+        }
+
+        /// <summary>Sets the keys of papers to the paper types added in the save (they have their ids now); true when there is
+        /// anything to save.</summary>
+        internal static bool WritePapers(List<PendingPaper> pending)
+        {
+            foreach (var (paper, row) in pending)
+            {
+                paper.CurriculumPaperId = row.Id;
+            }
+
+            return pending.Count > 0;
         }
 
         /// <summary>Writes the topics of the saved rows (they have their ids now); true when there is anything to save.</summary>
@@ -183,6 +207,43 @@ namespace GamaEdtech.Infrastructure.EntityFramework.Context
                     .GroupBy(t => (t.SyllabusId, t.LegacyId!.Value)).ToDictionary(t => t.Key, t => t.Min(r => r.Id));
                 return syllabus is int s && type is int y && papers.TryGetValue((s, y), out var id) ? id : null;
             }
+
+            // A paper type the syllabus doesn't have, copied from a row of the same type (old id) on a syllabus of the same board,
+            // and added to the context; one per syllabus and type in a save.
+            public CurriculumPaper? AddPaper(int? syllabus, int? type)
+            {
+                if (syllabus is not int s || type is not int y)
+                {
+                    return null;
+                }
+
+                if (added.TryGetValue((s, y), out var made))
+                {
+                    return made;
+                }
+
+                var board = (from x in context.Set<CurriculumSyllabus>().AsNoTracking()
+                             join q in context.Set<CurriculumQualification>().AsNoTracking() on x.QualificationId equals q.Id
+                             where x.Id == s
+                             select (int?)q.BoardId).FirstOrDefault();
+                var source = board is null ? null : (from p in context.Set<CurriculumPaper>().AsNoTracking()
+                                                     join x in context.Set<CurriculumSyllabus>().AsNoTracking() on p.SyllabusId equals x.Id
+                                                     join q in context.Set<CurriculumQualification>().AsNoTracking() on x.QualificationId equals q.Id
+                                                     where p.LegacyId == y && q.BoardId == board
+                                                     orderby p.Id
+                                                     select p).FirstOrDefault();
+                if (source is null)
+                {
+                    return null;
+                }
+
+                CurriculumPaper row = new() { SyllabusId = s, LegacyId = y, Name = source.Name, ShortLabel = source.ShortLabel, Tier = source.Tier, ListOrder = source.ListOrder };
+                _ = context.Add(row);
+                added[(s, y)] = row;
+                return row;
+            }
+
+            private readonly Dictionary<(int, int), CurriculumPaper> added = [];
 
             // A variant is one option per board (its board's variant kind).
             public int? Variant(int? board, short? variant)

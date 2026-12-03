@@ -24,16 +24,22 @@ namespace GamaEdtech.Infrastructure.EntityFramework.Context
         // Content's curriculum keys are written with it, and its topics once it has its id (CurriculumKeys).
         public override int SaveChanges(bool acceptAllChangesOnSuccess)
         {
-            var topics = CurriculumKeys.Prepare(this);
+            var pending = CurriculumKeys.Prepare(this);
             var saved = base.SaveChanges(acceptAllChangesOnSuccess);
-            return CurriculumKeys.WriteTopics(this, topics) ? saved + base.SaveChanges(acceptAllChangesOnSuccess) : saved;
+            var papers = CurriculumKeys.WritePapers(pending.Papers);
+            var topics = CurriculumKeys.WriteTopics(this, pending.Topics);
+            var more = papers || topics;
+            return more ? saved + base.SaveChanges(acceptAllChangesOnSuccess) : saved;
         }
 
         public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
         {
-            var topics = CurriculumKeys.Prepare(this);
+            var pending = CurriculumKeys.Prepare(this);
             var saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
-            return CurriculumKeys.WriteTopics(this, topics) ? saved + await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken) : saved;
+            var papers = CurriculumKeys.WritePapers(pending.Papers);
+            var topics = CurriculumKeys.WriteTopics(this, pending.Topics);
+            var more = papers || topics;
+            return more ? saved + await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken) : saved;
         }
 
         protected override void OnConfiguring([NotNull] DbContextOptionsBuilder optionsBuilder)

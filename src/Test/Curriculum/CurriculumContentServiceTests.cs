@@ -110,6 +110,34 @@ namespace GamaEdtech.Test.Curriculum
         }
 
         [Fact]
+        public async Task APaperTypeTheBoardHasIsAddedToTheSyllabusThatLacksIt()
+        {
+            await CopyAsync();
+
+            // Another Cambridge syllabus with no paper types yet: a paper of it filed under Cambridge's Paper 4 gives the syllabus
+            // its own Paper 4 (copied from the board's), and the paper keeps its type.
+            var igcse = context.Set<CurriculumQualification>().Single(t => t.LegacyId == 22).Id;
+            _ = context.Set<CurriculumSyllabus>().Add(new() { LegacyId = 2196, QualificationId = igcse, Slug = "chemistry", Name = "Chemistry", Code = "0620", CreationDate = DateTimeOffset.UtcNow });
+            _ = await context.SaveChangesAsync();
+            var chemistry = context.Set<CurriculumSyllabus>().Single(t => t.LegacyId == 2196).Id;
+
+            var paper = context.Set<PastPaper>().Single(t => t.Id == 1);
+            paper.CoreSubjectId = 2196;
+            _ = await context.SaveChangesAsync();
+
+            var row = context.Set<CurriculumPaper>().Single(t => t.SyllabusId == chemistry);
+            var source = context.Set<CurriculumPaper>().First(t => t.SyllabusId != chemistry && t.LegacyId == 6920);
+            Assert.Equal((6920, source.Name, source.ShortLabel), (row.LegacyId, row.Name, row.ShortLabel));
+            Assert.Equal(row.Id, context.Set<PastPaper>().Single(t => t.Id == 1).CurriculumPaperId);
+
+            // Saved again: the row is reused, not made twice.
+            paper = context.Set<PastPaper>().Single(t => t.Id == 1);
+            paper.EduMonth = 11;
+            _ = await context.SaveChangesAsync();
+            _ = Assert.Single(context.Set<CurriculumPaper>().Where(t => t.SyllabusId == chemistry));
+        }
+
+        [Fact]
         public async Task AnOldIdTheCurriculumDoesNotHaveGivesNoKey()
         {
             await CopyAsync();
