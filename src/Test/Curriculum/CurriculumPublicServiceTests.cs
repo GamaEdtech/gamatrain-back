@@ -102,9 +102,9 @@ namespace GamaEdtech.Test.Curriculum
             var gamaTopic = context.Set<CurriculumTopic>().Single(t => t.LegacyId == 21).Id;
             Assert.Equal([(CurriculumLinkSource.Master, gamaTopic)], tutorials!.Groups.SelectMany(t => t.TopicIds.Select(k => (t.LinkSource, k))));
 
-            // Past papers are the board's own by default.
+            // Past papers follow the links too by default (since 2026-12-04).
             var papers = await CurriculumLinking.PlanAsync(uow, CurriculumContentTab.PastPapers, null, null, null, 11);
-            Assert.Empty(papers!.Groups);
+            Assert.Equal(tutorials.Groups.SelectMany(t => t.TopicIds), papers!.Groups.SelectMany(t => t.TopicIds));
 
             // The lesson tree puts GAMA's tutorials under Cambridge's chapter.
             _ = context.Set<Tutorial>().Add(new Tutorial { Id = 900, Title = "Motion explained", TopicsInput = new("21"), Status = TutorialStatus.Confirmed, CreationDate = DateTimeOffset.UtcNow });
