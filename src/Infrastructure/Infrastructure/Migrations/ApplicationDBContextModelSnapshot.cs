@@ -1478,6 +1478,43 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.ToTable("CurriculumSeriesTypes");
                 });
 
+            modelBuilder.Entity("GamaEdtech.Domain.Entity.Curriculum.CurriculumSlugHistory", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("Id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("CreationDate")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("CreationDate");
+
+                    b.Property<int>("EntityId")
+                        .HasColumnType("int")
+                        .HasColumnName("EntityId");
+
+                    b.Property<byte>("Kind")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("Kind");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar")
+                        .HasColumnName("Slug");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Kind", "Slug");
+
+                    b.HasIndex("Kind", "EntityId", "Slug")
+                        .IsUnique();
+
+                    b.ToTable("CurriculumSlugHistories");
+                });
+
             modelBuilder.Entity("GamaEdtech.Domain.Entity.Curriculum.CurriculumSubject", b =>
                 {
                     b.Property<int>("Id")

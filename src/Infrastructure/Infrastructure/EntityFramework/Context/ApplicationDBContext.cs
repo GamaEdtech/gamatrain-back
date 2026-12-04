@@ -23,10 +23,12 @@ namespace GamaEdtech.Infrastructure.EntityFramework.Context
 
         // A new curriculum row gets its old id (CurriculumLegacyIdAssigner); content's curriculum keys are written with it, and
         // its topics once it has its id (CurriculumKeys); then the linked lists' rows of the links and content topics the save
-        // changed (CurriculumPlacements), read from what was just saved.
+        // changed (CurriculumPlacements), read from what was just saved. A slug the save changes is kept as an earlier slug
+        // (CurriculumSlugs), so URLs made with it still find the board, level or subject.
         public override int SaveChanges(bool acceptAllChangesOnSuccess)
         {
             CurriculumLegacyIdAssigner.Assign(this);
+            CurriculumSlugs.Record(this);
             var changes = CurriculumPlacements.Collect(this);
             var pending = CurriculumKeys.Prepare(this);
             var saved = base.SaveChanges(acceptAllChangesOnSuccess);
@@ -43,6 +45,7 @@ namespace GamaEdtech.Infrastructure.EntityFramework.Context
         public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
         {
             CurriculumLegacyIdAssigner.Assign(this);
+            CurriculumSlugs.Record(this);
             var changes = CurriculumPlacements.Collect(this);
             var pending = CurriculumKeys.Prepare(this);
             var saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);

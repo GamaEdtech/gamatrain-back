@@ -105,12 +105,15 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **Curriculum slugs keep their old URLs (2026-12-04).** A board's, level's or subject's slug that changes is kept in
+  `CurriculumSlugHistories` by the save hook; the public lists give `previousSlugs` and `landing/...` finds a page by an
+  old slug, so the website can 301 old URLs to the new ones. Made so long board slugs can move to their short names'
+  (`bise-barishal`). See `docs/business/curriculum.md`, "Slugs".
 - **2026-12-04: search lists in the sitemap.** The website's search moved to readable URLs
   (`/search/paper/cambridge/igcse/0625-physics/2024-may-june`; every old `/search?type=...&section=...` URL redirects with a
   301). `SearchSiteMapHandler` lists each type's board, level and subject list with content of its own, and each subject's
   past papers per year and session, so Google finds them. Session names (`SearchSessionSlugs`) must match the website's.
   See `docs/architecture/cross-cutting-concerns.md`, "Sitemap".
-
 - **Linked lists read stored rows (2026-12-04).** What a topic's exact links bring into the past paper, study material,
   exam and tutorial lists is stored in `CurriculumContentPlacements` (kept by the save hook, checked by a daily job), and a
   list is its own rows `UNION ALL` the linked rows. Before, every request worked the links out into hundreds of topic ids

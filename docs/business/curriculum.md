@@ -32,7 +32,7 @@ refused). The question paper, its Word file and the mark scheme document types a
 
 | Table | Holds |
 |---|---|
-| `CurriculumBoards` | A board: slug (the board's name in URLs: its landing page `/boards/{slug}` and since 2026-12-04 its search lists `/search/{type}/{slug}/...`, so a long-named board's slug should be its short name's, `bise-dhaka`, not `board-intermediate-secondary-education-dhaka`; changing a slug moves those URLs, and an old search URL then redirects to the type's list of every board), names (since 2026-12-03 a name or short name may not match another board's name or short name, case, spaces and punctuation ignored: the admin answers `Duplicate` on `name`/`shortName`, so a bot that misses a board can't make it again), country (ISO 3166-1 alpha-2, null = international), parent board, logo, website, `IsMaster` (GAMA, at most one), `IsDefault` (at most one), `IsEnabled` (hidden until on), `ListOrder` (boards are listed by it, then by name; a board created with order 0, as the admin form and the school bots send, goes after the last one, so new boards end the list), the paper `CodeTemplate`, default language |
+| `CurriculumBoards` | A board: slug (the board's name in URLs: its landing page `/boards/{slug}` and since 2026-12-04 its search lists `/search/{type}/{slug}/...`, so a long-named board's slug should be its short name's, `bise-dhaka`, not `board-intermediate-secondary-education-dhaka`; changing a slug moves those URLs, and the old ones redirect to the new ones, see "Slugs"), names (since 2026-12-03 a name or short name may not match another board's name or short name, case, spaces and punctuation ignored: the admin answers `Duplicate` on `name`/`shortName`, so a bot that misses a board can't make it again), country (ISO 3166-1 alpha-2, null = international), parent board, logo, website, `IsMaster` (GAMA, at most one), `IsDefault` (at most one), `IsEnabled` (hidden until on), `ListOrder` (boards are listed by it, then by name; a board created with order 0, as the admin form and the school bots send, goes after the last one, so new boards end the list), the paper `CodeTemplate`, default language |
 | `CurriculumBoardFilters` | The filters its panel shows (`CurriculumFilterKeys`: level, subject, year, series, paper, tier, `variant.{kind}`, language), each with the board's label ("Exam" for NSC's series), chips or dropdown, order, on/off |
 | `CurriculumBoardTabs` | A tab's link scope when it differs from the default (see "Topic links") |
 | `CurriculumBoardLinkOrders` | The order of the other boards' items in its lists |
@@ -48,9 +48,23 @@ refused). The question paper, its Word file and the mark scheme document types a
 | `CurriculumTopics` | A syllabus's units and chapters, in order (two levels). A unit is `IsUnit`; gama-api marked it by starting the title with "**", which the copy kept in the name until 2026-12-03 (migration `RemoveTopicStarMarks`) |
 | `CurriculumTopicLinks` | A reviewed link between a GAMA topic and another board's topic, `Exact` or `Partial` |
 | `CurriculumSeoTemplates` | Title and description templates per page kind, default (no board) or a board's own |
+| `CurriculumSlugHistories` | The slugs a board, qualification or syllabus had before (see "Slugs") |
 
 Names in other languages use the existing `ContentLocalizations` (`admin/contentlocalizations`), with the entity name as
 content type (`CurriculumBoard`, `CurriculumSyllabus`...) and the `Languages` table.
+
+## Slugs
+
+A board's, qualification's (level's) and syllabus's (subject's) `Slug` is its URL name on the website: the landing pages
+(`/boards/{board}/{level}/{subject}`) and the search lists (`/search/{type}/{board}/{level}/{subject}`). The admin sets it
+(lowercase letters, digits and dashes); renaming a name or short name never changes it.
+
+Since 2026-12-04 a slug can change without breaking links. When a save changes one, from the admin or a bot, the save hook
+(`CurriculumSlugs`, Infrastructure) keeps the old one in `CurriculumSlugHistories` in the same save; a slug changed back to
+one it had is taken out of the history again (it is current). The public lists (`boards`, the levels and subjects, the
+`types` lists) give each item its `previousSlugs`, newest first, and `landing/...` finds a page by an earlier slug too,
+answering with the current slugs. The website redirects (301) a URL with an earlier slug to the same page under the
+current one, so search rankings carry over. A current slug always wins over another item's earlier one.
 
 ## Topic links
 
@@ -172,13 +186,13 @@ switch either; they still count as "left out" in the content part of the check.
 
 | Endpoint | Answers |
 |---|---|
-| `boards`, `boards/{id}/levels`, `levels/{id}/subjects`, `subjects/{id}/topics` | The pickers' lists, each item with its `legacyId` (what today's search and forms take) |
+| `boards`, `boards/{id}/levels`, `levels/{id}/subjects`, `subjects/{id}/topics` | The pickers' lists, each item with its `legacyId` (what today's search and forms take); boards, levels and subjects also with their `previousSlugs` (see "Slugs") |
 | `filters?section=&base=&lesson=&isPaper=` | The board's panel in order: key, the search `param` it sets, label, style, options with live counts (empty ones left out) |
 | `seo?page=&section=&{values}` | A page's title and description from the board's template, else the default |
 | `seo/paper/{id}` | A past paper's or study material's texts with every value worked out from the model (code, session words, paper and variant, file list), as `useCambridgeSeo` wrote them |
 | `tree/{subjectId}` | The lesson tree from the model with linked tutorials, in the shape of `search/tutorials/lessonTree` |
 | `boards/{id}/schools?cityId=` | Schools teaching the board (`SchoolQualifications`) |
-| `landing/{board}/{level?}/{subject?}` | A landing page by slugs: what is under it, paper count, SEO texts, schools |
+| `landing/{board}/{level?}/{subject?}` | A landing page by slugs (current or earlier, see "Slugs"): what is under it, paper count, SEO texts, schools |
 
 ## The write switch (phase 5)
 
