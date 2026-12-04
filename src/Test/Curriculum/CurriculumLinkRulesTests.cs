@@ -30,12 +30,8 @@ namespace GamaEdtech.Test.Curriculum
         private static readonly Dictionary<int, int> ListOrder = new() { [Cambridge] = 1, [Edexcel] = 2, [Aqa] = 3, [Ib] = 4, [Ocr] = 5, [Gama] = 0 };
 
         [Fact]
-        public void PastPapersAreTheBoardsOwnByDefaultAndEveryOtherTabTakesAll()
-        {
-            Assert.Equal(CurriculumLinkScope.Own, CurriculumLinkRules.DefaultScope(CurriculumContentTab.PastPapers));
-            Assert.All(CurriculumLinkRules.Tabs.Where(t => t != CurriculumContentTab.PastPapers),
-                t => Assert.Equal(CurriculumLinkScope.All, CurriculumLinkRules.DefaultScope(t)));
-        }
+        public void EveryTabTakesLinkedBoardsInByDefault() =>
+            Assert.All(CurriculumLinkRules.Tabs, t => Assert.Equal(CurriculumLinkScope.All, CurriculumLinkRules.DefaultScope(t)));
 
         [Fact]
         public void ATutorialListIsOwnThenGamaThenTheOtherBoardsInTheBoardsOrder()

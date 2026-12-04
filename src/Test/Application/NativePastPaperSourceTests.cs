@@ -192,7 +192,7 @@ namespace GamaEdtech.Test.Application
             _ = new Curriculum.CurriculumFixture(context).Topic(9000, "Cells", Biology).Topic(9001, "Cell biology", 7000);
             _ = AddPaper(46000, subject: 7000, paperType: Paper1, year: 2024, topics: "9001");
             _ = await context.SaveChangesAsync();
-            // Past papers show only the board's own unless the board's tab takes linked boards in.
+            // Another board's paper shows only once its topic is linked to the board's.
             Assert.DoesNotContain((await source.SearchPapersAsync("lesson=4164&perpage=50")).Data!["list"]!.AsArray(), t => (string?)t!["id"] == "46000");
             await CurriculumLinkTestData.LinkAsync(context, 9000, 9001, 7000, Domain.Enumeration.CurriculumContentTab.PastPapers);
 

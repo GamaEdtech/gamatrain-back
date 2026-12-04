@@ -69,14 +69,14 @@ namespace GamaEdtech.Test.Curriculum
             Assert.Equal(OperationResult.Succeeded, (await admin.AddTopicLinkAsync(new() { MasterTopicId = g, TopicId = e })).OperationResult);
             Assert.Equal(OperationResult.Duplicate, (await admin.AddTopicLinkAsync(new() { MasterTopicId = g, TopicId = e })).OperationResult);
 
-            // Cambridge's tutorials list: own, GAMA's, Edexcel's. Its past papers: its own only.
+            // Cambridge's tutorials list: own, GAMA's, Edexcel's; its past papers too (since 2026-12-04 their default).
             var reader = Reader();
             var tutorials = (await reader.GetLinkedTopicsAsync(cambridge, c, CurriculumContentTab.Tutorials)).Data!;
             Assert.Equal([CurriculumLinkSource.Own, CurriculumLinkSource.Master, CurriculumLinkSource.OtherBoard], tutorials.Groups.Select(t => t.Source));
             Assert.Equal(e, tutorials.Groups[2].Topics.Single().Id);
             var papers = (await reader.GetLinkedTopicsAsync(cambridge, c, CurriculumContentTab.PastPapers)).Data!;
-            Assert.Equal(CurriculumLinkScope.Own, papers.Scope);
-            _ = Assert.Single(papers.Groups);
+            Assert.Equal(CurriculumLinkScope.All, papers.Scope);
+            Assert.Equal(tutorials.Groups.Select(t => t.Source), papers.Groups.Select(t => t.Source));
         }
 
         [Fact]
@@ -201,13 +201,13 @@ namespace GamaEdtech.Test.Curriculum
 
             Assert.True((await admin.SaveBoardLinksAsync(board, new()
             {
-                Tabs = [new() { Tab = CurriculumContentTab.PastPapers, Scope = CurriculumLinkScope.All }, new() { Tab = CurriculumContentTab.Exams, Scope = CurriculumLinkScope.All }],
+                Tabs = [new() { Tab = CurriculumContentTab.PastPapers, Scope = CurriculumLinkScope.Own }, new() { Tab = CurriculumContentTab.Exams, Scope = CurriculumLinkScope.All }],
                 LinkOrder = [other],
             })).Data);
             _ = Assert.Single(context.Set<CurriculumBoardTab>());
 
             var detail = (await admin.GetBoardAsync(board)).Data!;
-            Assert.Equal(CurriculumLinkScope.All, detail.Tabs.Single(t => t.Tab == CurriculumContentTab.PastPapers).Scope);
+            Assert.Equal(CurriculumLinkScope.Own, detail.Tabs.Single(t => t.Tab == CurriculumContentTab.PastPapers).Scope);
             Assert.True(detail.Tabs.Single(t => t.Tab == CurriculumContentTab.Exams).IsDefault);
             Assert.Equal([other], detail.LinkOrder);
             Assert.Equal(OperationResult.NotValid, (await admin.SaveBoardLinksAsync(board, new() { LinkOrder = [board] })).OperationResult);

@@ -61,8 +61,9 @@ Decided 2026-11-28 (`CurriculumLinkRules`):
   anything else.
 - Only **exact** links bring content into lists. **Partial** ones are only "related" on a detail page.
 - Each tab of a board has a **scope**: `Own`, `OwnAndMaster` (own, then GAMA's) or `All` (own, GAMA's, then the other
-  linked boards'). Default: **past papers `Own`**, study materials, exams and tutorials `All`. An admin changes it per
-  board and tab; a scope set back to its default is not stored.
+  linked boards'). Default: **`All` for every tab** (since 2026-12-04; before, past papers were `Own`, so a new board's
+  past papers list stayed empty even with its topics linked). An admin changes it per board and tab; a scope set back to
+  its default is not stored, so a board that should keep its past papers to its own needs `Own` set on that tab.
   The paper list is the study materials tab when it is asked with `is_paper` `0` or `false` (the website's list sends
   `false`, the counts `0`), else the past papers tab. Until 2026-12-04 only `0` was, so a board's study materials count
   included other boards' linked materials but its list didn't show them.
