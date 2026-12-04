@@ -32,7 +32,7 @@ refused). The question paper, its Word file and the mark scheme document types a
 
 | Table | Holds |
 |---|---|
-| `CurriculumBoards` | A board: slug, names, country (ISO 3166-1 alpha-2, null = international), parent board, logo, website, `IsMaster` (GAMA, at most one), `IsDefault` (at most one), `IsEnabled` (hidden until on), `ListOrder` (boards are listed by it, then by name; a board created with order 0, as the admin form and the school bots send, goes after the last one, so new boards end the list), the paper `CodeTemplate`, default language |
+| `CurriculumBoards` | A board: slug, names (since 2026-12-03 a name or short name may not match another board's name or short name, case, spaces and punctuation ignored: the admin answers `Duplicate` on `name`/`shortName`, so a bot that misses a board can't make it again), country (ISO 3166-1 alpha-2, null = international), parent board, logo, website, `IsMaster` (GAMA, at most one), `IsDefault` (at most one), `IsEnabled` (hidden until on), `ListOrder` (boards are listed by it, then by name; a board created with order 0, as the admin form and the school bots send, goes after the last one, so new boards end the list), the paper `CodeTemplate`, default language |
 | `CurriculumBoardFilters` | The filters its panel shows (`CurriculumFilterKeys`: level, subject, year, series, paper, tier, `variant.{kind}`, language), each with the board's label ("Exam" for NSC's series), chips or dropdown, order, on/off |
 | `CurriculumBoardTabs` | A tab's link scope when it differs from the default (see "Topic links") |
 | `CurriculumBoardLinkOrders` | The order of the other boards' items in its lists |
@@ -61,8 +61,12 @@ Decided 2026-11-28 (`CurriculumLinkRules`):
   anything else.
 - Only **exact** links bring content into lists. **Partial** ones are only "related" on a detail page.
 - Each tab of a board has a **scope**: `Own`, `OwnAndMaster` (own, then GAMA's) or `All` (own, GAMA's, then the other
-  linked boards'). Default: **past papers `Own`**, study materials, exams and tutorials `All`. An admin changes it per
-  board and tab; a scope set back to its default is not stored.
+  linked boards'). Default: **`All` for every tab** (since 2026-12-04; before, past papers were `Own`, so a new board's
+  past papers list stayed empty even with its topics linked). An admin changes it per board and tab; a scope set back to
+  its default is not stored, so a board that should keep its past papers to its own needs `Own` set on that tab.
+  The paper list is the study materials tab when it is asked with `is_paper` `0` or `false` (the website's list sends
+  `false`, the counts `0`), else the past papers tab. Until 2026-12-04 only `0` was, so a board's study materials count
+  included other boards' linked materials but its list didn't show them.
 - The **order** is always own, GAMA, then the other boards: first those in the board's `CurriculumBoardLinkOrders`, then
   the rest by their list order.
 - **Matching** (since 2026-12-02): a list's own place is matched on the content's curriculum keys (syllabus, else board and
@@ -285,3 +289,13 @@ once, first to last, and renumbers `ListOrder` 0, 1, 2... (and the boards' looku
 or naming one twice is refused. Previews: `boards/{id}/panel` (the
 filter panel as visitors will see it; years and counts come with the papers in phase 3), `boards/{id}/linked-topics/{topicId}?tab=`,
 `seo-preview`.
+
+### Board logos
+
+`POST boards/{id}/logo` (since 2026-12-04, multipart `file`) sets a board's logo: a JPG, PNG or WebP of at most 2 MB, by
+its content (an SVG or GIF is refused: an SVG can carry a script). It is resized to at most 256 pixels a side (never
+enlarged), stored as the smaller of lossless and quality-90 WebP (about 5-20 KB) in the public `BoardLogo` container,
+and the board's `Logo` becomes its address. The board bot uploads one for each board it creates; an admin can replace
+it. The older boards' `Logo` is still the website's own `/images/boards/{icon}.svg`, which the website shows as before. A
+replaced logo's file stays in storage (add-only, like editor images). The delegated permission is per endpoint, so the
+bot's account needs this one granted too.

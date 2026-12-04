@@ -69,14 +69,14 @@ namespace GamaEdtech.Test.Curriculum
             Assert.Equal(OperationResult.Succeeded, (await admin.AddTopicLinkAsync(new() { MasterTopicId = g, TopicId = e })).OperationResult);
             Assert.Equal(OperationResult.Duplicate, (await admin.AddTopicLinkAsync(new() { MasterTopicId = g, TopicId = e })).OperationResult);
 
-            // Cambridge's tutorials list: own, GAMA's, Edexcel's. Its past papers: its own only.
+            // Cambridge's tutorials list: own, GAMA's, Edexcel's; its past papers too (since 2026-12-04 their default).
             var reader = Reader();
             var tutorials = (await reader.GetLinkedTopicsAsync(cambridge, c, CurriculumContentTab.Tutorials)).Data!;
             Assert.Equal([CurriculumLinkSource.Own, CurriculumLinkSource.Master, CurriculumLinkSource.OtherBoard], tutorials.Groups.Select(t => t.Source));
             Assert.Equal(e, tutorials.Groups[2].Topics.Single().Id);
             var papers = (await reader.GetLinkedTopicsAsync(cambridge, c, CurriculumContentTab.PastPapers)).Data!;
-            Assert.Equal(CurriculumLinkScope.Own, papers.Scope);
-            _ = Assert.Single(papers.Groups);
+            Assert.Equal(CurriculumLinkScope.All, papers.Scope);
+            Assert.Equal(tutorials.Groups.Select(t => t.Source), papers.Groups.Select(t => t.Source));
         }
 
         [Fact]
@@ -142,6 +142,23 @@ namespace GamaEdtech.Test.Curriculum
             Assert.True((await admin.DeleteBoardAsync(3)).Data);
         }
 
+        // A bot that misses a board and makes it again (three BISE Barishal boards on 2026-12-02) is refused.
+        [Fact]
+        public async Task ABoardNameIsUsedOnce()
+        {
+            var admin = Admin();
+            var barishal = (await admin.SaveBoardAsync(new() { Slug = "bise-barishal", Name = "Board of Intermediate and Secondary Education, Barishal", ShortName = "BISE Barishal" }, AdminId)).Data;
+            var again = await admin.SaveBoardAsync(new() { Slug = "bise-barishal-2", Name = "Board of Intermediate and Secondary Education  Barishal" }, AdminId);
+            Assert.Equal(OperationResult.Duplicate, again.OperationResult);
+            Assert.Equal("name", again.Errors!.Single().Reference);
+            Assert.Equal("shortName", (await admin.SaveBoardAsync(new() { Slug = "barishal", Name = "Barishal board", ShortName = "bise-barishal" }, AdminId)).Errors!.Single().Reference);
+            Assert.Equal(OperationResult.Duplicate, (await admin.SaveBoardAsync(new() { Slug = "barishal", Name = "BISE Barishal" }, AdminId)).OperationResult);
+
+            // Its own name is no clash when it is edited, and another board's name is free once it is changed.
+            Assert.Equal(barishal, (await admin.SaveBoardAsync(new() { Id = barishal, Slug = "bise-barishal", Name = "Board of Intermediate and Secondary Education, Barishal", ShortName = "BISE Barishal" }, AdminId)).Data);
+            Assert.True((await admin.SaveBoardAsync(new() { Slug = "bise-dhaka", Name = "Board of Intermediate and Secondary Education, Dhaka", ShortName = "BISE Dhaka" }, AdminId)).Data > 0);
+        }
+
         [Fact]
         public async Task ANewBoardWithNoOrderGoesLast()
         {
@@ -184,13 +201,13 @@ namespace GamaEdtech.Test.Curriculum
 
             Assert.True((await admin.SaveBoardLinksAsync(board, new()
             {
-                Tabs = [new() { Tab = CurriculumContentTab.PastPapers, Scope = CurriculumLinkScope.All }, new() { Tab = CurriculumContentTab.Exams, Scope = CurriculumLinkScope.All }],
+                Tabs = [new() { Tab = CurriculumContentTab.PastPapers, Scope = CurriculumLinkScope.Own }, new() { Tab = CurriculumContentTab.Exams, Scope = CurriculumLinkScope.All }],
                 LinkOrder = [other],
             })).Data);
             _ = Assert.Single(context.Set<CurriculumBoardTab>());
 
             var detail = (await admin.GetBoardAsync(board)).Data!;
-            Assert.Equal(CurriculumLinkScope.All, detail.Tabs.Single(t => t.Tab == CurriculumContentTab.PastPapers).Scope);
+            Assert.Equal(CurriculumLinkScope.Own, detail.Tabs.Single(t => t.Tab == CurriculumContentTab.PastPapers).Scope);
             Assert.True(detail.Tabs.Single(t => t.Tab == CurriculumContentTab.Exams).IsDefault);
             Assert.Equal([other], detail.LinkOrder);
             Assert.Equal(OperationResult.NotValid, (await admin.SaveBoardLinksAsync(board, new() { LinkOrder = [board] })).OperationResult);
