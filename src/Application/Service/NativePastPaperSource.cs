@@ -438,7 +438,9 @@ namespace GamaEdtech.Application.Service
             // curriculum (one hop through GAMA, the board's tab scope, ranked); a place the curriculum doesn't know is only itself.
             // The request's old ids are translated to curriculum rows here, and papers matched on their curriculum keys.
             var topic = Number(search, "topic");
-            var tab = search.GetValueOrDefault("is_paper") == "0" ? CurriculumContentTab.StudyMaterials : CurriculumContentTab.PastPapers;
+            // Study materials are asked with is_paper=0 (the counts) or is_paper=false (the website's list): both are the
+            // study materials tab. Until 2026-12-04 only "0" was, so the list never showed another board's linked materials.
+            var tab = search.ContainsKey("is_paper") && !Flag(search, "is_paper") ? CurriculumContentTab.StudyMaterials : CurriculumContentTab.PastPapers;
             var place = await CurriculumLinking.PlaceAsync(uow, Number(search, "section"), Number(search, "base"), Number(search, "lesson"), Number(search, "course"));
             var topics = uow.GetRepository<Domain.Entity.Curriculum.CurriculumContentTopic>().GetManyQueryable();
             if (await CurriculumLinking.PlanAsync(uow, tab, Number(search, "section"), Number(search, "base"), Number(search, "lesson"), topic) is { } plan && !place.None)

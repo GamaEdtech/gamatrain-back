@@ -63,6 +63,9 @@ Decided 2026-11-28 (`CurriculumLinkRules`):
 - Each tab of a board has a **scope**: `Own`, `OwnAndMaster` (own, then GAMA's) or `All` (own, GAMA's, then the other
   linked boards'). Default: **past papers `Own`**, study materials, exams and tutorials `All`. An admin changes it per
   board and tab; a scope set back to its default is not stored.
+  The paper list is the study materials tab when it is asked with `is_paper` `0` or `false` (the website's list sends
+  `false`, the counts `0`), else the past papers tab. Until 2026-12-04 only `0` was, so a board's study materials count
+  included other boards' linked materials but its list didn't show them.
 - The **order** is always own, GAMA, then the other boards: first those in the board's `CurriculumBoardLinkOrders`, then
   the rest by their list order.
 - **Matching** (since 2026-12-02): a list's own place is matched on the content's curriculum keys (syllabus, else board and

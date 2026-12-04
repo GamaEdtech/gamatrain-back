@@ -203,6 +203,23 @@ namespace GamaEdtech.Test.Application
             Assert.All(list, t => Assert.False(t!.AsObject().ContainsKey("topics")));
         }
 
+        [Theory]
+        [InlineData("0")]
+        [InlineData("false")]
+        public async Task AStudyMaterialsListShowsLinkedMaterialsHoweverIsPaperIsWritten(string isPaper)
+        {
+            // Another board's study material on topic 9001, linked to Cambridge Biology's topic 9000. Study materials take
+            // linked boards in by default; the website asks with is_paper=false, the counts with is_paper=0.
+            _ = new Curriculum.CurriculumFixture(context).Topic(9000, "Cells", Biology).Topic(9001, "Cell biology", 7000);
+            _ = AddPaper(46001, subject: 7000, paperType: Worksheets, year: 2024, isPaper: false, topics: "9001");
+            _ = await context.SaveChangesAsync();
+            await CurriculumLinkTestData.LinkAsync(context, 9000, 9001, 7000);
+
+            var list = (await source.SearchPapersAsync($"lesson=4164&is_paper={isPaper}&perpage=50")).Data!["list"]!.AsArray();
+
+            Assert.Contains(list, t => (string?)t!["id"] == "46001");
+        }
+
         [Fact]
         public async Task RelatedPapersAreAPlusThenTheSessionsThenTheSubjectsPublishedOnes()
         {
