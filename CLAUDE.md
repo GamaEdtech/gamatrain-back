@@ -353,6 +353,13 @@ Non-negotiable build hygiene: `TreatWarningsAsErrors` + full analyzer set is on 
   reuse one by hand, a reused id points old links and tags at the wrong item. See `docs/business/curriculum.md`, "The write
   switch".
 
+- **Linked lists read `CurriculumContentPlacements`, never the links per request.** (Since 2026-12-04.) What exact topic
+  links bring into a list is stored, kept by the save hook (`CurriculumPlacements`, after `CurriculumKeys`) and repaired by
+  the daily `SyncCurriculumPlacements` job; a list is its own rows `UNION ALL` the linked ones (`CurriculumLinking.LinkAsync`).
+  Don't go back to resolving links into id lists and `OR`ed `EXISTS` in a list query: that took 75 s per count on production.
+  Write links and content topics through the context: one written with raw SQL or `ExecuteUpdate` is missing from lists
+  until the nightly job. See `docs/business/curriculum.md`, "Linked lists".
+
 ## Living documentation — this is a hard requirement, not a suggestion
 
 Documentation under `docs/`, plus `README.md`, `PROJECT_SNAPSHOT.md`, and this file, is part of

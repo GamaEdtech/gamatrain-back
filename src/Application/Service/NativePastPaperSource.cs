@@ -276,27 +276,18 @@ namespace GamaEdtech.Application.Service
             var page = Number(search, "page") is long p2 and > 0 ? p2 : 1;
             var offset = Number(search, "ipp") ?? ((page - 1) * perPage);
 
-            CurriculumLinking.Plan? plan = null;
-            System.Linq.Expressions.Expression<Func<PastPaper, int>>? rank = null;
-            var query = await FilterAsync(uow, search, (p, r) => (plan, rank) = (p, r));
+            var linked = await FilterAsync(uow, search);
+            var query = linked.Query;
             var total = await query.CountAsync();
 
             // Ordered in memory on the matching ids' sort keys: the default order uses the paper type's and variant's titles.
             var keys = await SortKeysAsync(uow, query);
             var titles = await TitlesAsync(uow, [.. keys.Where(t => t.IsPaper).SelectMany(t => new long?[] { t.PaperType, t.Variant }).OfType<long>()]);
             var sorted = Sort(keys, SortBy(search), titles);
-            Dictionary<long, int> ranks = [];
-            if (plan is not null && rank is not null)
+            // A linked list: the board's own first, then GAMA's, then each other board's, each in the list's order.
+            var ranks = await linked.RanksAsync();
+            if (ranks.Count > 0)
             {
-                // A linked list: the board's own first, then GAMA's, then each other board's, each in the list's order.
-                for (var r = 1; r <= plan.Groups.Count; r++)
-                {
-                    foreach (var id in await query.Where(CurriculumLinking.RankIs(rank, r)).Select(t => t.Id).ToListAsync())
-                    {
-                        ranks[id] = r;
-                    }
-                }
-
                 sorted = [.. sorted.OrderBy(t => ranks.GetValueOrDefault(t.Id))];
             }
 
@@ -311,9 +302,9 @@ namespace GamaEdtech.Application.Service
             foreach (var paper in ordered)
             {
                 var item = paperDirectory ? DirectoryItem(paper, context) : SearchItem(paper, context);
-                if (plan is not null)
+                if (linked.IsLinked)
                 {
-                    item["link_source"] = CurriculumLinking.Source(plan, ranks.GetValueOrDefault(paper.Id));
+                    item["link_source"] = CurriculumLinking.Linked<PastPaper>.Source(ranks.GetValueOrDefault(paper.Id));
                 }
 
                 list.Add(item);
@@ -330,7 +321,7 @@ namespace GamaEdtech.Application.Service
         /// </summary>
         private static async Task<JsonObject> DirectoryYearsAsync(IUnitOfWork uow, Dictionary<string, string?> search)
         {
-            var query = (await FilterAsync(uow, search)).Where(t => t.EduYear > 0 && t.EduMonth > 0);
+            var query = (await FilterAsync(uow, search)).Query.Where(t => t.EduYear > 0 && t.EduMonth > 0);
             var years = await query.GroupBy(t => t.EduYear!.Value).Select(g => new { Year = g.Key, Count = g.Count() })
                 .OrderByDescending(t => t.Year).ToListAsync();
 
@@ -361,7 +352,7 @@ namespace GamaEdtech.Application.Service
                     ["test_type"] = Invariant(classification.Id),
                     ["is_paper"] = "0",
                 };
-                var query = await FilterAsync(uow, groupSearch);
+                var query = (await FilterAsync(uow, groupSearch)).Query;
                 var keys = await SortKeysAsync(uow, query);
                 var ids = Sort(keys, SortBy(groupSearch), new Dictionary<long, string>()).Take(MaxPerPage).Select(t => t.Id).ToList();
                 var items = await uow.GetRepository<PastPaper>().GetManyQueryable(t => ids.Contains(t.Id)).Select(t => new { t.Id, t.Title }).ToListAsync();
@@ -414,8 +405,7 @@ namespace GamaEdtech.Application.Service
             _ => t => (place.Board == null || t.CurriculumBoardId == place.Board) && (place.Level == null || t.CurriculumQualificationId == place.Level),
         };
 
-        private static async Task<IQueryable<PastPaper>> FilterAsync(IUnitOfWork uow, Dictionary<string, string?> search,
-            Action<CurriculumLinking.Plan, System.Linq.Expressions.Expression<Func<PastPaper, int>>>? ranked = null)
+        private static async Task<CurriculumLinking.Linked<PastPaper>> FilterAsync(IUnitOfWork uow, Dictionary<string, string?> search)
         {
             var query = uow.GetRepository<PastPaper>().GetManyQueryable(t => t.Status == PastPaperStatus.Confirmed && !t.IsDeleted);
 
@@ -432,28 +422,6 @@ namespace GamaEdtech.Application.Service
             if (Number(search, "teacher") is long teacher)
             {
                 query = query.Where(t => t.CoreTeacherId == teacher);
-            }
-
-            // The deepest place filter (topic, else subject, else grade, else board) brings in its linked topics from the
-            // curriculum (one hop through GAMA, the board's tab scope, ranked); a place the curriculum doesn't know is only itself.
-            // The request's old ids are translated to curriculum rows here, and papers matched on their curriculum keys.
-            var topic = Number(search, "topic");
-            // Study materials are asked with is_paper=0 (the counts) or is_paper=false (the website's list): both are the
-            // study materials tab. Until 2026-12-04 only "0" was, so the list never showed another board's linked materials.
-            var tab = search.ContainsKey("is_paper") && !Flag(search, "is_paper") ? CurriculumContentTab.StudyMaterials : CurriculumContentTab.PastPapers;
-            var place = await CurriculumLinking.PlaceAsync(uow, Number(search, "section"), Number(search, "base"), Number(search, "lesson"), Number(search, "course"));
-            var topics = uow.GetRepository<Domain.Entity.Curriculum.CurriculumContentTopic>().GetManyQueryable();
-            if (await CurriculumLinking.PlanAsync(uow, tab, Number(search, "section"), Number(search, "base"), Number(search, "lesson"), topic) is { } plan && !place.None)
-            {
-                var own = topic is null ? OwnPlace(place) : TopicMatching.OnTopics<PastPaper>(topics, CurriculumContentKind.PastPaper, plan.OwnTopicIds);
-                List<System.Linq.Expressions.Expression<Func<PastPaper, bool>>> groups = [.. plan.Groups.Select(t => TopicMatching.OnTopics<PastPaper>(topics, CurriculumContentKind.PastPaper, t.TopicIds))];
-                query = query.Where(CurriculumLinking.Any(own, groups));
-                ranked?.Invoke(plan, CurriculumLinking.Rank(own, groups));
-            }
-            else
-            {
-                // A topic the curriculum doesn't know tags no paper.
-                query = query.Where(topic is null ? OwnPlace(place) : t => false);
             }
 
             if (Number(search, "test_type") is long paperType)
@@ -539,7 +507,15 @@ namespace GamaEdtech.Application.Service
                 query = query.Where(t => t.IsPaper == paperOnly);
             }
 
-            return query;
+            // The deepest place filter (topic, else subject, else grade, else board) brings in what its topics' links reach
+            // (one hop through GAMA, the board's tab scope, ranked); a place the curriculum doesn't know is only itself. The
+            // request's old ids are translated to curriculum rows here, and papers matched on their curriculum keys. Last, so
+            // every filter above is in both halves of the list.
+            // Study materials are asked with is_paper=0 (the counts) or is_paper=false (the website's list): both are the
+            // study materials tab. Until 2026-12-04 only "0" was, so the list never showed another board's linked materials.
+            var tab = search.ContainsKey("is_paper") && !Flag(search, "is_paper") ? CurriculumContentTab.StudyMaterials : CurriculumContentTab.PastPapers;
+            var place = await CurriculumLinking.PlaceAsync(uow, Number(search, "section"), Number(search, "base"), Number(search, "lesson"), Number(search, "course"));
+            return await CurriculumLinking.LinkAsync(uow, query, CurriculumContentKind.PastPaper, tab, place, Number(search, "topic"), OwnPlace(place));
         }
 
         // ---- gama-api's order (Test_model::orders) ----

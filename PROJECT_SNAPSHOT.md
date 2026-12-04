@@ -105,6 +105,12 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **Linked lists read stored rows (2026-12-04).** What a topic's exact links bring into the past paper, study material,
+  exam and tutorial lists is stored in `CurriculumContentPlacements` (kept by the save hook, checked by a daily job), and a
+  list is its own rows `UNION ALL` the linked rows. Before, every request worked the links out into hundreds of topic ids
+  and an `OR` of `EXISTS` per group: Cambridge's past papers count averaged 75 s on production (up to 289 s), so the board
+  was set to `Own` as a stopgap. Measured on production with the new query shape: about 0.5 s cold for Cambridge's whole
+  board. The board index of `PastPapers` now carries the list's sort keys. See `docs/business/curriculum.md`, "Linked lists".
 - **Old lookup lists and columns dropped (2026-12-03).** Route 1, phase 6 (migration `DropLookupLists`): the lookup lists
   (`LegacyTaxonomy*`), the content's old id columns (`Core*` board/grade/subject/course/topics/paper type/exam type,
   `Variant`, a file's `CoreTypeId`, `CurriculumLinkDate`), the copy's review list, the native `Boards`/`SchoolBoards`

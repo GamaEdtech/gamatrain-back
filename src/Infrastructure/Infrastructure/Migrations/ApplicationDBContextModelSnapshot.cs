@@ -1032,6 +1032,60 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.ToTable("CurriculumBoardTabs");
                 });
 
+            modelBuilder.Entity("GamaEdtech.Domain.Entity.Curriculum.CurriculumContentPlacement", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("Id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("ContentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("ContentId");
+
+                    b.Property<byte>("ContentKind")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("ContentKind");
+
+                    b.Property<int>("MasterTopicId")
+                        .HasColumnType("int")
+                        .HasColumnName("MasterTopicId");
+
+                    b.Property<byte>("Source")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("Source");
+
+                    b.Property<int>("SourceBoardId")
+                        .HasColumnType("int")
+                        .HasColumnName("SourceBoardId");
+
+                    b.Property<int>("ViewBoardId")
+                        .HasColumnType("int")
+                        .HasColumnName("ViewBoardId");
+
+                    b.Property<int>("ViewTopicId")
+                        .HasColumnType("int")
+                        .HasColumnName("ViewTopicId");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MasterTopicId");
+
+                    b.HasIndex("ContentKind", "ContentId");
+
+                    b.HasIndex("ContentKind", "ViewBoardId");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("ContentKind", "ViewBoardId"), new[] { "ContentId", "Source", "SourceBoardId" });
+
+                    b.HasIndex("ContentKind", "ViewTopicId");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("ContentKind", "ViewTopicId"), new[] { "ContentId", "Source", "SourceBoardId" });
+
+                    b.ToTable("CurriculumContentPlacements");
+                });
+
             modelBuilder.Entity("GamaEdtech.Domain.Entity.Curriculum.CurriculumContentTopic", b =>
                 {
                     b.Property<long>("Id")
@@ -3515,6 +3569,8 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.HasIndex("OwnerUserId", "Status");
 
                     b.HasIndex("CurriculumBoardId", "CurriculumQualificationId", "Status", "IsDeleted");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("CurriculumBoardId", "CurriculumQualificationId", "Status", "IsDeleted"), new[] { "IsPaper", "CurriculumSyllabusId", "EduYear", "EduMonth", "CurriculumPaperId", "CurriculumResourceTypeId", "CurriculumVariantOptionId", "RefereeScore", "ViewCount", "DownloadCount", "LastModifyDate" });
 
                     b.HasIndex(new[] { "CreationDate" }, "IX_PastPapers_Review_CreationDate")
                         .HasFilter("[Status] IN (0, 6) AND [IsDeleted] = 0");

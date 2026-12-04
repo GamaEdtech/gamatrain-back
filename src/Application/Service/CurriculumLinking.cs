@@ -11,106 +11,213 @@ namespace GamaEdtech.Application.Service
     using Microsoft.EntityFrameworkCore;
 
     /// <summary>
-    /// The content lists' topic links from the curriculum model (phase 3), used instead of gama-api's endless chain
-    /// (<see cref="TopicMatching"/>): one hop through GAMA,
-    /// exact links only, each board's tab scope, ordered own → GAMA → the other boards. Content still carries the lookup
-    /// lists' ids, so the model is joined through each row's <c>LegacyId</c>. See docs/business/curriculum.md.
+    /// The content lists' topic links from the curriculum model: one hop through GAMA, exact links only, each board's tab
+    /// scope, ordered own → GAMA → the other boards. What the links bring in is stored (<c>CurriculumContentPlacements</c>,
+    /// <see cref="CurriculumPlacementSync"/>), so a list reads it with one indexed lookup; until 2026-12-04 each request worked
+    /// it out into lists of hundreds of topic ids, and a big board's list took over a minute. See docs/business/curriculum.md,
+    /// "Linked lists".
     /// </summary>
     internal static class CurriculumLinking
     {
-        /// <summary>A list's plan: the board's own topics (curriculum ids: the topic and its chapters) when a topic is chosen,
-        /// and the linked groups in order.</summary>
-        internal sealed record Plan(IReadOnlyList<int> OwnTopicIds, IReadOnlyList<Group> Groups);
+        /// <summary>
+        /// A content list filtered by place or topic: <see cref="Own"/>, the board's own (on the content's keys, or tagged with the
+        /// topic or its chapters), and <see cref="Other"/>, what the topics' exact links bring in from GAMA and the other boards
+        /// (read from <c>CurriculumContentPlacements</c>), never the same row twice. <see cref="Query"/> is both, as one
+        /// <c>UNION ALL</c>: each side keeps its own index, where an <c>OR</c> made SQL Server read every row.
+        /// </summary>
+        internal sealed class Linked<T>
+            where T : class
+        {
+            private readonly IQueryable<CurriculumContentPlacement>? placements;
+            private readonly Func<CurriculumPlacementSource, int, int>? rankOf;
 
-        /// <summary>One linked group: its source (<see cref="CurriculumLinkSource"/>), its board's old id, the curriculum topics
-        /// it brings in.</summary>
-        internal sealed record Group(string LinkSource, int? BoardLegacyId, IReadOnlyList<int> TopicIds);
+            internal Linked(IQueryable<T> own, IQueryable<T>? other = null, bool isLinked = false, Expression<Func<T, int>>? rank = null,
+                IQueryable<CurriculumContentPlacement>? placements = null, Func<CurriculumPlacementSource, int, int>? rankOf = null)
+            {
+                Own = own;
+                Other = other;
+                IsLinked = isLinked;
+                Rank = rank;
+                this.placements = placements;
+                this.rankOf = rankOf;
+            }
+
+            internal IQueryable<T> Own { get; }
+
+            internal IQueryable<T>? Other { get; }
+
+            internal IQueryable<T> Query => Other is null ? Own : Own.Concat(Other);
+
+            /// <summary>The list is a board's (its items are labelled own, GAMA or another board), whatever its scope.</summary>
+            internal bool IsLinked { get; }
+
+            /// <summary>A row's place, for ordering in SQL: 0 for own, 1 for GAMA's, then 2, 3... for each other board in the
+            /// board's order; null when nothing is linked in.</summary>
+            internal Expression<Func<T, int>>? Rank { get; }
+
+            /// <summary>The place of each linked-in row (of these ids, or all): one query; own rows are not in it.</summary>
+            internal async Task<Dictionary<long, int>> RanksAsync(IReadOnlyCollection<long>? ids = null)
+            {
+                if (Other is null || placements is null || rankOf is null)
+                {
+                    return [];
+                }
+
+                var other = Other.Select(IdOf<T>());
+                var rows = placements.Where(t => other.Contains(t.ContentId));
+                if (ids is not null)
+                {
+                    List<long> wanted = [.. ids];
+                    rows = rows.Where(t => wanted.Contains(t.ContentId));
+                }
+
+                var found = await rows.Select(t => new { t.ContentId, t.Source, t.SourceBoardId }).ToListAsync();
+                return found.GroupBy(t => t.ContentId).ToDictionary(t => t.Key, t => t.Min(r => rankOf(r.Source, r.SourceBoardId)));
+            }
+
+            /// <summary>The label of a place (<see cref="Rank"/>).</summary>
+            internal static string Source(int rank) => rank switch
+            {
+                0 => CurriculumLinkSource.Own,
+                1 => CurriculumLinkSource.Master,
+                _ => CurriculumLinkSource.OtherBoard,
+            };
+        }
 
         /// <summary>
-        /// The plan of a list filtered by a topic, else a subject, else a level, else a board (the lookup ids the search
-        /// takes); null when none is set or the model doesn't know it (the list then shows the board's own content only).
+        /// Splits a list into the board's own and what links bring in, for the deepest of a topic, else the place's syllabus,
+        /// level or board (<paramref name="place"/>, the request's ids already translated), following the board's scope for
+        /// the tab. A topic or place the curriculum doesn't know matches nothing; with no place, the list is unfiltered.
         /// </summary>
-        internal static async Task<Plan?> PlanAsync(IUnitOfWork uow, CurriculumContentTab tab, long? section, long? grade, long? lesson, long? topic)
+        internal static async Task<Linked<T>> LinkAsync<T>(IUnitOfWork uow, IQueryable<T> query, CurriculumContentKind kind, CurriculumContentTab tab,
+            Place place, long? topic, Expression<Func<T, bool>> ownPlace)
+            where T : class
         {
+            ArgumentNullException.ThrowIfNull(uow);
+            ArgumentNullException.ThrowIfNull(query);
+            ArgumentNullException.ThrowIfNull(place);
+            ArgumentNullException.ThrowIfNull(ownPlace);
+            if (place.None)
+            {
+                return new(query.Where(t => false));
+            }
+
             var topics = uow.GetRepository<CurriculumTopic, int>().GetManyQueryable();
             var syllabi = uow.GetRepository<CurriculumSyllabus, int>().GetManyQueryable();
             var qualifications = uow.GetRepository<CurriculumQualification, int>().GetManyQueryable();
-            var boards = await uow.GetRepository<CurriculumBoard, int>().GetManyQueryable().Select(t => new { t.Id, t.LegacyId, t.IsMaster, t.ListOrder }).ToListAsync();
 
-            // The board's own topics (curriculum ids) the list is about, and the board.
-            IQueryable<CurriculumTopic> own;
+            // The topics whose lists are asked for (a whole board's are read by board, without them), the board, and the
+            // board's own rows.
+            IQueryable<int>? viewTopics = null;
             int? boardId;
+            var own = ownPlace;
             if (topic is long topicLegacy)
             {
                 var row = await topics.Where(t => t.LegacyId == topicLegacy).Select(t => new { t.Id, t.SyllabusId }).FirstOrDefaultAsync();
                 if (row is null)
                 {
-                    return null;
+                    return new(query.Where(t => false));
                 }
 
-                own = topics.Where(t => t.Id == row.Id || t.ParentTopicId == row.Id);
+                var topicId = row.Id;
+                viewTopics = topics.Where(t => t.Id == topicId || t.ParentTopicId == topicId).Select(t => t.Id);
                 boardId = await (from s in syllabi where s.Id == row.SyllabusId join q in qualifications on s.QualificationId equals q.Id select (int?)q.BoardId).FirstOrDefaultAsync();
+                var tagged = viewTopics;
+                var contentTopics = uow.GetRepository<CurriculumContentTopic, long>().GetManyQueryable();
+                own = OnId<T>(id => contentTopics.Any(c => c.ContentKind == kind && c.ContentId == id && tagged.Contains(c.TopicId)));
             }
-            else if (lesson is long lessonLegacy)
+            else if (place.Syllabus is int syllabus)
             {
-                var syllabusId = await syllabi.Where(t => t.LegacyId == lessonLegacy).Select(t => (int?)t.Id).FirstOrDefaultAsync();
-                own = topics.Where(t => t.SyllabusId == syllabusId);
-                boardId = await (from s in syllabi where s.Id == syllabusId join q in qualifications on s.QualificationId equals q.Id select (int?)q.BoardId).FirstOrDefaultAsync();
+                viewTopics = topics.Where(t => t.SyllabusId == syllabus).Select(t => t.Id);
+                boardId = await (from s in syllabi where s.Id == syllabus join q in qualifications on s.QualificationId equals q.Id select (int?)q.BoardId).FirstOrDefaultAsync();
             }
-            else if (grade is long gradeLegacy)
+            else if (place.Level is int level)
             {
-                var qualification = await qualifications.Where(t => t.LegacyId == gradeLegacy).Select(t => new { t.Id, t.BoardId }).FirstOrDefaultAsync();
-                own = from t in topics join s in syllabi on t.SyllabusId equals s.Id where s.QualificationId == qualification!.Id select t;
-                boardId = qualification?.BoardId;
+                viewTopics = from t in topics join s in syllabi on t.SyllabusId equals s.Id where s.QualificationId == level select t.Id;
+                boardId = await qualifications.Where(t => t.Id == level).Select(t => (int?)t.BoardId).FirstOrDefaultAsync();
             }
-            else if (section is long sectionLegacy)
+            else if (place.Board is int board)
             {
-                boardId = boards.Find(t => t.LegacyId == sectionLegacy)?.Id;
-                own = from t in topics join s in syllabi on t.SyllabusId equals s.Id join q in qualifications on s.QualificationId equals q.Id where q.BoardId == boardId select t;
+                boardId = board;
             }
             else
             {
-                return null;
+                return new(query.Where(ownPlace));
             }
 
-            var board = boards.Find(t => t.Id == boardId);
-            if (board is null)
+            var viewBoard = boardId is int b ? await uow.GetRepository<CurriculumBoard, int>().GetManyQueryable(t => t.Id == b).Select(t => new { t.Id, t.IsMaster }).FirstOrDefaultAsync() : null;
+            if (viewBoard is null)
             {
-                return null;
+                return new(query.Where(topic is null ? ownPlace : t => false));
             }
 
-            var ownIds = own.Select(t => t.Id);
-            var links = uow.GetRepository<CurriculumTopicLink, int>().GetManyQueryable();
-            var masters = links.Where(t => ownIds.Contains(t.TopicId)).Select(t => t.MasterTopicId);
-            var edges = await (from link in links
-                               where board.IsMaster ? ownIds.Contains(link.MasterTopicId) : masters.Contains(link.MasterTopicId)
-                               join t in topics on link.TopicId equals t.Id
-                               join s in syllabi on t.SyllabusId equals s.Id
-                               join q in qualifications on s.QualificationId equals q.Id
-                               select new CurriculumLinkEdge(link.MasterTopicId, link.TopicId, q.BoardId, link.Kind)).ToListAsync();
-
-            var scope = await uow.GetRepository<CurriculumBoardTab, int>().GetManyQueryable(t => t.BoardId == board.Id && t.Tab == tab)
+            var scope = await uow.GetRepository<CurriculumBoardTab, int>().GetManyQueryable(t => t.BoardId == viewBoard.Id && t.Tab == tab)
                 .Select(t => t.Scope).FirstOrDefaultAsync() ?? CurriculumLinkRules.DefaultScope(tab);
-            var order = await uow.GetRepository<CurriculumBoardLinkOrder, int>().GetManyQueryable(t => t.BoardId == board.Id)
-                .OrderBy(t => t.ListOrder).Select(t => t.OtherBoardId).ToListAsync();
-
-            // Only the own topics that are linked matter to the rules (a board has thousands; most are not linked).
-            var ownLinked = board.IsMaster
-                ? await links.Where(t => ownIds.Contains(t.MasterTopicId)).Select(t => t.MasterTopicId).Distinct().ToListAsync()
-                : await links.Where(t => ownIds.Contains(t.TopicId)).Select(t => t.TopicId).Distinct().ToListAsync();
-            var resolved = CurriculumLinkRules.Resolve(board.Id, board.IsMaster, ownLinked, edges, scope, order, boards.ToDictionary(t => t.Id, t => t.ListOrder));
-
-            var ownTopics = topic is null ? [] : await own.Select(t => t.Id).ToListAsync();
-            List<Group> groups = [];
-            var master = boards.Find(t => t.IsMaster);
-            if (resolved.Master.Count > 0)
+            if (scope == CurriculumLinkScope.Own)
             {
-                groups.Add(new(CurriculumLinkSource.Master, master?.LegacyId, [.. resolved.Master]));
+                return new(query.Where(own), isLinked: true);
             }
 
-            groups.AddRange(resolved.OtherBoards.Select(t => new Group(CurriculumLinkSource.OtherBoard, boards.Find(b => b.Id == t.BoardId)?.LegacyId, [.. t.TopicIds])));
-            return new(ownTopics, [.. groups.Where(t => t.TopicIds.Count > 0)]);
+            // GAMA's list has only other boards' rows; another board's has GAMA's, and the other boards' when its scope is All.
+            var placements = uow.GetRepository<CurriculumContentPlacement, long>().GetManyQueryable(t => t.ContentKind == kind);
+            placements = viewTopics is null ? placements.Where(t => t.ViewBoardId == viewBoard.Id) : placements.Where(t => viewTopics.Contains(t.ViewTopicId));
+            if (scope != CurriculumLinkScope.All && !viewBoard.IsMaster)
+            {
+                placements = placements.Where(t => t.Source == CurriculumPlacementSource.Master);
+            }
+
+            // The other boards in the board's order: those it lists first, then by their list order.
+            var preferred = await uow.GetRepository<CurriculumBoardLinkOrder, int>().GetManyQueryable(t => t.BoardId == viewBoard.Id)
+                .OrderBy(t => t.ListOrder).Select(t => t.OtherBoardId).ToListAsync();
+            var boards = await uow.GetRepository<CurriculumBoard, int>().GetManyQueryable().Select(t => new { t.Id, t.ListOrder }).ToListAsync();
+            List<int> order = [.. boards.OrderBy(t => Position(preferred, t.Id)).ThenBy(t => t.ListOrder).ThenBy(t => t.Id).Select(t => t.Id)];
+
+            var linkedIds = placements.Select(t => t.ContentId);
+            var other = query.Where(Not(own)).Where(OnId<T>(id => linkedIds.Contains(id)));
+            return new(query.Where(own), other, true, RankOf(own, placements, order), placements,
+                (source, sourceBoard) => source == CurriculumPlacementSource.Master ? 1 : 2 + Position(order, sourceBoard));
         }
+
+        // An id's place in a list, after the list when it isn't in it.
+        private static int Position(List<int> list, int id) => list.IndexOf(id) is var i and >= 0 ? i : list.Count;
+
+        // own ? 0 : the smallest place of the row's placements (GAMA 1, then each board in order from 2).
+        private static Expression<Func<T, int>> RankOf<T>(Expression<Func<T, bool>> own, IQueryable<CurriculumContentPlacement> placements, List<int> order)
+        {
+            var p = Expression.Parameter(typeof(CurriculumContentPlacement), "p");
+            Expression boardPlace = Expression.Constant(2 + order.Count);
+            for (var i = order.Count - 1; i >= 0; i--)
+            {
+                boardPlace = Expression.Condition(Expression.Equal(Expression.Property(p, nameof(CurriculumContentPlacement.SourceBoardId)), Expression.Constant(order[i])),
+                    Expression.Constant(2 + i), boardPlace);
+            }
+
+            Expression<Func<CurriculumContentPlacement, bool>> fromMaster = t => t.Source == CurriculumPlacementSource.Master;
+            var placeOf = Expression.Lambda<Func<CurriculumContentPlacement, int?>>(
+                Expression.Convert(Expression.Condition(new ParameterSwap(fromMaster.Parameters[0], p).Visit(fromMaster.Body), Expression.Constant(1), boardPlace), typeof(int?)), p);
+            var last = 2 + order.Count;
+            var linked = OnRank<T>(id => placements.Where(t => t.ContentId == id).Min(placeOf) ?? last, own.Parameters[0]);
+            return Expression.Lambda<Func<T, int>>(Expression.Condition(own.Body, Expression.Constant(0), linked), own.Parameters[0]);
+        }
+
+        // t => template(t.Id)
+        private static Expression<Func<T, bool>> OnId<T>(Expression<Func<long, bool>> template)
+        {
+            var content = Expression.Parameter(typeof(T), "t");
+            return Expression.Lambda<Func<T, bool>>(new ParameterSwap(template.Parameters[0], Expression.Property(content, "Id")).Visit(template.Body), content);
+        }
+
+        private static Expression OnRank<T>(Expression<Func<long, int>> template, ParameterExpression content) =>
+            new ParameterSwap(template.Parameters[0], Expression.Property(content, "Id")).Visit(template.Body);
+
+        private static Expression<Func<T, long>> IdOf<T>()
+        {
+            var content = Expression.Parameter(typeof(T), "t");
+            return Expression.Lambda<Func<T, long>>(Expression.Property(content, "Id"), content);
+        }
+
+        private static Expression<Func<T, bool>> Not<T>(Expression<Func<T, bool>> predicate) =>
+            Expression.Lambda<Func<T, bool>>(Expression.Not(predicate.Body), predicate.Parameters);
 
         /// <summary>A place filter's curriculum rows: the board, level and syllabus the request's old ids name. <c>None</c> when
         /// one it names doesn't exist (or a course is asked for: there are none), so nothing matches.</summary>
@@ -150,28 +257,6 @@ namespace GamaEdtech.Application.Service
             where T : class, Common.DataAccess.Entities.IEntity<T, int> =>
             legacyId is > 0 and <= int.MaxValue ? await uow.GetRepository<T, int>().GetManyQueryable(byLegacyId).Select(id).ToListAsync() : [];
 
-        /// <summary>A row's place in a linked list: 0 for the board's own, then 1, 2... for each group in order.</summary>
-        internal static Expression<Func<T, int>> Rank<T>(Expression<Func<T, bool>> own, IReadOnlyList<Expression<Func<T, bool>>> groups)
-        {
-            ArgumentNullException.ThrowIfNull(own);
-            ArgumentNullException.ThrowIfNull(groups);
-            var parameter = own.Parameters[0];
-            Expression body = Expression.Constant(groups.Count + 1);
-            for (var i = groups.Count - 1; i >= 0; i--)
-            {
-                body = Expression.Condition(Rebind(groups[i], parameter), Expression.Constant(i + 1), body);
-            }
-
-            return Expression.Lambda<Func<T, int>>(Expression.Condition(own.Body, Expression.Constant(0), body), parameter);
-        }
-
-        /// <summary>The rows of one rank.</summary>
-        internal static Expression<Func<T, bool>> RankIs<T>(Expression<Func<T, int>> rank, int value)
-        {
-            ArgumentNullException.ThrowIfNull(rank);
-            return Expression.Lambda<Func<T, bool>>(Expression.Equal(rank.Body, Expression.Constant(value)), rank.Parameters);
-        }
-
         /// <summary>Orders by rank first (when ranked), then by <paramref name="key"/>.</summary>
         internal static IOrderedQueryable<T> OrderFirst<T, TKey>(IQueryable<T> query, Expression<Func<T, int>>? rank, Expression<Func<T, TKey>> key, bool descending)
         {
@@ -185,23 +270,7 @@ namespace GamaEdtech.Application.Service
             return descending ? ranked.ThenByDescending(key) : ranked.ThenBy(key);
         }
 
-        /// <summary>The rows the board owns or any group brings in.</summary>
-        internal static Expression<Func<T, bool>> Any<T>(Expression<Func<T, bool>> own, IReadOnlyList<Expression<Func<T, bool>>> groups)
-        {
-            ArgumentNullException.ThrowIfNull(own);
-            ArgumentNullException.ThrowIfNull(groups);
-            var parameter = own.Parameters[0];
-            var body = groups.Aggregate(own.Body, (current, group) => Expression.OrElse(current, Rebind(group, parameter)));
-            return Expression.Lambda<Func<T, bool>>(body, parameter);
-        }
-
-        /// <summary>The source name of a rank (<see cref="Rank"/>): own, then each group's.</summary>
-        internal static string Source(Plan plan, int rank) => rank == 0 || rank > plan.Groups.Count ? CurriculumLinkSource.Own : plan.Groups[rank - 1].LinkSource;
-
-        private static Expression Rebind<T>(Expression<Func<T, bool>> lambda, ParameterExpression parameter) =>
-            new ParameterSwap(lambda.Parameters[0], parameter).Visit(lambda.Body);
-
-        private sealed class ParameterSwap(ParameterExpression from, ParameterExpression to) : ExpressionVisitor
+        private sealed class ParameterSwap(ParameterExpression from, Expression to) : ExpressionVisitor
         {
             protected override Expression VisitParameter(ParameterExpression node) => node == from ? to : base.VisitParameter(node);
         }
