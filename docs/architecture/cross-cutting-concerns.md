@@ -313,3 +313,14 @@ use gama-api's `title_url`, `PastPaperOutput.TitleUrl`, which their pages redire
 `/sitemap/...` and `robots.txt` lists them; until the website switches, its `/sitemap/paper`, `/sitemap/exam` and
 `/sitemap/tutorial` still proxy gama-api's own files, which don't list content made here.
 
+Since 2026-12-04 the search's lists are in it too (`SearchSiteMapHandler`, `sitemap-search{n}.xml`). The website's search
+URL names a list by type and curriculum, `/search/{type}/{board}/{level}/{subject}` (type `paper`, `study-materials`,
+`exam` or `tutorial`, then the board's, level's and subject's slugs), and for a subject's past papers
+`/{year}` or `/{year}-{session}` (`/search/paper/cambridge/igcse/0625-physics/2024-may-june`); every other filter stays
+in the query and is not a page of its own (the website's canonical drops it). A list is in the sitemap only when it has
+content of its own (a published paper, a public exam, a confirmed tutorial on that subject); a list's linked content from
+other boards doesn't count. A session's URL name comes from the month papers store (`EduMonth` 6 is `may-june`,
+11 `oct-nov`, 3 `feb-march`, others the month's name): `SearchSessionSlugs`, which must stay the same as the website's
+`SEARCH_SESSION_SLUGS` (`utils/searchPath.ts`). The URLs use the slugs the admin sets on boards, levels and syllabi, so
+changing a slug moves the list's URL: the website redirects (301) an unknown slug to the nearest list it can find.
+

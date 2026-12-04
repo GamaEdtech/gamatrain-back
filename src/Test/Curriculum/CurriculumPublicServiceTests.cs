@@ -95,6 +95,32 @@ namespace GamaEdtech.Test.Curriculum
         }
 
         [Fact]
+        public async Task AChangedSlugStillFindsItsPageAndChangingItBackForgetsIt()
+        {
+            Rename<CurriculumBoard>(1, "cie");
+            Rename<CurriculumSyllabus>(1, "0625-physics-igcse");
+
+            var boards = (await Service().GetBoardsAsync()).Data!.Data!;
+            Assert.Equal(["cambridge"], boards.Single(t => t.Id == 1).PreviousSlugs);
+            Assert.Null(boards.Single(t => t.Id == 2).PreviousSlugs);
+            Assert.Equal(["0625-physics"], (await Service().GetTypeListAsync("lesson", 22)).Data!.Data!.Single().PreviousSlugs);
+
+            // An old URL finds the same page, which answers with the current slugs (the website redirects to them).
+            var landing = (await Service().GetLandingAsync("cambridge", "igcse", "0625-physics")).Data!.Data!;
+            Assert.Equal(("cie", "igcse", "0625-physics-igcse"), (landing.Board.Slug, landing.Level!.Slug, landing.Subject!.Slug));
+
+            // Back to a slug it had: that one is current again, the one it leaves is the earlier one now.
+            Rename<CurriculumBoard>(1, "cambridge");
+            Assert.Equal(["cie"], (await Service().GetBoardsAsync()).Data!.Data!.Single(t => t.Id == 1).PreviousSlugs);
+            Assert.Equal(2, context.Set<CurriculumSlugHistory>().Count());
+
+            // A board's current slug wins over another board's earlier one.
+            Rename<CurriculumBoard>(2, "cie");
+            Assert.Equal("GAMA", (await Service().GetLandingAsync("cie", null, null)).Data!.Data!.Board.Name);
+            Assert.Equal("Cambridge", (await Service().GetLandingAsync("cambridge", null, null)).Data!.Data!.Board.Name);
+        }
+
+        [Fact]
         public async Task ListsFollowTheBoardsTabScopeThroughGama()
         {
             // A tutorial on GAMA's topic is in Cambridge's topic's list, as GAMA's, from the stored rows.
@@ -133,6 +159,16 @@ namespace GamaEdtech.Test.Curriculum
             var topics = (await Service().GetTypeListAsync("topic", 2195)).Data!.Data!;
             Assert.Equal([10, 11, 12, 13, 14], topics.Select(t => t.LegacyId!.Value));
             Assert.True(topics[0].IsUnit);
+        }
+
+        // Saved through the context, as the admin's save is: the save hook keeps the earlier slug.
+        private void Rename<T>(int id, string slug)
+            where T : class
+        {
+            var entity = context.Set<T>().Find(id)!;
+            context.Entry(entity).Property("Slug").CurrentValue = slug;
+            _ = context.SaveChanges();
+            context.ChangeTracker.Clear();
         }
 
         private CurriculumPublicService Service()
