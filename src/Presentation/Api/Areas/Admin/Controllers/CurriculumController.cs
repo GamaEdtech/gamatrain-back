@@ -24,7 +24,8 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
     [ApiVersion("1.0")]
     [Permission(Roles = [nameof(Role.Admin)])]
     [DelegablePermission]
-    public class CurriculumController(Lazy<ILogger<CurriculumController>> logger, Lazy<ICurriculumAdminService> adminService, Lazy<ICurriculumService> curriculumService)
+    public class CurriculumController(Lazy<ILogger<CurriculumController>> logger, Lazy<ICurriculumAdminService> adminService, Lazy<ICurriculumService> curriculumService,
+        Lazy<ICurriculumBoardLogoService> boardLogoService)
         : ApiControllerBase<CurriculumController>(logger)
     {
         #region Boards
@@ -55,6 +56,18 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
         [HttpPut("boards/order"), Produces<ApiResponse<bool>>()]
         public Task<IActionResult<bool>> ReorderBoards([NotNull, FromBody] IReadOnlyList<int> request) =>
             AnswerAsync(() => adminService.Value.ReorderBoardsAsync(request, User.UserId()));
+
+        /// <summary>Sets a board's logo: a JPG, PNG or WebP of at most 2 MB, resized to at most 256 pixels a side and stored as
+        /// WebP. Answers the logo's address, which is also the board's <c>logo</c> from then on.</summary>
+        [HttpPost("boards/{id:int}/logo"), Produces<ApiResponse<Uri>>()]
+        [RequestSizeLimit(ICurriculumBoardLogoService.MaxBytes + (256 * 1024))]
+        [RequestFormLimits(MultipartBodyLengthLimit = ICurriculumBoardLogoService.MaxBytes + (256 * 1024))]
+        public Task<IActionResult<Uri>> UploadBoardLogo([FromRoute] int id, [NotNull] IFormFile file) => AnswerAsync(async () =>
+        {
+            using MemoryStream content = new();
+            await file.CopyToAsync(content);
+            return await boardLogoService.Value.UploadAsync(id, content.ToArray(), User.UserId());
+        });
 
         /// <summary>Removes a board added here that nothing points at.</summary>
         [HttpDelete("boards/{id:int}"), Produces<ApiResponse<bool>>()]
