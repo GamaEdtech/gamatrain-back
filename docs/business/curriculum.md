@@ -289,3 +289,13 @@ once, first to last, and renumbers `ListOrder` 0, 1, 2... (and the boards' looku
 or naming one twice is refused. Previews: `boards/{id}/panel` (the
 filter panel as visitors will see it; years and counts come with the papers in phase 3), `boards/{id}/linked-topics/{topicId}?tab=`,
 `seo-preview`.
+
+### Board logos
+
+`POST boards/{id}/logo` (since 2026-12-04, multipart `file`) sets a board's logo: a JPG, PNG or WebP of at most 2 MB, by
+its content (an SVG or GIF is refused: an SVG can carry a script). It is resized to at most 256 pixels a side (never
+enlarged), stored as the smaller of lossless and quality-90 WebP (about 5-20 KB) in the public `BoardLogo` container,
+and the board's `Logo` becomes its address. The board bot uploads one for each board it creates; an admin can replace
+it. The older boards' `Logo` is still the website's own `/images/boards/{icon}.svg`, which the website shows as before. A
+replaced logo's file stays in storage (add-only, like editor images). The delegated permission is per endpoint, so the
+bot's account needs this one granted too.

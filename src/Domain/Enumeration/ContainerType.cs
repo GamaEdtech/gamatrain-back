@@ -45,6 +45,10 @@ namespace GamaEdtech.Domain.Enumeration
         [Display]
         public static readonly ContainerType ExamImage = new(nameof(ExamImage), 10);
 
+        /// <summary>Board logos uploaded in the admin (or by the board bot), resized and stored as WebP. Public.</summary>
+        [Display]
+        public static readonly ContainerType BoardLogo = new(nameof(BoardLogo), 11);
+
         // Built once from the declared members, so a copy made by model binding or JSON (which only sets the value)
         // answers the same as the member it stands for.
         private static readonly Lazy<HashSet<byte>> PrivateValues = new(() =>
