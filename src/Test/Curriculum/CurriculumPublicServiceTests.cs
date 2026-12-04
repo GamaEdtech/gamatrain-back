@@ -97,21 +97,31 @@ namespace GamaEdtech.Test.Curriculum
         [Fact]
         public async Task ListsFollowTheBoardsTabScopeThroughGama()
         {
-            var uow = serviceProvider.GetRequiredService<IUnitOfWorkProvider>().CreateUnitOfWork();
-            var tutorials = await CurriculumLinking.PlanAsync(uow, CurriculumContentTab.Tutorials, null, null, null, 11);
-            var gamaTopic = context.Set<CurriculumTopic>().Single(t => t.LegacyId == 21).Id;
-            Assert.Equal([(CurriculumLinkSource.Master, gamaTopic)], tutorials!.Groups.SelectMany(t => t.TopicIds.Select(k => (t.LinkSource, k))));
-
-            // Past papers follow the links too by default (since 2026-12-04).
-            var papers = await CurriculumLinking.PlanAsync(uow, CurriculumContentTab.PastPapers, null, null, null, 11);
-            Assert.Equal(tutorials.Groups.SelectMany(t => t.TopicIds), papers!.Groups.SelectMany(t => t.TopicIds));
-
-            // The lesson tree puts GAMA's tutorials under Cambridge's chapter.
+            // A tutorial on GAMA's topic is in Cambridge's topic's list, as GAMA's, from the stored rows.
             _ = context.Set<Tutorial>().Add(new Tutorial { Id = 900, Title = "Motion explained", TopicsInput = new("21"), Status = TutorialStatus.Confirmed, CreationDate = DateTimeOffset.UtcNow });
             _ = await context.SaveChangesAsync();
+            var uow = serviceProvider.GetRequiredService<IUnitOfWorkProvider>().CreateUnitOfWork();
+            var place = await CurriculumLinking.PlaceAsync(uow, null, null, null, null);
+            var tutorials = await CurriculumLinking.LinkAsync(uow, uow.GetRepository<Tutorial>().GetManyQueryable(), CurriculumContentKind.Tutorial,
+                CurriculumContentTab.Tutorials, place, 11, t => true);
+            Assert.True(tutorials.IsLinked);
+            Assert.Equal([900L], tutorials.Query.Select(t => t.Id).ToList());
+            var ranks = await tutorials.RanksAsync();
+            Assert.Equal(CurriculumLinkSource.Master, CurriculumLinking.Linked<Tutorial>.Source(ranks[900]));
+            Assert.Equal(1, tutorials.Query.Select(tutorials.Rank!).Single());
+
+            // The lesson tree puts GAMA's tutorials under Cambridge's chapter.
             var tree = (await Service().GetLessonTreeAsync(2195)).Data!.Data!;
             var chapter = tree["list"]![0]!["chapters"]![0]!;
             Assert.Equal("900", (string?)chapter["tutorials"]![0]!["id"]);
+
+            // A board's own scope leaves it out.
+            var board = context.Set<CurriculumBoard>().Single(t => t.LegacyId == 6627);
+            _ = context.Add(new CurriculumBoardTab { BoardId = board.Id, Tab = CurriculumContentTab.Tutorials, Scope = CurriculumLinkScope.Own });
+            _ = await context.SaveChangesAsync();
+            var own = await CurriculumLinking.LinkAsync(uow, uow.GetRepository<Tutorial>().GetManyQueryable(), CurriculumContentKind.Tutorial,
+                CurriculumContentTab.Tutorials, place, 11, t => true);
+            Assert.Empty(own.Query.ToList());
         }
 
         [Fact]
@@ -124,19 +134,6 @@ namespace GamaEdtech.Test.Curriculum
             Assert.Equal([10, 11, 12, 13, 14], topics.Select(t => t.LegacyId!.Value));
             Assert.True(topics[0].IsUnit);
         }
-
-        [Fact]
-        public void RanksPutTheBoardsOwnFirstThenEachGroup()
-        {
-            System.Linq.Expressions.Expression<Func<int, bool>> own = t => t < 10;
-            var rank = CurriculumLinking.Rank(own, [t => t >= 10 && t < 20, t => t >= 20]).Compile();
-            Assert.Equal([0, 1, 2, 0], RankSamples.Select(rank));
-            var any = CurriculumLinking.Any(own, [t => t == 50]).Compile();
-            Assert.Equal([true, true, false], AnySamples.Select(any));
-        }
-
-        private static readonly int[] RankSamples = [5, 15, 25, 9];
-        private static readonly int[] AnySamples = [1, 50, 30];
 
         private CurriculumPublicService Service()
         {

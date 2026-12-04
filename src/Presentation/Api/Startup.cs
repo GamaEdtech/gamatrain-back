@@ -256,6 +256,8 @@
             RecurringJob.RemoveIfExists("SyncCoreBoards");
             RecurringJob.AddOrUpdate<IIdentityService>("UpdateOrphanUsers", t => t.UpdateOrphanUsersAsync(), Cron.Daily(0, 25));
             RecurringJob.AddOrUpdate<IGlobalService>("GenerateSiteMap", t => t.GenerateSiteMapAsync(), Cron.Daily(0, 30));
+            // The linked lists' rows (docs/business/curriculum.md, "Linked lists"): the save hook keeps them current, this repairs a miss.
+            RecurringJob.AddOrUpdate<ICurriculumAdminService>("SyncCurriculumPlacements", t => t.SyncContentPlacementsAsync(), Cron.Daily(0, 50));
             RecurringJob.AddOrUpdate<IPostService>("UpdatePostCommentReactions", t => t.UpdatePostCommentReactionsAsync(null), Cron.Daily(0, 35));
             RecurringJob.AddOrUpdate<ISubscriptionQuotaService>("ExpireOverdueSubscriptions", t => t.ExpireOverdueSubscriptionsAsync(), Cron.Daily(0, 40));
             // Safety net for the checkout webhook: completes checkouts that were paid but never confirmed.

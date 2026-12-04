@@ -11,7 +11,6 @@ namespace GamaEdtech.Application.Service
     using GamaEdtech.Common.DataAccess.UnitOfWork;
     using GamaEdtech.Common.Service;
     using GamaEdtech.Data.Dto.Taxonomy;
-    using GamaEdtech.Data.Dto.Curriculum;
     using GamaEdtech.Domain.Entity;
     using GamaEdtech.Domain.Entity.Identity;
     using GamaEdtech.Domain.Enumeration;
@@ -217,21 +216,20 @@ namespace GamaEdtech.Application.Service
                 var page = Number(search, "page") is long p2 and > 0 ? p2 : 1;
 
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
-                CurriculumLinking.Plan? plan = null;
-                System.Linq.Expressions.Expression<Func<Tutorial, int>>? rank = null;
-                var tutorials = await FilterAsync(uow, search, (p, r) => (plan, rank) = (p, r));
+                var linked = await FilterAsync(uow, search);
+                var tutorials = linked.Query;
                 var total = await tutorials.CountAsync();
-                var list = await Sorted(tutorials, search.GetValueOrDefault("sortby"), rank).Skip((int)((page - 1) * perPage)).Take(perPage).ToListAsync();
-                var sources = plan is null || rank is null ? null : await SourcesAsync(tutorials, list, plan, rank);
+                var list = await Sorted(tutorials, search.GetValueOrDefault("sortby"), linked.Rank).Skip((int)((page - 1) * perPage)).Take(perPage).ToListAsync();
+                var ranks = await linked.RanksAsync([.. list.Select(t => t.Id)]);
                 var context = await LoadContextAsync(uow, list);
 
                 JsonArray items = [];
                 foreach (var tutorial in list)
                 {
                     var item = SearchItem(tutorial, context);
-                    if (sources is not null)
+                    if (linked.IsLinked)
                     {
-                        item["link_source"] = sources.GetValueOrDefault(tutorial.Id, CurriculumLinkSource.Own);
+                        item["link_source"] = CurriculumLinking.Linked<Tutorial>.Source(ranks.GetValueOrDefault(tutorial.Id));
                     }
 
                     items.Add(item);
@@ -249,8 +247,7 @@ namespace GamaEdtech.Application.Service
         /// <summary>Published tutorials matching gama-api's search filters: a topic (with its linked topics), else the
         /// subject, else the board, course and grade (each with the topics imported into it); and, as this backend adds, a
         /// title search (the title, description or keywords contain it).</summary>
-        private static async Task<IQueryable<Tutorial>> FilterAsync(IUnitOfWork uow, Dictionary<string, string?> search,
-            Action<CurriculumLinking.Plan, System.Linq.Expressions.Expression<Func<Tutorial, int>>>? ranked = null)
+        private static async Task<CurriculumLinking.Linked<Tutorial>> FilterAsync(IUnitOfWork uow, Dictionary<string, string?> search)
         {
             var query = uow.GetRepository<Tutorial>().GetManyQueryable(t => t.Status == TutorialStatus.Confirmed);
 
@@ -275,17 +272,7 @@ namespace GamaEdtech.Application.Service
                 { Syllabus: int syllabus } => t => t.CurriculumSyllabusId == syllabus,
                 _ => t => (place.Board == null || t.CurriculumBoardId == place.Board) && (place.Level == null || t.CurriculumQualificationId == place.Level),
             };
-            var topics = uow.GetRepository<Domain.Entity.Curriculum.CurriculumContentTopic>().GetManyQueryable();
-            if (place.None || await CurriculumLinking.PlanAsync(uow, CurriculumContentTab.Tutorials, sectionId, gradeId, lessonId, topicId) is not { } plan)
-            {
-                // A topic the curriculum doesn't know tags nothing.
-                return query.Where(topicId is null ? ownPlace : t => false);
-            }
-
-            var ownRows = topicId is null ? ownPlace : TopicMatching.OnTopics<Tutorial>(topics, CurriculumContentKind.Tutorial, plan.OwnTopicIds);
-            List<System.Linq.Expressions.Expression<Func<Tutorial, bool>>> groups = [.. plan.Groups.Select(t => TopicMatching.OnTopics<Tutorial>(topics, CurriculumContentKind.Tutorial, t.TopicIds))];
-            ranked?.Invoke(plan, CurriculumLinking.Rank(ownRows, groups));
-            return query.Where(CurriculumLinking.Any(ownRows, groups));
+            return await CurriculumLinking.LinkAsync(uow, query, CurriculumContentKind.Tutorial, CurriculumContentTab.Tutorials, place, topicId, ownPlace);
         }
 
         /// <summary>gama-api's tutorial order (<c>Tutorial_model::orders</c>): newest change first unless asked otherwise.</summary>
@@ -299,23 +286,6 @@ namespace GamaEdtech.Application.Service
             "topic" or "topicAsc" => CurriculumLinking.OrderFirst(query, rank, t => t.TopicOrder, false).ThenBy(t => t.Id),
             _ => CurriculumLinking.OrderFirst(query, rank, t => t.LastModifyDate, true).ThenByDescending(t => t.Id),
         };
-
-        // Each listed tutorial's group, for the website's labels.
-        private static async Task<Dictionary<long, string>> SourcesAsync(IQueryable<Tutorial> query, List<Tutorial> page, CurriculumLinking.Plan plan,
-            System.Linq.Expressions.Expression<Func<Tutorial, int>> rank)
-        {
-            List<long> ids = [.. page.Select(t => t.Id)];
-            Dictionary<long, string> sources = [];
-            for (var r = 1; r <= plan.Groups.Count; r++)
-            {
-                foreach (var id in await query.Where(t => ids.Contains(t.Id)).Where(CurriculumLinking.RankIs(rank, r)).Select(t => t.Id).ToListAsync())
-                {
-                    sources[id] = CurriculumLinking.Source(plan, r);
-                }
-            }
-
-            return sources;
-        }
 
         /// <summary>Up to 20 published tutorials of each topic (gama-api's <c>getListByTopic</c>, newest change first).</summary>
         private static async Task<Dictionary<long, List<(long Id, string? Title)>>> TutorialsByTopicAsync(IUnitOfWork uow, IEnumerable<long> topicIds)

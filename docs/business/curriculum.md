@@ -70,10 +70,37 @@ Decided 2026-11-28 (`CurriculumLinkRules`):
 - The **order** is always own, GAMA, then the other boards: first those in the board's `CurriculumBoardLinkOrders`, then
   the rest by their list order.
 - **Matching** (since 2026-12-02): a list's own place is matched on the content's curriculum keys (syllabus, else board and
-  level) and its topics and linked topics through `CurriculumContentTopics` (`TopicMatching.OnTopics`); paper type and
-  variant filters by the curriculum rows of that old id. The API still takes old ids; they are translated once per request.
+  level), a topic's on its topics (the topic and its chapters) through `CurriculumContentTopics`; paper type and variant
+  filters by the curriculum rows of that old id. The API still takes old ids; they are translated once per request. What
+  the links bring in is read from `CurriculumContentPlacements` (since 2026-12-04, see "Linked lists" below).
 - Each group carries its `source` (`own`, `gama`, `otherBoard`), so the website shows "From GAMA" and "Same topic in
   other boards" without knowing any board. A unit's list includes its chapters. The lesson tree follows the tutorials tab.
+
+## Linked lists
+
+What a topic's exact links bring into a list is **stored**, not worked out per request (since 2026-12-04). Until then each
+list request resolved the links into lists of hundreds of topic ids and matched content with one `EXISTS` per group,
+`OR`ed with the board's own rows; on production a Cambridge past papers count averaged 75 s (up to 289 s, 3.5M reads), and
+a list ran that count, the list and one query per group. Cambridge's past papers tab was set to `Own` as a stopgap.
+
+- **`CurriculumContentPlacements`**: one row per (content, the topic whose list shows it, the GAMA topic the link goes
+  through, source, source board), past papers, tutorials and exams only (exam questions are never listed by board). For a
+  GAMA topic M and the topics exactly linked to it: content on M is in each linked topic's list as `Master`; content on a
+  linked topic Y is in M's list and in the lists of the other linked topics of another board than Y's, as `OtherBoard`
+  (`CurriculumPlacementSync.Build`, the same rules as `CurriculumLinkRules.Resolve`). The board's own content is **not**
+  stored: it is found on the content's own keys or topics. Each row also keeps its view topic's board, so a whole board's
+  list needs no topic join. About 3,900 rows on production (2026-12-04).
+- **Reading** (`CurriculumLinking.LinkAsync`): the list is the board's own rows `UNION ALL` the rows the placements bring
+  in that are not own, so each half uses its index (an `OR` made SQL Server read every paper); the SQL has a few fixed
+  parameters, never a list of ids. The tab's scope picks the sources (`Own`: none; `OwnAndMaster`: `Master`, or for GAMA
+  `OtherBoard`; `All`: both). The order (own 0, GAMA 1, then each other board from 2 in the board's order) is worked out
+  per request; the labels of a page come from one query (`RanksAsync`).
+- **Kept current** by the save hook (`CurriculumPlacements`, after `CurriculumKeys` in `ApplicationDBContext.SaveChanges`):
+  the rows of the content whose topics a save wrote, of the GAMA topics whose links it added, removed or changed, of the
+  GAMA topics a moved topic is linked to, and all of them when a board becomes or stops being GAMA or a level or syllabus
+  moves. A daily Hangfire job (`SyncCurriculumPlacements`, 00:50, `ICurriculumAdminService.SyncContentPlacementsAsync`)
+  rebuilds anything that differs and logs a warning when it had to: a link or content topic written outside the context
+  (raw SQL, `ExecuteUpdate`) is only picked up by it. The migration fills the table (about 0.1 s on production).
 
 ## SEO titles and descriptions
 
@@ -136,10 +163,10 @@ switch either; they still count as "left out" in the content part of the check.
 ## Reading the model (phase 3)
 
 - **Content lists** (`search` past papers, study materials, Exam Hub and tutorials tabs, `search/papers`): the search marks the query it sends to the native sources (`CurriculumLinking.Flag`, never taken from a visitor), and they
-  take their topic links from the model (`CurriculumLinking.PlanAsync`): one hop through GAMA, exact links, the board's
-  tab scope, a unit with its chapters. Rows are ranked own → GAMA → each other board, then in the list's order, and
-  each item carries `link_source` (`own`, `gama`, `otherBoard`) for the website's labels. Content still holds the lookup
-  ids, so the model is joined through each row's `LegacyId`.
+  take their topic links from the model (`CurriculumLinking.LinkAsync`, reading `CurriculumContentPlacements`, see
+  "Linked lists"): one hop through GAMA, exact links, the board's tab scope, a unit with its chapters. Rows are ranked own
+  → GAMA → each other board, then in the list's order, and each item carries `link_source` (`own`, `gama`, `otherBoard`)
+  for the website's labels. The request's old ids are translated to curriculum rows once.
 - **Public read API** `api/v1/curriculum/...` (anonymous, cached five minutes). Every answer is
   `{ native, data }`; `native` is always true since 2026-12-01 (it was the website's switch).
 

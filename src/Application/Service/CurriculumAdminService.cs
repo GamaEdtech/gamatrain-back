@@ -999,6 +999,32 @@ namespace GamaEdtech.Application.Service
             return places;
         }
 
+        public Task<ResultData<int>> SyncContentPlacementsAsync() => RunAsync(async uow =>
+        {
+            var placements = uow.GetRepository<CurriculumContentPlacement, long>();
+            var (add, remove) = CurriculumPlacementSync.Diff(new(
+                uow.GetRepository<CurriculumTopicLink, int>().GetManyQueryable(),
+                uow.GetRepository<CurriculumTopic, int>().GetManyQueryable(),
+                uow.GetRepository<CurriculumSyllabus, int>().GetManyQueryable(),
+                uow.GetRepository<CurriculumQualification, int>().GetManyQueryable(),
+                uow.GetRepository<CurriculumContentTopic, long>().GetManyQueryable(),
+                placements.GetManyQueryable(tracking: true)), CurriculumPlacementScope.Everything);
+            if (add.Count + remove.Count == 0)
+            {
+                return new ResultData<int>(OperationResult.Succeeded) { Data = 0 };
+            }
+
+            foreach (var row in remove)
+            {
+                placements.Remove(row);
+            }
+
+            placements.AddRange(add);
+            _ = await uow.SaveChangesAsync();
+            Logger.Value.LogWarning("Curriculum placements repaired: {Added} added, {Removed} removed", add.Count, remove.Count);
+            return new ResultData<int>(OperationResult.Succeeded) { Data = add.Count + remove.Count };
+        });
+
         private async Task<ResultData<T>> RunAsync<T>(Func<IUnitOfWork, Task<ResultData<T>>> action)
         {
             try

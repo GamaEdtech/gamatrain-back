@@ -13,7 +13,6 @@ namespace GamaEdtech.Application.Service
     using GamaEdtech.Data.Dto.Game;
     using GamaEdtech.Data.Dto.Identity;
     using GamaEdtech.Data.Dto.Provider.Core;
-    using GamaEdtech.Data.Dto.Curriculum;
     using GamaEdtech.Domain.Entity;
     using GamaEdtech.Domain.Entity.Identity;
     using GamaEdtech.Domain.Enumeration;
@@ -303,26 +302,14 @@ namespace GamaEdtech.Application.Service
                 var page = Number(search, "page") is long p2 and > 0 ? p2 : 1;
 
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
-                CurriculumLinking.Plan? plan = null;
-                System.Linq.Expressions.Expression<Func<Exam, int>>? rank = null;
-                var exams = await FilterAsync(uow, search, (p, r) => (plan, rank) = (p, r));
+                var linked = await FilterAsync(uow, search);
+                var exams = linked.Query;
                 var total = await exams.CountAsync();
                 // gama-api's English search always sorts by the exam's year and month, then the latest change (a linked list
                 // by its groups first: own, GAMA, the other boards).
-                var list = await CurriculumLinking.OrderFirst(exams, rank, t => t.EduYear, true).ThenByDescending(t => t.EduMonth).ThenByDescending(t => t.LastModifyDate).ThenByDescending(t => t.Id)
+                var list = await CurriculumLinking.OrderFirst(exams, linked.Rank, t => t.EduYear, true).ThenByDescending(t => t.EduMonth).ThenByDescending(t => t.LastModifyDate).ThenByDescending(t => t.Id)
                     .Skip((int)((page - 1) * perPage)).Take(perPage).ToListAsync();
-                Dictionary<long, string> sources = [];
-                if (plan is not null && rank is not null)
-                {
-                    List<long> ids = [.. list.Select(t => t.Id)];
-                    for (var r = 1; r <= plan.Groups.Count; r++)
-                    {
-                        foreach (var id in await exams.Where(t => ids.Contains(t.Id)).Where(CurriculumLinking.RankIs(rank, r)).Select(t => t.Id).ToListAsync())
-                        {
-                            sources[id] = CurriculumLinking.Source(plan, r);
-                        }
-                    }
-                }
+                var ranks = await linked.RanksAsync([.. list.Select(t => t.Id)]);
                 var context = await LoadContextAsync(uow, list);
                 return new(OperationResult.Succeeded)
                 {
@@ -332,9 +319,9 @@ namespace GamaEdtech.Application.Service
                         ["list"] = new JsonArray([.. list.Select(t =>
                         {
                             var item = SearchItem(t, context);
-                            if (plan is not null)
+                            if (linked.IsLinked)
                             {
-                                item["link_source"] = sources.GetValueOrDefault(t.Id, CurriculumLinkSource.Own);
+                                item["link_source"] = CurriculumLinking.Linked<Exam>.Source(ranks.GetValueOrDefault(t.Id));
                             }
 
                             return (JsonNode)item;
@@ -729,8 +716,7 @@ namespace GamaEdtech.Application.Service
         /// <summary>gama-api's search filters for exams: published, not deleted; a topic (with its linked topics), else the subject
         /// or the board, course and grade (each with the topics imported into it); the title, exam type, kind, date status and a
         /// question it holds.</summary>
-        private static async Task<IQueryable<Exam>> FilterAsync(IUnitOfWork uow, Dictionary<string, string?> search,
-            Action<CurriculumLinking.Plan, System.Linq.Expressions.Expression<Func<Exam, int>>>? ranked = null)
+        private static async Task<CurriculumLinking.Linked<Exam>> FilterAsync(IUnitOfWork uow, Dictionary<string, string?> search)
         {
             var query = uow.GetRepository<Exam>().GetManyQueryable(t => t.Status == 1 && !t.IsDeleted);
             if (search.GetValueOrDefault("title") is { Length: > 0 } title)
@@ -786,17 +772,7 @@ namespace GamaEdtech.Application.Service
                 { Syllabus: int syllabus } => t => t.CurriculumSyllabusId == syllabus,
                 _ => t => (place.Board == null || t.CurriculumBoardId == place.Board) && (place.Level == null || t.CurriculumQualificationId == place.Level),
             };
-            var topics = uow.GetRepository<Domain.Entity.Curriculum.CurriculumContentTopic>().GetManyQueryable();
-            if (place.None || await CurriculumLinking.PlanAsync(uow, CurriculumContentTab.Exams, sectionId, gradeId, lessonId, topicId) is not { } plan)
-            {
-                // A topic the curriculum doesn't know tags nothing.
-                return query.Where(topicId is null ? ownPlace : t => false);
-            }
-
-            var ownRows = topicId is null ? ownPlace : TopicMatching.OnTopics<Exam>(topics, CurriculumContentKind.Exam, plan.OwnTopicIds);
-            List<System.Linq.Expressions.Expression<Func<Exam, bool>>> groups = [.. plan.Groups.Select(t => TopicMatching.OnTopics<Exam>(topics, CurriculumContentKind.Exam, t.TopicIds))];
-            ranked?.Invoke(plan, CurriculumLinking.Rank(ownRows, groups));
-            return query.Where(CurriculumLinking.Any(ownRows, groups));
+            return await CurriculumLinking.LinkAsync(uow, query, CurriculumContentKind.Exam, CurriculumContentTab.Exams, place, topicId, ownPlace);
         }
 
         private void AddOwner(JsonObject data, Exam exam, Context context)
