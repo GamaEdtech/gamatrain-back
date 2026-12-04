@@ -250,8 +250,14 @@ namespace GamaEdtech.Domain.Entity
             _ = builder.HasOne(t => t.OwnerUser).WithMany().HasForeignKey(t => t.OwnerUserId).OnDelete(DeleteBehavior.NoAction);
             _ = builder.HasOne(t => t.DisplayOwnerUser).WithMany().HasForeignKey(t => t.DisplayOwnerUserId).OnDelete(DeleteBehavior.NoAction);
 
-            // The lists: by board and level (the syllabus has its own index), by owner; the default sort is newest first.
-            _ = builder.HasIndex(t => new { t.CurriculumBoardId, t.CurriculumQualificationId, t.Status, t.IsDeleted });
+            // The lists: by board and level (the syllabus has its own index), by owner; the default sort is newest first. The
+            // board index carries what a list reads of every matching paper (its type for study materials, its sort keys), so a
+            // whole board's list (tens of thousands of papers) never reads the papers themselves.
+            _ = builder.HasIndex(t => new { t.CurriculumBoardId, t.CurriculumQualificationId, t.Status, t.IsDeleted }).HasAnnotation("SqlServer:Include", new[]
+            {
+                nameof(IsPaper), nameof(CurriculumSyllabusId), nameof(EduYear), nameof(EduMonth), nameof(CurriculumPaperId), nameof(CurriculumResourceTypeId),
+                nameof(CurriculumVariantOptionId), nameof(RefereeScore), nameof(ViewCount), nameof(DownloadCount), nameof(LastModifyDate),
+            });
             _ = builder.HasIndex(t => new { t.OwnerUserId, t.Status });
             _ = builder.HasIndex(t => t.CoreOwnerId);
             _ = builder.HasIndex(t => t.CreationDate);

@@ -51,6 +51,11 @@ namespace GamaEdtech.Application.Interface
         /// <summary>The links of a topic (a GAMA topic's to every board, another board's to GAMA).</summary>
         Task<ResultData<IReadOnlyList<CurriculumTopicLinkDto>>> GetTopicLinksAsync(int topicId);
         Task<ResultData<int>> AddTopicLinkAsync([NotNull] CurriculumTopicLinkAddDto link);
+
+        /// <summary>The daily check of the linked lists' rows (<c>CurriculumContentPlacements</c>): rebuilds any that differ
+        /// from what the links and content topics give (the save hook keeps them current; this repairs a write it missed).
+        /// Answers how many rows it added and removed.</summary>
+        Task<ResultData<int>> SyncContentPlacementsAsync();
         Task<ResultData<bool>> DeleteTopicLinkAsync(int id);
 
         /// <summary>The default SEO templates (<paramref name="boardId"/> null) or a board's own.</summary>
