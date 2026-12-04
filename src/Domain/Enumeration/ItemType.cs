@@ -28,6 +28,10 @@
         [Display]
         public static readonly ItemType Board = new(nameof(Board), 6, "boards");
 
+        /// <summary>The search's lists by type and curriculum (<c>/search/paper/cambridge/igcse/0625-physics/2024-may-june</c>), since 2026-12-04.</summary>
+        [Display]
+        public static readonly ItemType Search = new(nameof(Search), 7, "search");
+
         public string Identifier { get; }
 
         public ItemType()

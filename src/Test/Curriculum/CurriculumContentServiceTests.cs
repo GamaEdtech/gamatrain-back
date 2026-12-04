@@ -92,6 +92,25 @@ namespace GamaEdtech.Test.Curriculum
         }
 
         [Fact]
+        public void SearchListsReachTheSitemap()
+        {
+            // The seed's published Physics paper (May/June 2023) gives its board's, level's and subject's paper lists, and its
+            // subject's year and session pages; the pending worksheet gives no study materials list.
+            var uow = serviceProvider.GetRequiredService<IUnitOfWorkProvider>().CreateUnitOfWork();
+            var handler = new SearchSiteMapHandler();
+            var items = handler.GetSiteMapData(uow).ToList();
+            List<string> urls = [.. items.Select(t => handler.Slug(t.Path2) is { } last ? $"{t.Path1}/{last}" : t.Path1!).Order()];
+            Assert.Equal([
+                "paper/cambridge",
+                "paper/cambridge/igcse",
+                "paper/cambridge/igcse/0625-physics",
+                "paper/cambridge/igcse/0625-physics/2023",
+                "paper/cambridge/igcse/0625-physics/2023-may-june",
+            ], urls);
+            Assert.Equal(items.Count, items.Select(t => t.Id).Distinct().Count());
+        }
+
+        [Fact]
         public void TheStatusSaysTheCurriculumIsOn()
         {
             var status = Service().GetStatus();
