@@ -17,7 +17,7 @@ Tutorials (gama-api's `dars`, "درسنامه") are served and edited from this 
 
 Decisions (2026-11-17): editors are admins and anyone granted the permission (delegable, like the posts); the search
 is a title and keyword search (gama-api's Elasticsearch ranking is not reproduced); keyword generation and any AI help
-use this backend's own AI provider; bookmarks are not part of this move (the tutorial page's bookmark icon does nothing).
+use this backend's own AI provider; bookmarks are not part of this move (the tutorial page's bookmark icon does nothing; since 2026-12-05 bookmarks live here for papers and exams only, see `docs/business/support-and-social.md`, "Bookmarks").
 
 ## What gama-api has
 

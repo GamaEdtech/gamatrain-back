@@ -217,6 +217,9 @@ be treated as "someone already fixed this."
   plan switch, never stacked with a recovery offer). Plans and upgrade suggestions show `campaignPrice`, and the site
   shows the theme from anonymous `GET campaigns/current`. Recovery emails are held while a campaign gives at least as much.
   Table `Campaigns`, `Payments.CampaignId`. See `docs/business/campaigns.md`.
+- **Bookmarks moved here (2026-12-05).** The paper/exam bookmark button posted to gama-api's add-only `bookmarks`. Now
+  `api/v1/bookmarks` (signed in, the caller's own): save (published items only, once per item), remove, saved state and a
+  "My bookmarks" list. Table `Bookmarks`; old bookmarks not copied. See `docs/business/support-and-social.md`, "Bookmarks".
 - **"Report a problem" moved here (2026-11-23).** It posted to gama-api's `reports`, which goes with gama-api. Now
   `POST reports` (signed in; one open report per person and item) and `admin/reports` (delegable) to resolve or dismiss,
   with a Needs attention queue. Table `ContentReports`. Since 2026-11-26 the reporter is emailed the outcome (fixed or

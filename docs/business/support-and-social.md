@@ -475,6 +475,23 @@ appear to be logged. Written by `IdentityService.AddLoginHistoryAsync`
 and at least 3 other auth flows in that controller). See
 `docs/business/identity-and-access.md` for the surrounding login flow.
 
+## Bookmarks (2026-12-05)
+
+The bookmark button on paper and exam pages used to post to gama-api's `bookmarks`, which goes with gama-api (and could only
+add: there was no way to see or remove a saved item). It now lives here: `api/v1/bookmarks` (`BookmarkService`, table
+`Bookmarks`).
+
+- **Who**: signed-in users only, and always their own bookmarks (the user comes from the session, never the request).
+- **What**: a paper or an exam (`BookmarkContentType` Paper = 1, Exam = 2; the website's route names `papers`/`exams` are
+  accepted). Only a published item can be saved (`PublishedPastPaperSpecification` / `PublishedExamSpecification`, else
+  `notFound`), so a draft's title never reaches anyone's list. No foreign key to the item: the kinds live in different tables.
+- **Once per user and item**: saving again changes nothing (a unique index on `UserId`+`ContentType`+`ContentId` also
+  settles a double click that races the check). Removing answers whether there was one.
+- **The list** (`GET bookmarks`, newest first, paged, optional `type`) shows each item's title while it is still published;
+  an item unpublished or deleted later keeps its bookmark with `title: null` until the user removes it.
+- A deleted account's bookmarks go with it (FK cascade).
+- gama-api's old bookmarks are not copied (gama-api is shut down). Tutorials have no bookmark.
+
 ## Content reports (2026-11-23)
 
 The "report a problem" button on paper, exam and tutorial pages, and on a question in an exam's results,
