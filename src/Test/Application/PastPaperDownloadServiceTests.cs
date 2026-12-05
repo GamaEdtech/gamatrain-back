@@ -8,7 +8,6 @@ namespace GamaEdtech.Test.Application
     using GamaEdtech.Common.DataAccess.Repositories;
     using GamaEdtech.Common.DataAccess.UnitOfWork;
     using GamaEdtech.Data.Dto.File;
-    using GamaEdtech.Data.Dto.Taxonomy;
     using GamaEdtech.Domain.Entity;
     using GamaEdtech.Domain.Entity.Identity;
     using GamaEdtech.Domain.Enumeration;
@@ -213,16 +212,7 @@ namespace GamaEdtech.Test.Application
             context.Set<PastPaperFilePrice>().AddRange(
                 new PastPaperFilePrice { Id = 1, CoreType = 1, Extensions = "pdf", BasePrice = 50, SyncDate = DateTimeOffset.UtcNow },
                 new PastPaperFilePrice { Id = 2, CoreType = 1, Extensions = "doc,docx", BasePrice = 100, SyncDate = DateTimeOffset.UtcNow });
-            _ = context.Set<LegacyTaxonomyItem>().Add(new()
-            {
-                Id = ConfidentialInstructions,
-                Kind = LegacyTaxonomyKinds.ExtraFileType,
-                Title = "Confidental Instructions",
-                Parent = string.Empty,
-                Metadata = """{"price_multiplier":"0"}""",
-                SyncDate = DateTimeOffset.UtcNow,
-                Parents = [],
-            });
+            _ = new Curriculum.CurriculumFixture(context).DocumentType(ConfidentialInstructions, "Confidental Instructions", multiplier: 0);
 
             // Paper 45830's prices as gama-api shows them: a 14-page PDF 190, its Word file 370, a free extra file.
             var paper = Paper(45830, PastPaperStatus.Confirmed);
@@ -230,7 +220,7 @@ namespace GamaEdtech.Test.Application
                 new() { Id = 1, Kind = PastPaperFileKind.Question, Path = "2026/09/38/q.pdf", PageCount = 14, Size = 659_456 },
                 new() { Id = 2, Kind = PastPaperFileKind.QuestionWord, Path = "2026/09/38/q.docx", Size = 2_097_152 },
                 new() { Id = 3, Kind = PastPaperFileKind.Answer, Path = "2026/09/38/a.pdf", PageCount = 3, Size = null },
-                new() { Id = 4, Kind = PastPaperFileKind.Extra, Path = "2026/09/38/x.pdf", Length = 8, CoreTypeId = ConfidentialInstructions, CoreExtraFileId = 5953, Size = 217_088 },
+                new() { Id = 4, Kind = PastPaperFileKind.Extra, Path = "2026/09/38/x.pdf", Length = 8, TypeInput = new(ConfidentialInstructions), CoreExtraFileId = 5953, Size = 217_088 },
             ];
             var pending = Paper(45900, PastPaperStatus.Pending);
             pending.Files = [new() { Id = 5, Kind = PastPaperFileKind.Question, Path = "p.pdf", PageCount = 2, Size = 1000 }];
@@ -259,9 +249,6 @@ namespace GamaEdtech.Test.Application
             DisplayOwnerUserId = Owner,
             Title = $"Paper {id}",
             Status = status,
-            CoreBoardId = 6627,
-            CoreGradeId = 4161,
-            CoreSubjectId = 4164,
             IsPaper = true,
             RefereeScore = 4,
             PriceMultiplier = 5,

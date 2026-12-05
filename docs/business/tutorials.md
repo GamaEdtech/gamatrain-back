@@ -17,7 +17,7 @@ Tutorials (gama-api's `dars`, "درسنامه") are served and edited from this 
 
 Decisions (2026-11-17): editors are admins and anyone granted the permission (delegable, like the posts); the search
 is a title and keyword search (gama-api's Elasticsearch ranking is not reproduced); keyword generation and any AI help
-use this backend's own AI provider; bookmarks are not part of this move (the tutorial page's bookmark icon does nothing).
+use this backend's own AI provider; bookmarks are not part of this move (the tutorial page's bookmark icon does nothing; since 2026-12-05 bookmarks live here for papers and exams only, see `docs/business/support-and-social.md`, "Bookmarks").
 
 ## What gama-api has
 
@@ -44,9 +44,10 @@ one. The new website has no page for writing tutorials; they are written in gama
 - **The lesson tree** (`tutorials/lessonTree/{subject}`): the subject's seasons and chapters (from the types), each with
   up to 20 published tutorials of that topic (id and title), cached for 30 minutes.
 - **The search** (the search page's tutorials tab and counts, through this backend's search proxy): published
-  tutorials filtered by board, grade, subject or topic. A topic filter also takes the topics linked to it from other
-  boards (`types_relation`, already copied as `LegacyTaxonomyRelations`); a board, grade or subject filter also takes the
-  topics imported into it. Newest change first by default.
+  tutorials filtered by board, grade, subject or topic. The filter also takes the topics linked to it in the curriculum
+  (`CurriculumTopicLinks`, by the board's tab scope, own first: `docs/business/curriculum.md`, "Topic links"); a place the
+  curriculum doesn't know is only itself (gama-api's own link chain is not read since 2026-12-02). Newest change first by
+  default within each group.
 - **The first tutorial of each topic** (for a topic list): by `topic_order`, so a season gets its first chapter's.
 - **Related content** rows (for example on a paper page) can include tutorials, from gama-api's recommendations.
 
@@ -76,9 +77,8 @@ the HTML sanitized, as every stored HTML is (`docs/architecture/cross-cutting-co
   change first.
 - The search page's tutorials tab (`Search?type=tutorial`, also `dars`) and every `tutorials` count: the copy's list with
   the filters `title` (title or description contains it), `topic`, `lesson`, `section`, `base`, `page`, `perpage`; sorted
-  as gama-api (`sortby`, newest change by default). A topic filter takes the topics linked to it from other boards, a
-  subject, board or grade filter the topics imported into it, through `TopicMatching` (shared with the past papers, over
-  `LegacyTaxonomyRelations`); the topic matches still pending approval are not copied yet.
+  as gama-api (`sortby`, newest change by default). Linked topics come from the curriculum (`CurriculumLinking`, shared with
+  the past papers and exams); `TopicMatching` is only the match on the "+"-joined topic field.
 - The home page's and the search page's `tutorial` count is the tutorials search's total (since 2026-11-25).
 
 ## Admin (`TutorialAdminService`, `admin/tutorials`)
@@ -89,7 +89,10 @@ Admin / Tutorials), manage the tutorials.
 - **List and edit form**: any status, filters by status, board, grade, subject, topic, owner and text (title,
   description, keywords, or the id); the edit form gets the HTML with gama-api's image links on this backend's storage.
 - **Saving** (gama-api's rules): title, content, board and subject are required; the board, grade, subject and topics must
-  exist in the types copy; topics are stored as gama-api does (`id+id`) and the order is the last topic's list order. The
+  exist in the curriculum (looked up by old id since 2026-12-02); topics are stored as gama-api does (`id+id`) and the order
+  (`TopicOrder`) is the last topic's place in its subject's list (a unit, then its chapters, from 1). The migration
+  `RenumberTutorialTopicOrder` numbered every tutorial that way on 2026-12-02; the copied values were gama-api's list order,
+  and some were stale after topics were re-tagged. The
   HTML is sanitized; images are uploaded through `EditorImages` (WebP, public storage), never embedded. The description is
   the content's `h2`/`h3` headings joined by " | " (gama-api's `description_gen`, which the page description lists) unless
   one is given. gama-api's old editor conversions (Bootstrap panels to Semantic UI) are not kept: the editor no longer
@@ -107,8 +110,10 @@ Admin / Tutorials), manage the tutorials.
 
 ## Topic matching (`TopicMatchAdminService`, `admin/topicmatches`)
 
-gama-api links topics of different boards (`types_relation`, copied as `LegacyTaxonomyRelations`): a paper or tutorial list
-for a topic, subject, grade or board also shows the content of the topics linked to it (`TopicMatching`). The links are
+Topics of different boards are linked in the curriculum (`CurriculumTopicLinks`; gama-api's `types_relation` was copied as
+`LegacyTaxonomyRelations`, not read since 2026-12-02 and dropped on 2026-12-03): a paper, exam or tutorial list for a topic,
+subject, grade or board also shows the content of the topics linked to it (`CurriculumLinking`). Topics, subjects and
+their titles come from the curriculum by old id. The links are
 made by **topic matching**: an AI suggests matches between a GAMA topic and another board's topic (gama-api's
 `topic_found_matches`), and a person approves them.
 

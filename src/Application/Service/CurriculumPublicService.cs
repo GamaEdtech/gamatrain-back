@@ -42,7 +42,7 @@ namespace GamaEdtech.Application.Service
 
 
         public Task<ResultData<CurriculumAnswerDto<IReadOnlyList<CurriculumPublicItemDto>>>> GetBoardsAsync() => AnswerAsync<IReadOnlyList<CurriculumPublicItemDto>>(async uow =>
-            await uow.GetRepository<CurriculumBoard, int>().GetManyQueryable(t => t.IsEnabled).OrderBy(t => t.ListOrder).ThenBy(t => t.Name)
+            await WithPreviousSlugsAsync(uow, CurriculumSlugKind.Board, await uow.GetRepository<CurriculumBoard, int>().GetManyQueryable(t => t.IsEnabled).OrderBy(t => t.ListOrder).ThenBy(t => t.Name)
                 .Select(t => new CurriculumPublicItemDto
                 {
                     Id = t.Id,
@@ -55,14 +55,14 @@ namespace GamaEdtech.Application.Service
                     IsMaster = t.IsMaster,
                     IsDefault = t.IsDefault,
                     ListOrder = t.ListOrder,
-                }).ToListAsync());
+                }).ToListAsync()));
 
         public Task<ResultData<CurriculumAnswerDto<IReadOnlyList<CurriculumPublicItemDto>>>> GetChildrenAsync(string kind, int parentId) => AnswerAsync<IReadOnlyList<CurriculumPublicItemDto>>(async uow => kind switch
         {
-            "levels" => await uow.GetRepository<CurriculumQualification, int>().GetManyQueryable(t => t.BoardId == parentId).OrderBy(t => t.ListOrder).ThenBy(t => t.Name)
-                .Select(t => new CurriculumPublicItemDto { Id = t.Id, LegacyId = t.LegacyId, Slug = t.Slug, Name = t.Name, ShortName = t.ShortName, ParentId = t.BoardId, ListOrder = t.ListOrder }).ToListAsync(),
-            "subjects" => await uow.GetRepository<CurriculumSyllabus, int>().GetManyQueryable(t => t.QualificationId == parentId).OrderBy(t => t.ListOrder).ThenBy(t => t.Name)
-                .Select(t => new CurriculumPublicItemDto { Id = t.Id, LegacyId = t.LegacyId, Slug = t.Slug, Name = t.Name, Code = t.Code, ParentId = t.QualificationId, ListOrder = t.ListOrder }).ToListAsync(),
+            "levels" => await WithPreviousSlugsAsync(uow, CurriculumSlugKind.Level, await uow.GetRepository<CurriculumQualification, int>().GetManyQueryable(t => t.BoardId == parentId).OrderBy(t => t.ListOrder).ThenBy(t => t.Name)
+                .Select(t => new CurriculumPublicItemDto { Id = t.Id, LegacyId = t.LegacyId, Slug = t.Slug, Name = t.Name, ShortName = t.ShortName, ParentId = t.BoardId, ListOrder = t.ListOrder }).ToListAsync()),
+            "subjects" => await WithPreviousSlugsAsync(uow, CurriculumSlugKind.Subject, await uow.GetRepository<CurriculumSyllabus, int>().GetManyQueryable(t => t.QualificationId == parentId).OrderBy(t => t.ListOrder).ThenBy(t => t.Name)
+                .Select(t => new CurriculumPublicItemDto { Id = t.Id, LegacyId = t.LegacyId, Slug = t.Slug, Name = t.Name, Code = t.Code, ParentId = t.QualificationId, ListOrder = t.ListOrder }).ToListAsync()),
             "topics" => await uow.GetRepository<CurriculumTopic, int>().GetManyQueryable(t => t.SyllabusId == parentId).OrderBy(t => t.ListOrder).ThenBy(t => t.Id)
                 .Select(t => new CurriculumPublicItemDto { Id = t.Id, LegacyId = t.LegacyId, Name = t.Name, ParentId = t.ParentTopicId, IsUnit = t.IsUnit, ListOrder = t.ListOrder }).ToListAsync(),
             _ => [],
@@ -113,9 +113,13 @@ namespace GamaEdtech.Application.Service
                     : null;
 
                 // The papers under the choice so far: counts come from them, so empty options never show.
-                var papers = uow.GetRepository<PastPaper>().GetManyQueryable(t => t.Status == PastPaperStatus.Confirmed && !t.IsDeleted && t.IsPaper == isPaper && t.CoreBoardId == boardLegacyId);
-                var underLevel = levelLegacyId is int grade ? papers.Where(t => t.CoreGradeId == grade) : papers;
-                var underSubject = subjectLegacyId is int subject ? underLevel.Where(t => t.CoreSubjectId == subject) : underLevel;
+                // On the papers' curriculum keys; a level or subject the curriculum doesn't know has no papers.
+                var boardId = board.Id;
+                var levelId = level?.Id;
+                var syllabusId = syllabus?.Id;
+                var papers = uow.GetRepository<PastPaper>().GetManyQueryable(t => t.Status == PastPaperStatus.Confirmed && !t.IsDeleted && t.IsPaper == isPaper && t.CurriculumBoardId == boardId);
+                var underLevel = levelLegacyId is null ? papers : papers.Where(t => t.CurriculumQualificationId == levelId);
+                var underSubject = subjectLegacyId is null ? underLevel : underLevel.Where(t => t.CurriculumSyllabusId == syllabusId);
 
                 var filters = await uow.GetRepository<CurriculumBoardFilter, int>().GetManyQueryable(t => t.BoardId == board.Id && t.IsEnabled).OrderBy(t => t.ListOrder).ToListAsync();
                 List<CurriculumPublicFilterDto> panel = [];
@@ -157,17 +161,12 @@ namespace GamaEdtech.Application.Service
                 return null;
             }
 
-            var board = await uow.GetRepository<CurriculumBoard, int>().GetManyQueryable(t => t.LegacyId == paper.CoreBoardId).FirstOrDefaultAsync();
-            var level = await uow.GetRepository<CurriculumQualification, int>().GetManyQueryable(t => t.LegacyId == paper.CoreGradeId).FirstOrDefaultAsync();
-            var syllabus = await uow.GetRepository<CurriculumSyllabus, int>().GetManyQueryable(t => t.LegacyId == paper.CoreSubjectId).FirstOrDefaultAsync();
-            var component = syllabus is null || paper.CorePaperTypeId is not int type
-                ? null
-                : await uow.GetRepository<CurriculumPaper, int>().GetManyQueryable(t => t.SyllabusId == syllabus.Id && t.LegacyId == type).FirstOrDefaultAsync();
-            var variant = paper.Variant is short v && board is not null
-                ? await (from option in uow.GetRepository<CurriculumVariantOption, int>().GetManyQueryable(t => t.LegacyId == v)
-                         join kind in uow.GetRepository<CurriculumVariantKind, int>().GetManyQueryable(t => t.BoardId == board.Id) on option.VariantKindId equals kind.Id
-                         select option.Code).FirstOrDefaultAsync()
-                : null;
+            // The paper's own curriculum rows, by its keys.
+            var board = await uow.GetRepository<CurriculumBoard, int>().GetManyQueryable(t => t.Id == paper.CurriculumBoardId).FirstOrDefaultAsync();
+            var level = await uow.GetRepository<CurriculumQualification, int>().GetManyQueryable(t => t.Id == paper.CurriculumQualificationId).FirstOrDefaultAsync();
+            var syllabus = await uow.GetRepository<CurriculumSyllabus, int>().GetManyQueryable(t => t.Id == paper.CurriculumSyllabusId).FirstOrDefaultAsync();
+            var component = await uow.GetRepository<CurriculumPaper, int>().GetManyQueryable(t => t.Id == paper.CurriculumPaperId).FirstOrDefaultAsync();
+            var variant = await uow.GetRepository<CurriculumVariantOption, int>().GetManyQueryable(t => t.Id == paper.CurriculumVariantOptionId).Select(t => t.Code).FirstOrDefaultAsync();
             var month = paper.EduMonth?.ToString(CultureInfo.InvariantCulture);
             var series = month is null || board is null
                 ? null
@@ -218,11 +217,12 @@ namespace GamaEdtech.Application.Service
                     list.Add($"mark scheme (MS) {prefix}_ms_{paperVariant}");
                 }
 
-                List<int> extraTypes = [.. files.Where(t => t.Kind == PastPaperFileKind.Extra && t.CoreTypeId != null).Select(t => t.CoreTypeId!.Value).Distinct()];
-                var documents = await uow.GetRepository<CurriculumDocumentType, int>().GetManyQueryable(t => t.LegacyId != null && extraTypes.Contains(t.LegacyId.Value)).ToListAsync();
-                foreach (var code in extraTypes.Select(t => documents.Find(d => d.LegacyId == t)?.Code).OfType<string>().Distinct())
+                // The extra files' document types, by their curriculum keys.
+                List<int> extraTypes = [.. files.Where(t => t.Kind == PastPaperFileKind.Extra && t.CurriculumDocumentTypeId != null).Select(t => t.CurriculumDocumentTypeId!.Value).Distinct()];
+                var documents = await uow.GetRepository<CurriculumDocumentType, int>().GetManyQueryable(t => extraTypes.Contains(t.Id)).ToListAsync();
+                foreach (var code in extraTypes.Select(t => documents.Find(d => d.Id == t)?.Code).OfType<string>().Distinct())
                 {
-                    if (CurriculumCopyRules.SeoFileLabels.TryGetValue(code, out var label))
+                    if (CurriculumDocumentCodes.SeoFileLabels.TryGetValue(code, out var label))
                     {
                         list.Add($"{label} {prefix}_{code}_{paperVariant}");
                     }
@@ -264,22 +264,30 @@ namespace GamaEdtech.Application.Service
                 keysOf[topicId].UnionWith(keys);
             }
 
-            List<string> allKeys = [.. keysOf.Values.SelectMany(t => t).Distinct()];
-            var tutorials = allKeys.Count == 0
+            // Published tutorials on any of these topics (old ids), through the tutorials' topic rows; each with its topics' old ids.
+            List<int?> allKeys = [.. keysOf.Values.SelectMany(t => t).Distinct().Select(t => int.TryParse(t, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : (int?)null).OfType<int>().Select(t => (int?)t)];
+            var rows = allKeys.Count == 0
                 ? []
-                : await uow.GetRepository<Tutorial>().GetManyQueryable(t => t.Status == TutorialStatus.Confirmed)
-                    .Where(TopicMatching.TopicIn<Tutorial>(nameof(Tutorial.CoreTopicIds), allKeys))
-                    .OrderByDescending(t => t.LastModifyDate).ThenByDescending(t => t.Id)
-                    .Select(t => new { t.Id, t.Title, t.CoreTopicIds }).ToListAsync();
+                : await (from c in uow.GetRepository<CurriculumContentTopic>().GetManyQueryable(t => t.ContentKind == CurriculumContentKind.Tutorial)
+                         join topic in uow.GetRepository<CurriculumTopic, int>().GetManyQueryable(t => allKeys.Contains(t.LegacyId)) on c.TopicId equals topic.Id
+                         join t in uow.GetRepository<Tutorial>().GetManyQueryable(t => t.Status == TutorialStatus.Confirmed) on c.ContentId equals t.Id
+                         select new { t.Id, t.Title, t.LastModifyDate, Topic = topic.LegacyId!.Value }).ToListAsync();
+            var tutorials = rows.GroupBy(t => t.Id).Select(t => new
+            {
+                t.Key,
+                t.First().Title,
+                t.First().LastModifyDate,
+                Keys = t.Select(r => r.Topic.ToString(CultureInfo.InvariantCulture)).ToHashSet(),
+            }).OrderByDescending(t => t.LastModifyDate).ThenByDescending(t => t.Key).ToList();
 
             JsonArray Tutorials(int topicId)
             {
                 var keys = keysOf[topicId];
-                return [.. tutorials.Where(t => (t.CoreTopicIds ?? string.Empty).Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Any(keys.Contains))
+                return [.. tutorials.Where(t => t.Keys.Overlaps(keys))
                     .Take(TreeTutorialsPerTopic)
                     .Select(t => (JsonNode)new JsonObject
                     {
-                        ["id"] = t.Id.ToString(CultureInfo.InvariantCulture),
+                        ["id"] = t.Key.ToString(CultureInfo.InvariantCulture),
                         ["title"] = t.Title,
                         ["title_url"] = PastPaperOutput.TitleUrl(t.Title),
                     })];
@@ -328,28 +336,37 @@ namespace GamaEdtech.Application.Service
 
         public Task<ResultData<CurriculumAnswerDto<CurriculumLandingDto>>> GetLandingAsync(string boardSlug, string? levelSlug, string? subjectSlug) => AnswerAsync(async uow =>
         {
-            var board = await uow.GetRepository<CurriculumBoard, int>().GetManyQueryable(t => t.Slug == boardSlug && t.IsEnabled).FirstOrDefaultAsync();
+            // Each by its slug, or by a slug it had before (CurriculumSlugHistory): the answer carries the current slugs, and the
+            // website redirects an old URL to them.
+            var history = uow.GetRepository<CurriculumSlugHistory, int>().GetManyQueryable();
+            var boards = uow.GetRepository<CurriculumBoard, int>().GetManyQueryable(t => t.IsEnabled);
+            var board = await boards.FirstOrDefaultAsync(t => t.Slug == boardSlug)
+                ?? await boards.Where(t => history.Any(h => h.Kind == CurriculumSlugKind.Board && h.EntityId == t.Id && h.Slug == boardSlug)).OrderBy(t => t.Id).FirstOrDefaultAsync();
             if (board is null)
             {
                 return null;
             }
 
-            var level = levelSlug is null ? null : await uow.GetRepository<CurriculumQualification, int>().GetManyQueryable(t => t.BoardId == board.Id && t.Slug == levelSlug).FirstOrDefaultAsync();
-            var subject = level is null || subjectSlug is null ? null : await uow.GetRepository<CurriculumSyllabus, int>().GetManyQueryable(t => t.QualificationId == level.Id && t.Slug == subjectSlug).FirstOrDefaultAsync();
+            var levels = uow.GetRepository<CurriculumQualification, int>().GetManyQueryable(t => t.BoardId == board.Id);
+            var level = levelSlug is null ? null : await levels.FirstOrDefaultAsync(t => t.Slug == levelSlug)
+                ?? await levels.Where(t => history.Any(h => h.Kind == CurriculumSlugKind.Level && h.EntityId == t.Id && h.Slug == levelSlug)).OrderBy(t => t.Id).FirstOrDefaultAsync();
+            var subjects = level is null ? null : uow.GetRepository<CurriculumSyllabus, int>().GetManyQueryable(t => t.QualificationId == level.Id);
+            var subject = subjects is null || subjectSlug is null ? null : await subjects.FirstOrDefaultAsync(t => t.Slug == subjectSlug)
+                ?? await subjects.Where(t => history.Any(h => h.Kind == CurriculumSlugKind.Subject && h.EntityId == t.Id && h.Slug == subjectSlug)).OrderBy(t => t.Id).FirstOrDefaultAsync();
             if ((levelSlug is not null && level is null) || (subjectSlug is not null && subject is null))
             {
                 return null;
             }
 
-            var papers = uow.GetRepository<PastPaper>().GetManyQueryable(t => t.Status == PastPaperStatus.Confirmed && !t.IsDeleted && t.CoreBoardId == board.LegacyId);
-            if (level?.LegacyId is int grade)
+            var papers = uow.GetRepository<PastPaper>().GetManyQueryable(t => t.Status == PastPaperStatus.Confirmed && !t.IsDeleted && t.CurriculumBoardId == board.Id);
+            if (level is not null)
             {
-                papers = papers.Where(t => t.CoreGradeId == grade);
+                papers = papers.Where(t => t.CurriculumQualificationId == level.Id);
             }
 
-            if (subject?.LegacyId is int lesson)
+            if (subject is not null)
             {
-                papers = papers.Where(t => t.CoreSubjectId == lesson);
+                papers = papers.Where(t => t.CurriculumSyllabusId == subject.Id);
             }
 
             var (childKind, parentId, page) = ("levels", board.Id, CurriculumSeoPage.BoardPage);
@@ -411,9 +428,10 @@ namespace GamaEdtech.Application.Service
             {
                 case CurriculumFilterKeys.Level:
                 {
-                    var counts = await board.GroupBy(t => t.CoreGradeId).Select(t => new { t.Key, Count = t.Count() }).ToDictionaryAsync(t => t.Key, t => t.Count);
+                    var counts = await board.Where(t => t.CurriculumQualificationId != null).GroupBy(t => t.CurriculumQualificationId!.Value).Select(t => new { t.Key, Count = t.Count() })
+                        .ToDictionaryAsync(t => t.Key, t => t.Count);
                     var levels = await uow.GetRepository<CurriculumQualification, int>().GetManyQueryable(t => t.BoardId == boardId && t.LegacyId != null).OrderBy(t => t.ListOrder).ToListAsync();
-                    return [.. levels.Where(t => counts.ContainsKey(t.LegacyId!.Value)).Select(t => new CurriculumPublicOptionDto { Value = Text(t.LegacyId!.Value), Label = t.Name!, Count = counts[t.LegacyId!.Value] })];
+                    return [.. levels.Where(t => counts.ContainsKey(t.Id)).Select(t => new CurriculumPublicOptionDto { Value = Text(t.LegacyId!.Value), Label = t.Name!, Count = counts[t.Id] })];
                 }
 
                 case CurriculumFilterKeys.Subject:
@@ -423,13 +441,14 @@ namespace GamaEdtech.Application.Service
                         return null;
                     }
 
-                    var counts = await underLevel.GroupBy(t => t.CoreSubjectId).Select(t => new { t.Key, Count = t.Count() }).ToDictionaryAsync(t => t.Key, t => t.Count);
+                    var counts = await underLevel.Where(t => t.CurriculumSyllabusId != null).GroupBy(t => t.CurriculumSyllabusId!.Value).Select(t => new { t.Key, Count = t.Count() })
+                        .ToDictionaryAsync(t => t.Key, t => t.Count);
                     var subjects = await uow.GetRepository<CurriculumSyllabus, int>().GetManyQueryable(t => t.QualificationId == levelId && t.LegacyId != null).OrderBy(t => t.ListOrder).ToListAsync();
-                    return [.. subjects.Where(t => counts.ContainsKey(t.LegacyId!.Value)).Select(t => new CurriculumPublicOptionDto
+                    return [.. subjects.Where(t => counts.ContainsKey(t.Id)).Select(t => new CurriculumPublicOptionDto
                     {
                         Value = Text(t.LegacyId!.Value),
                         Label = t.Code is null ? t.Name! : $"{t.Name} ({t.Code})",
-                        Count = counts[t.LegacyId!.Value],
+                        Count = counts[t.Id],
                     })];
                 }
 
@@ -471,7 +490,11 @@ namespace GamaEdtech.Application.Service
                         return null;
                     }
 
-                    var counts = await underSubject.Where(t => t.CorePaperTypeId != null).GroupBy(t => t.CorePaperTypeId!.Value).Select(t => new { t.Key, Count = t.Count() }).ToDictionaryAsync(t => t.Key, t => t.Count);
+                    // Counted by the paper type's old id: the papers' paper rows are the syllabus's, one per old id.
+                    var counts = (await (from t in underSubject.Where(t => t.CurriculumPaperId != null)
+                                         join p in uow.GetRepository<CurriculumPaper, int>().GetManyQueryable(t => t.LegacyId != null) on t.CurriculumPaperId equals p.Id
+                                         group p by p.LegacyId!.Value into g
+                                         select new { g.Key, Count = g.Count() }).ToListAsync()).ToDictionary(t => t.Key, t => t.Count);
                     var papers = await uow.GetRepository<CurriculumPaper, int>().GetManyQueryable(t => t.SyllabusId == syllabusId && t.LegacyId != null).OrderBy(t => t.ListOrder).ToListAsync();
                     return [.. papers.Where(t => counts.ContainsKey(t.LegacyId!.Value)).Select(t => new CurriculumPublicOptionDto { Value = Text(t.LegacyId!.Value), Label = t.ShortLabel!, Count = counts[t.LegacyId!.Value] })];
                 }
@@ -483,13 +506,37 @@ namespace GamaEdtech.Application.Service
                     }
 
                     var kindKey = key[(CurriculumFilterKeys.Variant.Length + 1)..];
-                    var variantCounts = await underSubject.Where(t => t.Variant != null).GroupBy(t => (int)t.Variant!.Value).Select(t => new { t.Key, Count = t.Count() }).ToDictionaryAsync(t => t.Key, t => t.Count);
+                    // Counted by the variant's old id, as the option lists it.
+                    var variantCounts = (await (from t in underSubject.Where(t => t.CurriculumVariantOptionId != null)
+                                                join o in uow.GetRepository<CurriculumVariantOption, int>().GetManyQueryable(t => t.LegacyId != null) on t.CurriculumVariantOptionId equals o.Id
+                                                group o by o.LegacyId!.Value into g
+                                                select new { g.Key, Count = g.Count() }).ToListAsync()).ToDictionary(t => t.Key, t => t.Count);
                     var variantOptions = await (from option in uow.GetRepository<CurriculumVariantOption, int>().GetManyQueryable(t => t.LegacyId != null)
                                                 join kind in uow.GetRepository<CurriculumVariantKind, int>().GetManyQueryable(t => t.BoardId == boardId && t.Key == kindKey) on option.VariantKindId equals kind.Id
                                                 orderby option.ListOrder
                                                 select option).ToListAsync();
                     return [.. variantOptions.Where(t => variantCounts.ContainsKey(t.LegacyId!.Value)).Select(t => new CurriculumPublicOptionDto { Value = Text(t.LegacyId!.Value), Label = t.Label!, Count = variantCounts[t.LegacyId!.Value] })];
             }
+        }
+
+        // Each item's earlier slugs (CurriculumSlugHistory), newest first, so the website can find it by an old URL and redirect.
+        private static async Task<List<CurriculumPublicItemDto>> WithPreviousSlugsAsync(IUnitOfWork uow, CurriculumSlugKind kind, List<CurriculumPublicItemDto> items)
+        {
+            if (items.Count == 0)
+            {
+                return items;
+            }
+
+            List<int> ids = [.. items.Select(t => t.Id)];
+            var rows = await uow.GetRepository<CurriculumSlugHistory, int>().GetManyQueryable(t => t.Kind == kind && ids.Contains(t.EntityId))
+                .OrderByDescending(t => t.CreationDate).ThenByDescending(t => t.Id).Select(t => new { t.EntityId, t.Slug }).ToListAsync();
+            var byId = rows.ToLookup(t => t.EntityId, t => t.Slug!);
+            foreach (var item in items.Where(t => byId.Contains(t.Id)))
+            {
+                item.PreviousSlugs = [.. byId[item.Id]];
+            }
+
+            return items;
         }
 
         private async Task<ResultData<CurriculumAnswerDto<T>>> AnswerAsync<T>(Func<IUnitOfWork, Task<T?>> read)

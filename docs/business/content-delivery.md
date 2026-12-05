@@ -9,8 +9,11 @@ Controller: `src/Presentation/Api/Controllers/DownloadsController.cs`. See
 **Only past papers are delivered, all from this backend (since 2026-12-01).** A `PastPaper` download:
 `PastPaperDownloadService` gives the file and its price, `IContentPurchaseService` charges it once (the purchase record
 replaced gama-api's `paid` flag), the link is a signed private-bucket link, and the commission goes to the paper's
-`OwnerUserId` with `Source = Native`. See `docs/business/past-papers.md`, "Downloads". `Multimedia` and `Exam` files
-were gama-api's and answer `succeeded: false`. The gama-api path (`IContentDeliveryProvider`,
+`OwnerUserId` with `Source = Native`. See `docs/business/past-papers.md`, "Downloads". `Exam` files were gama-api's
+and answer `succeeded: false`. Multimedia was removed from the website and the API (2026-12): `DownloadContentType` has
+no `Multimedia` member any more (its value 2 is never reused), and `games/spends` refuses `ContentType.Multimedia`.
+`ContentType.Multimedia`, `FeatureCodes.MultimediaDownload` and `TransactionType.DownloadMultimedia` stay only for the
+rows already written (commissions, quota logs, transactions) and for refunds of old charges. The gama-api path (`IContentDeliveryProvider`,
 `GamaApiContentDeliveryProvider`, the caller's forwarded legacy JWT and its 401 answers) was removed on 2026-12-01:
 **the sections from "The core idea" to "Gap in the above" below describe that removed path and are kept as history**;
 the commission, statistics, report and payout sections are current.

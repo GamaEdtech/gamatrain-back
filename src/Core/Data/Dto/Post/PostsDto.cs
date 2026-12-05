@@ -23,5 +23,8 @@
         /// <summary>The later of the publish date and the last change (creation for a post never changed).</summary>
         public DateTimeOffset LastUpdateDate { get; set; }
         public bool IsFeatured { get; set; }
+
+        /// <summary>When an edit dropped the post's podcast; null otherwise or once a new one is uploaded.</summary>
+        public DateTimeOffset? PodcastRequestDate { get; set; }
     }
 }

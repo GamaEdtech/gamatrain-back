@@ -2,6 +2,7 @@ namespace GamaEdtech.Application.Service
 {
     using System.Diagnostics.CodeAnalysis;
     using System.Linq;
+    using System.Linq.Expressions;
     using System.Text.RegularExpressions;
 
     using GamaEdtech.Application.Interface;
@@ -10,6 +11,7 @@ namespace GamaEdtech.Application.Service
     using GamaEdtech.Common.DataAccess.UnitOfWork;
     using GamaEdtech.Common.Service;
     using GamaEdtech.Data.Dto.Curriculum;
+    using GamaEdtech.Domain.Entity;
     using GamaEdtech.Domain.Entity.Curriculum;
     using GamaEdtech.Domain.Enumeration;
 
@@ -96,6 +98,20 @@ namespace GamaEdtech.Application.Service
                 return Duplicate<int>("slug");
             }
 
+            // One board per real board: a name or short name another board already has (as its name or short name, case,
+            // spaces and punctuation ignored) is the same board, e.g. a bot that didn't find it and made it again.
+            var others = await repository.GetManyQueryable(t => t.Id != board.Id).Select(t => new { t.Name, t.ShortName }).ToListAsync();
+            HashSet<string> taken = [.. others.SelectMany(t => new[] { BoardKey(t.Name), BoardKey(t.ShortName) }).Where(t => t.Length > 0)];
+            if (taken.Contains(BoardKey(board.Name)))
+            {
+                return Duplicate<int>("name");
+            }
+
+            if (taken.Contains(BoardKey(board.ShortName)))
+            {
+                return Duplicate<int>("shortName");
+            }
+
             if (board.IsMaster && await repository.AnyAsync(t => t.IsMaster && t.Id != board.Id))
             {
                 return Refused<int>("Another board is already the master board (GAMA).", "isMaster");
@@ -121,15 +137,40 @@ namespace GamaEdtech.Application.Service
             entity.IsMaster = board.IsMaster;
             entity.IsDefault = board.IsDefault;
             entity.IsEnabled = board.IsEnabled;
-            entity.ListOrder = board.ListOrder;
+            // A new board with no order of its own goes after the last one, so boards added later (the school bots' too) end the list.
+            entity.ListOrder = board.Id == 0 && board.ListOrder == 0
+                ? ((await repository.GetManyQueryable().MaxAsync(t => (int?)t.ListOrder)) ?? -1) + 1
+                : board.ListOrder;
             entity.CodeTemplate = Trim(board.CodeTemplate);
             entity.LanguageId = board.LanguageId;
             Touch(entity, board.Id, userId, repository);
             _ = await uow.SaveChangesAsync();
-            await CurriculumMirror.MirrorBoardAsync(uow, entity);
-            _ = await uow.SaveChangesAsync();
 
             return Ok(entity.Id);
+        });
+
+        public Task<ResultData<bool>> ReorderBoardsAsync([NotNull] IReadOnlyList<int> boardIds, long userId) => RunAsync(async uow =>
+        {
+            // The whole list, so two admins' orders can't interleave and no board is left with an old number among the new ones.
+            var repository = uow.GetRepository<CurriculumBoard, int>();
+            var boards = await repository.GetManyQueryable(tracking: true).ToListAsync();
+            if (boardIds.Count != boards.Count || boardIds.Distinct().Count() != boardIds.Count || boardIds.Any(id => !boards.Exists(t => t.Id == id)))
+            {
+                return Refused<bool>("Send every board once, in the new order.", "boardIds");
+            }
+
+            var now = DateTimeOffset.UtcNow;
+            for (var i = 0; i < boardIds.Count; i++)
+            {
+                var board = boards.Find(t => t.Id == boardIds[i])!;
+                if (board.ListOrder != i)
+                {
+                    (board.ListOrder, board.LastModifyDate, board.LastModifyUserId) = (i, now, userId);
+                }
+            }
+
+            _ = await uow.SaveChangesAsync();
+            return Ok(true);
         });
 
         public Task<ResultData<bool>> DeleteBoardAsync(int id) => RunAsync(async uow =>
@@ -141,14 +182,11 @@ namespace GamaEdtech.Application.Service
                 return NotFound<bool>();
             }
 
-            if (board.LegacyId is not null)
-            {
-                return Refused<bool>("A copied board is kept: old links point at it. Turn it off instead.", "legacyId");
-            }
-
             if (await uow.GetRepository<CurriculumQualification, int>().AnyAsync(t => t.BoardId == id)
                 || await repository.AnyAsync(t => t.ParentBoardId == id)
-                || await uow.GetRepository<CurriculumBoardLinkOrder, int>().AnyAsync(t => t.OtherBoardId == id))
+                || await uow.GetRepository<CurriculumBoardLinkOrder, int>().AnyAsync(t => t.OtherBoardId == id)
+                || await uow.GetRepository<SchoolQualification, long>().AnyAsync(t => t.BoardId == id)
+                || await PlacesContentAsync(uow, t => t.CurriculumBoardId == id, t => t.CurriculumBoardId == id, t => t.CurriculumBoardId == id, t => t.CurriculumBoardId == id))
             {
                 return InUse<bool>();
             }
@@ -348,7 +386,6 @@ namespace GamaEdtech.Application.Service
             var kindIds = existingKinds.Select(t => t.Id).ToList();
             var existingOptions = await options.GetManyQueryable(t => kindIds.Contains(t.VariantKindId), tracking: true).ToListAsync();
 
-            // A copied option (it carries a LegacyId) can't be removed while the copy still writes them.
             var removed = existingOptions.Where(t => variantKinds.SelectMany(k => k.Options).All(o => o.Id != t.Id)).ToList();
             foreach (var old in removed)
             {
@@ -388,13 +425,6 @@ namespace GamaEdtech.Application.Service
                     optionRow.Code = Trim(option.Code);
                     optionRow.ListOrder = option.ListOrder;
                 }
-            }
-
-            _ = await uow.SaveChangesAsync();
-            List<int> savedKinds = [.. await kinds.GetManyQueryable(t => t.BoardId == boardId).Select(t => t.Id).ToListAsync()];
-            foreach (var option in await options.GetManyQueryable(t => savedKinds.Contains(t.VariantKindId), tracking: true).ToListAsync())
-            {
-                await CurriculumMirror.MirrorVariantAsync(uow, option);
             }
 
             _ = await uow.SaveChangesAsync();
@@ -447,8 +477,6 @@ namespace GamaEdtech.Application.Service
             entity.ListOrder = qualification.ListOrder;
             Touch(entity, qualification.Id, userId, repository);
             _ = await uow.SaveChangesAsync();
-            await CurriculumMirror.MirrorQualificationAsync(uow, entity);
-            _ = await uow.SaveChangesAsync();
 
             return Ok(entity.Id);
         });
@@ -462,13 +490,9 @@ namespace GamaEdtech.Application.Service
                 return NotFound<bool>();
             }
 
-            if (entity.LegacyId is not null)
-            {
-                return Refused<bool>("A copied qualification is kept: old links and content point at it.", "legacyId");
-            }
-
             if (await uow.GetRepository<CurriculumSyllabus, int>().AnyAsync(t => t.QualificationId == id)
-                || await uow.GetRepository<CurriculumSeriesType, int>().AnyAsync(t => t.QualificationId == id))
+                || await uow.GetRepository<CurriculumSeriesType, int>().AnyAsync(t => t.QualificationId == id)
+                || await PlacesContentAsync(uow, t => t.CurriculumQualificationId == id, t => t.CurriculumQualificationId == id, t => t.CurriculumQualificationId == id, t => t.CurriculumQualificationId == id))
             {
                 return InUse<bool>();
             }
@@ -582,8 +606,6 @@ namespace GamaEdtech.Application.Service
             entity.ListOrder = syllabus.ListOrder;
             Touch(entity, syllabus.Id, userId, repository);
             _ = await uow.SaveChangesAsync();
-            await CurriculumMirror.MirrorSyllabusAsync(uow, entity);
-            _ = await uow.SaveChangesAsync();
 
             return Ok(entity.Id);
         });
@@ -597,12 +619,8 @@ namespace GamaEdtech.Application.Service
                 return NotFound<bool>();
             }
 
-            if (entity.LegacyId is not null)
-            {
-                return Refused<bool>("A copied syllabus is kept: old links and content point at it.", "legacyId");
-            }
-
-            if (await uow.GetRepository<CurriculumTopic, int>().AnyAsync(t => t.SyllabusId == id))
+            if (await uow.GetRepository<CurriculumTopic, int>().AnyAsync(t => t.SyllabusId == id)
+                || await PlacesContentAsync(uow, t => t.CurriculumSyllabusId == id, t => t.CurriculumSyllabusId == id, t => t.CurriculumSyllabusId == id, t => t.CurriculumSyllabusId == id))
             {
                 return InUse<bool>();
             }
@@ -660,12 +678,6 @@ namespace GamaEdtech.Application.Service
             }
 
             _ = await uow.SaveChangesAsync();
-            foreach (var row in await repository.GetManyQueryable(t => t.SyllabusId == syllabusId, tracking: true).ToListAsync())
-            {
-                await CurriculumMirror.MirrorPaperAsync(uow, row);
-            }
-
-            _ = await uow.SaveChangesAsync();
 
             return Ok(true);
         });
@@ -709,8 +721,6 @@ namespace GamaEdtech.Application.Service
             }
 
             _ = await uow.SaveChangesAsync();
-            await CurriculumMirror.MirrorDocumentTypeAsync(uow, entity);
-            _ = await uow.SaveChangesAsync();
 
             return Ok(entity.Id);
         });
@@ -724,9 +734,14 @@ namespace GamaEdtech.Application.Service
                 return NotFound<bool>();
             }
 
-            if (entity.LegacyId is not null)
+            if (CurriculumDocumentCodes.IsPaperFile(entity.Code))
             {
-                return Refused<bool>("A copied document type is kept: paper files point at it.", "legacyId");
+                return Refused<bool>("The question paper, its Word file and the mark scheme are built in.", "code");
+            }
+
+            if (await uow.GetRepository<PastPaperFile, long>().AnyAsync(t => t.CurriculumDocumentTypeId == id))
+            {
+                return InUse<bool>();
             }
 
             repository.Remove(entity);
@@ -787,8 +802,6 @@ namespace GamaEdtech.Application.Service
             entity.ListOrder = topic.ListOrder;
             Touch(entity, topic.Id, userId, repository);
             _ = await uow.SaveChangesAsync();
-            await CurriculumMirror.MirrorTopicsAsync(uow, entity.SyllabusId);
-            _ = await uow.SaveChangesAsync();
 
             return Ok(entity.Id);
         });
@@ -802,13 +815,9 @@ namespace GamaEdtech.Application.Service
                 return NotFound<bool>();
             }
 
-            if (entity.LegacyId is not null)
-            {
-                return Refused<bool>("A copied topic is kept: content is tagged with it.", "legacyId");
-            }
-
             if (await repository.AnyAsync(t => t.ParentTopicId == id)
-                || await uow.GetRepository<CurriculumTopicLink, int>().AnyAsync(t => t.MasterTopicId == id || t.TopicId == id))
+                || await uow.GetRepository<CurriculumTopicLink, int>().AnyAsync(t => t.MasterTopicId == id || t.TopicId == id)
+                || await uow.GetRepository<CurriculumContentTopic, long>().AnyAsync(t => t.TopicId == id))
             {
                 return InUse<bool>();
             }
@@ -834,7 +843,6 @@ namespace GamaEdtech.Application.Service
                     TopicBoardId = places.GetValueOrDefault(t.TopicId)?.BoardId ?? 0,
                     TopicBoardName = places.GetValueOrDefault(t.TopicId)?.BoardName,
                     TopicSyllabusName = places.GetValueOrDefault(t.TopicId)?.SyllabusName,
-                    LegacyRelationId = t.LegacyRelationId,
                     CreationDate = t.CreationDate,
                 })
                 .OrderBy(t => t.TopicBoardName).ThenBy(t => t.TopicName)]);
@@ -991,11 +999,42 @@ namespace GamaEdtech.Application.Service
             return places;
         }
 
+        public Task<ResultData<int>> SyncContentPlacementsAsync() => RunAsync(async uow =>
+        {
+            var placements = uow.GetRepository<CurriculumContentPlacement, long>();
+            var (add, remove) = CurriculumPlacementSync.Diff(new(
+                uow.GetRepository<CurriculumTopicLink, int>().GetManyQueryable(),
+                uow.GetRepository<CurriculumTopic, int>().GetManyQueryable(),
+                uow.GetRepository<CurriculumSyllabus, int>().GetManyQueryable(),
+                uow.GetRepository<CurriculumQualification, int>().GetManyQueryable(),
+                uow.GetRepository<CurriculumContentTopic, long>().GetManyQueryable(),
+                placements.GetManyQueryable(tracking: true)), CurriculumPlacementScope.Everything);
+            if (add.Count + remove.Count == 0)
+            {
+                return new ResultData<int>(OperationResult.Succeeded) { Data = 0 };
+            }
+
+            foreach (var row in remove)
+            {
+                placements.Remove(row);
+            }
+
+            placements.AddRange(add);
+            _ = await uow.SaveChangesAsync();
+            Logger.Value.LogWarning("Curriculum placements repaired: {Added} added, {Removed} removed", add.Count, remove.Count);
+            return new ResultData<int>(OperationResult.Succeeded) { Data = add.Count + remove.Count };
+        });
+
         private async Task<ResultData<T>> RunAsync<T>(Func<IUnitOfWork, Task<ResultData<T>>> action)
         {
             try
             {
                 return await action(UnitOfWorkProvider.Value.CreateUnitOfWork());
+            }
+            catch (EntityFramework.Exceptions.Common.ReferenceConstraintException)
+            {
+                // Content points at the row (a past paper, tutorial, exam or question's curriculum key or topic).
+                return InUse<T>();
             }
             catch (Exception exc)
             {
@@ -1047,6 +1086,9 @@ namespace GamaEdtech.Application.Service
 
         private static string? Trim(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
+        // A board name for comparing: letters and digits only, case ignored ("BISE  Barishal" = "bise-barishal").
+        private static string BoardKey(string? value) => string.Concat((value ?? string.Empty).Where(char.IsLetterOrDigit)).ToUpperInvariant();
+
         private static ResultData<T> Ok<T>(T data) => new(OperationResult.Succeeded) { Data = data };
 
         private static ResultData<T> NotFound<T>() => new(OperationResult.NotFound) { Errors = [new() { Message = "Not found.", Reference = "notFound" }] };
@@ -1056,6 +1098,15 @@ namespace GamaEdtech.Application.Service
         private static ResultData<T> InUse<T>() => new(OperationResult.NotValid) { Errors = [new() { Message = "Still in use: remove what points at it first.", Reference = "inUse" }] };
 
         private static ResultData<T> Refused<T>(string message, string field) => new(OperationResult.NotValid) { Errors = [new() { Message = message, Reference = field }] };
+
+        // A row that content is placed on is kept: papers, tutorials, exams and questions point at it by foreign key. A row
+        // with an old id but no content can go: every new row gets an old id now, so the id alone says nothing about use.
+        private static async Task<bool> PlacesContentAsync(IUnitOfWork uow, Expression<Func<PastPaper, bool>> paper, Expression<Func<Tutorial, bool>> tutorial,
+            Expression<Func<Exam, bool>> exam, Expression<Func<ExamQuestion, bool>> question) =>
+            await uow.GetRepository<PastPaper, long>().AnyAsync(paper)
+            || await uow.GetRepository<Tutorial, long>().AnyAsync(tutorial)
+            || await uow.GetRepository<Exam, long>().AnyAsync(exam)
+            || await uow.GetRepository<ExamQuestion, long>().AnyAsync(question);
 
         private static CurriculumBoardDto ToDto(CurriculumBoard t) => new()
         {

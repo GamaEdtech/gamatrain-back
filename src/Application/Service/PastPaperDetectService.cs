@@ -184,8 +184,7 @@ namespace GamaEdtech.Application.Service
 
             detection.FileRole = "extra";
             var word = ExtraTypeWords.First(t => t.Kind == kind).TitleWord;
-            var types = await uow.GetRepository<LegacyTaxonomyItem, int>().GetManyQueryable(t => t.Kind == LegacyTaxonomyKinds.ExtraFileType && !t.IsDeleted)
-                .OrderBy(t => t.ListOrder).Select(t => new { t.Id, t.Title }).ToListAsync();
+            var types = await NativeTaxonomySource.RowsAsync(uow, LegacyTaxonomyKinds.ExtraFileType, null);
             var type = types.FirstOrDefault(t => t.Title is not null && Squash(t.Title).Contains(word, StringComparison.Ordinal));
             if (type is not null)
             {
@@ -346,7 +345,6 @@ namespace GamaEdtech.Application.Service
         /// board's grades (which also gives the grade), the paper type "Paper N" this board's papers use most, the variant.</summary>
         private static async Task<PastPaperDetectionDto> MapAsync(IUnitOfWork uow, PaperFacts facts, string source)
         {
-            var items = uow.GetRepository<LegacyTaxonomyItem, int>();
             PastPaperDetectionDto detection = new()
             {
                 Source = source,
@@ -356,7 +354,7 @@ namespace GamaEdtech.Application.Service
                 Code = facts.Component is null ? facts.Code : $"{facts.Code}/{facts.Component}",
             };
 
-            var boards = await items.GetManyQueryable(t => t.Kind == LegacyTaxonomyKinds.Board && !t.IsDeleted).Select(t => new { t.Id, t.Title }).ToListAsync();
+            var boards = await NativeTaxonomySource.RowsAsync(uow, LegacyTaxonomyKinds.Board, null);
             var board = facts.Board is null ? null : boards.FirstOrDefault(t => Same(t.Title, facts.Board));
             if (board is null)
             {
@@ -365,14 +363,17 @@ namespace GamaEdtech.Application.Service
 
             detection.Board = Item(board.Id, board.Title);
             var boardKey = Invariant(board.Id);
-            var grades = await items.GetManyQueryable(t => t.Kind == LegacyTaxonomyKinds.Grade && !t.IsDeleted && t.Parents!.Any(p => p.ParentKey == boardKey))
-                .Select(t => new { t.Id, t.Title }).ToListAsync();
+            var grades = await NativeTaxonomySource.RowsAsync(uow, LegacyTaxonomyKinds.Grade, boardKey);
             var grade = facts.Grade is null ? null : grades.FirstOrDefault(t => Same(t.Title, facts.Grade));
 
             // The subject, by its code in its title ("Biology (9700)"), else by its name; its parent key is "course,grade".
             var gradeKeys = (grade is null ? grades : [grade]).Select(t => $"0,{Invariant(t.Id)}").ToList();
-            var subjects = await items.GetManyQueryable(t => t.Kind == LegacyTaxonomyKinds.Subject && !t.IsDeleted && t.Parents!.Any(p => gradeKeys.Contains(p.ParentKey!)))
-                .Select(t => new SubjectRow(t.Id, t.Title, t.Parents!.Select(p => p.ParentKey!).ToList())).ToListAsync();
+            List<SubjectRow> subjects = [];
+            foreach (var gradeKey in gradeKeys)
+            {
+                subjects.AddRange((await NativeTaxonomySource.RowsAsync(uow, LegacyTaxonomyKinds.Subject, gradeKey)).Select(t => new SubjectRow(t.Id, t.Title, [t.Parent])));
+            }
+
             // A code printed without its component is only a guess among the page's numbers: the one that is a subject's code.
             var subject = (facts.Code is { } code ? BySubjectCode(subjects, code) : null)
                 ?? (facts.Codes ?? []).Select(t => BySubjectCode(subjects, t)).FirstOrDefault(t => t is not null)
@@ -395,8 +396,7 @@ namespace GamaEdtech.Application.Service
             if (facts.Predicted)
             {
                 // The site's predicted papers are filed under the board's "Predicted Papers" type, not "Paper N".
-                var predicted = await items.GetManyQueryable(t => t.Kind == LegacyTaxonomyKinds.Classification && !t.IsDeleted && t.Parents!.Any(p => p.ParentKey == boardKey))
-                    .Select(t => new { t.Id, t.Title }).ToListAsync();
+                var predicted = await NativeTaxonomySource.RowsAsync(uow, LegacyTaxonomyKinds.Classification, boardKey);
                 if (predicted.FirstOrDefault(t => t.Title is not null && Squash(t.Title).StartsWith("PREDICTED", StringComparison.Ordinal)) is { } type)
                 {
                     detection.Classification = Item(type.Id, type.Title);
@@ -404,16 +404,18 @@ namespace GamaEdtech.Application.Service
             }
             else if (facts.Paper is int paper)
             {
-                var papers = await items.GetManyQueryable(t => t.Kind == LegacyTaxonomyKinds.Classification && !t.IsDeleted && t.IsPaper == true
-                        && t.Parents!.Any(p => p.ParentKey == boardKey))
-                    .Select(t => new { t.Id, t.Title, t.ListOrder }).ToListAsync();
+                var papers = (await NativeTaxonomySource.RowsAsync(uow, LegacyTaxonomyKinds.Classification, boardKey)).Where(t => t.IsPaper == true).ToList();
                 var named = papers.Where(t => Same(t.Title, $"Paper {Invariant(paper)}")).ToList();
                 if (named.Count > 0)
                 {
                     // A board has several "Paper 1" items; the one its papers use most is the one the site files under.
+                    // Counted on the papers' curriculum keys, by the paper type's old id.
                     var ids = named.Select(t => (int?)t.Id).ToList();
-                    var used = await uow.GetRepository<PastPaper>().GetManyQueryable(t => t.CoreBoardId == board.Id && ids.Contains(t.CorePaperTypeId))
-                        .GroupBy(t => t.CorePaperTypeId).Select(t => new { Id = t.Key, Count = t.Count() }).ToListAsync();
+                    var used = await (from p in uow.GetRepository<PastPaper>().GetManyQueryable(t => t.CurriculumPaperId != null)
+                                      join c in uow.GetRepository<Domain.Entity.Curriculum.CurriculumPaper, int>().GetManyQueryable(t => ids.Contains(t.LegacyId)) on p.CurriculumPaperId equals c.Id
+                                      join b in uow.GetRepository<Domain.Entity.Curriculum.CurriculumBoard, int>().GetManyQueryable(t => t.LegacyId == board.Id) on p.CurriculumBoardId equals b.Id
+                                      group c by c.LegacyId into g
+                                      select new { Id = g.Key, Count = g.Count() }).ToListAsync();
                     var chosen = named.OrderByDescending(t => used.FirstOrDefault(u => u.Id == t.Id)?.Count ?? 0).ThenBy(t => t.ListOrder).First();
                     detection.Classification = Item(chosen.Id, chosen.Title);
                 }
@@ -421,8 +423,8 @@ namespace GamaEdtech.Application.Service
 
             if (facts.Variant is { } variantTitle)
             {
-                var variant = await items.GetManyQueryable(t => t.Kind == LegacyTaxonomyKinds.Variant && !t.IsDeleted && t.Title == variantTitle)
-                    .Select(t => new { t.Id, t.Title }).FirstOrDefaultAsync();
+                // "nv" (no variant) has no row, so it gives no variant.
+                var variant = (await NativeTaxonomySource.RowsAsync(uow, LegacyTaxonomyKinds.Variant, null)).Find(t => t.Title == variantTitle);
                 if (variant is not null)
                 {
                     detection.Variant = Item(variant.Id, variant.Title);

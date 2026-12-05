@@ -8,7 +8,6 @@ namespace GamaEdtech.Test.Application
     using GamaEdtech.Common.DataAccess.UnitOfWork;
     using GamaEdtech.Data.Dto.ExamBuilder;
     using GamaEdtech.Data.Dto.ExamImport;
-    using GamaEdtech.Data.Dto.Taxonomy;
     using GamaEdtech.Domain.Entity;
     using GamaEdtech.Domain.Entity.Identity;
     using GamaEdtech.Domain.Enumeration;
@@ -211,8 +210,7 @@ namespace GamaEdtech.Test.Application
             Assert.Equal(["2540"], (await source.SearchExamsAsync("test_id=77448")).Data!["list"]!.AsArray().Select(t => (string?)t!["id"]));
 
             // A topic search also takes the exams of a topic linked from another board.
-            _ = context.Set<LegacyTaxonomyRelation>().Add(new() { Id = 1, FromId = Cells, ToId = OtherBoardCells, SyncDate = DateTimeOffset.UtcNow });
-            _ = await context.SaveChangesAsync();
+            await CurriculumLinkTestData.LinkAsync(context, Cells, OtherBoardCells, 7000);
             Assert.Equal(["2540", "2542"], (await source.SearchExamsAsync($"topic={Cells}")).Data!["list"]!.AsArray().Select(t => (string?)t!["id"]));
         }
 
@@ -387,27 +385,16 @@ namespace GamaEdtech.Test.Application
             serviceProvider.Dispose();
         }
 
-        private static LegacyTaxonomyItem Item(int id, short kind, string title, string parent = "", int order = 1) => new()
-        {
-            Id = id,
-            Kind = kind,
-            Title = title,
-            Parent = parent,
-            ListOrder = order,
-            SyncDate = DateTimeOffset.UtcNow,
-            Parents = [.. ContentFields.ParentKeys(parent).Select(t => new LegacyTaxonomyItemParent { ParentKey = t })],
-        };
-
         private void Seed()
         {
-            context.Set<LegacyTaxonomyItem>().AddRange(
-                Item(Board, LegacyTaxonomyKinds.Board, "Cambridge"),
-                Item(Grade, LegacyTaxonomyKinds.Grade, "IGCSE", $"{Board}"),
-                Item(Biology, LegacyTaxonomyKinds.Subject, "Biology", $"0,{Grade}"),
-                Item(Chemistry, LegacyTaxonomyKinds.Subject, "Chemistry", $"0,{Grade}"),
-                Item(Cells, LegacyTaxonomyKinds.Topic, "Cells", $"{Biology}"),
-                Item(OtherBoardCells, LegacyTaxonomyKinds.Topic, "Cells (other board)", "7000"),
-                Item(Paper1, LegacyTaxonomyKinds.Paper, "Paper 1", $"{Board}"));
+            _ = new Curriculum.CurriculumFixture(context)
+                .Board(Board, "Cambridge")
+                .Level(Grade, "IGCSE", Board)
+                .Syllabus(Biology, "Biology", Grade)
+                .Syllabus(Chemistry, "Chemistry", Grade)
+                .Topic(Cells, "Cells", Biology, 1)
+                .Topic(OtherBoardCells, "Cells (other board)", 7000, 1)
+                .ExamType(Paper1, "Paper 1");
             context.Set<ApplicationUser>().AddRange(
                 new ApplicationUser { Id = 56, UserName = "u56", NormalizedUserName = "U56", FirstName = "Marila", LastName = "Lombrozo", Handle = "marila", ProfileVisibility = ProfileVisibility.Private, Enabled = true },
                 new ApplicationUser { Id = 57, UserName = "u57", NormalizedUserName = "U57", ProfileVisibility = ProfileVisibility.Private, Enabled = true });
@@ -421,7 +408,7 @@ namespace GamaEdtech.Test.Application
                 Question(77449, "pQ2", "<p>Second</p>", 2, Biology, null),
                 Question(77450, "draftQ", "<p>Waiting</p>", 1, Biology, $"{Cells}", status: 0));
             _ = context.Set<ExamAttempt>().Add(new() { Id = 1830, CoreUserId = 900, UserId = 57, ExamId = 2540, Status = 1, ResultScore = "70", CreationDate = DateTimeOffset.UtcNow, SyncDate = DateTimeOffset.UtcNow });
-            _ = context.Set<Tutorial>().Add(new() { Id = 1862, CoreOwnerId = 1, Title = "Cells", CoreTopicIds = $"{Cells}", Status = TutorialStatus.Confirmed, CreationDate = DateTimeOffset.UtcNow, SyncDate = DateTimeOffset.UtcNow });
+            _ = context.Set<Tutorial>().Add(new() { Id = 1862, CoreOwnerId = 1, Title = "Cells", TopicsInput = new($"{Cells}"), Status = TutorialStatus.Confirmed, CreationDate = DateTimeOffset.UtcNow, SyncDate = DateTimeOffset.UtcNow });
             _ = context.SaveChanges();
             context.ChangeTracker.Clear();
         }
@@ -431,11 +418,8 @@ namespace GamaEdtech.Test.Application
             Id = id,
             CoreOwnerId = 1718,
             OwnerUserId = 56,
-            CoreBoardId = Board,
-            CoreGradeId = Grade,
-            CoreSubjectId = subject,
-            CoreTopicIds = topics,
-            CoreExamTypeId = Paper1,
+            PlaceInput = new(Board, Grade, subject, ExamType: Paper1),
+            TopicsInput = new(topics),
             Type = 1,
             Title = title,
             QuestionIds = questions,
@@ -459,10 +443,8 @@ namespace GamaEdtech.Test.Application
             Id = id,
             CoreOwnerId = 1218,
             Code = code,
-            CoreBoardId = Board,
-            CoreGradeId = Grade,
-            CoreSubjectId = subject,
-            CoreTopicIds = topics,
+            PlaceInput = new(Board, Grade, subject),
+            TopicsInput = new(topics),
             Type = 1,
             Question = text,
             AnswerA = "<p>A</p>",

@@ -32,24 +32,30 @@ namespace GamaEdtech.Application.Service
             {
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
                 var query = PublishedPapers(uow);
-                if (requestDto.BoardId is int board)
+                // The filters' old ids as curriculum rows; one the curriculum doesn't know matches nothing.
+                var place = await CurriculumLinking.PlaceAsync(uow, requestDto.BoardId, requestDto.GradeId, requestDto.SubjectId, null);
+                query = place.None ? query.Where(t => false) : query;
+                if (place.Board is int board)
                 {
-                    query = query.Where(t => t.CoreBoardId == board);
+                    query = query.Where(t => t.CurriculumBoardId == board);
                 }
 
-                if (requestDto.GradeId is int grade)
+                if (place.Level is int grade)
                 {
-                    query = query.Where(t => t.CoreGradeId == grade);
+                    query = query.Where(t => t.CurriculumQualificationId == grade);
                 }
 
-                if (requestDto.SubjectId is int subject)
+                if (place.Syllabus is int subject)
                 {
-                    query = query.Where(t => t.CoreSubjectId == subject);
+                    query = query.Where(t => t.CurriculumSyllabusId == subject);
                 }
 
                 if (requestDto.ClassificationId is int classification)
                 {
-                    query = query.Where(t => t.CorePaperTypeId == classification);
+                    var typeRows = await CurriculumLinking.RowsOfAsync<Domain.Entity.Curriculum.CurriculumPaper>(uow, classification, t => t.LegacyId == classification, t => t.Id);
+                    var resourceRows = await CurriculumLinking.RowsOfAsync<Domain.Entity.Curriculum.CurriculumResourceType>(uow, classification, t => t.LegacyId == classification, t => t.Id);
+                    query = query.Where(t => (t.CurriculumPaperId != null && typeRows.Contains(t.CurriculumPaperId.Value))
+                        || (t.CurriculumResourceTypeId != null && resourceRows.Contains(t.CurriculumResourceTypeId.Value)));
                 }
 
                 if (requestDto.Year is int year)
@@ -190,25 +196,26 @@ namespace GamaEdtech.Application.Service
         private static ExamImportPastPaperDto McpPaper(PastPaper paper, Context context, bool managed)
         {
             string? Title(long? id) => id is long key && context.Items.TryGetValue(key, out var item) ? item.Title?.Trim() : null;
+            var place = context.Place(paper);
             List<ExamImportPastPaperDto.FileDto> files = [.. StoredFiles(paper).Select(t => new ExamImportPastPaperDto.FileDto
             {
                 Id = t.Id,
                 Type = PastPaperFileRoles.Of(t.Kind),
-                Label = t.Kind == PastPaperFileKind.Extra ? Title(t.CoreTypeId) : null,
+                Label = t.Kind == PastPaperFileKind.Extra ? Title(context.FileType(t)) : null,
                 Extension = Extension(t.Path),
             })];
             return new()
             {
                 Id = paper.Id,
                 Title = paper.Title,
-                BoardId = paper.CoreBoardId,
-                Board = Title(paper.CoreBoardId),
-                GradeId = paper.CoreGradeId,
-                Grade = Title(paper.CoreGradeId),
-                CourseId = paper.CoreCourseId is > 0 ? paper.CoreCourseId : null,
-                SubjectId = paper.CoreSubjectId,
-                Subject = Title(paper.CoreSubjectId),
-                Classification = Title(paper.CorePaperTypeId),
+                BoardId = place.Board ?? 0,
+                Board = Title(place.Board),
+                GradeId = place.Grade ?? 0,
+                Grade = Title(place.Grade),
+                CourseId = null,
+                SubjectId = place.Subject ?? 0,
+                Subject = Title(place.Subject),
+                Classification = Title(place.PaperType),
                 Year = paper.EduYear is > 0 ? paper.EduYear : null,
                 Month = paper.EduMonth is > 0 ? paper.EduMonth : null,
                 ExamLinked = !string.IsNullOrWhiteSpace(paper.CoreExamIds) && paper.CoreExamIds.Any(char.IsAsciiDigit),

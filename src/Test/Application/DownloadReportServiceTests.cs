@@ -6,8 +6,8 @@ namespace GamaEdtech.Test.Application
     using GamaEdtech.Common.DataAccess.Context;
     using GamaEdtech.Common.DataAccess.Repositories;
     using GamaEdtech.Common.DataAccess.UnitOfWork;
-    using GamaEdtech.Data.Dto.Taxonomy;
     using GamaEdtech.Domain.Entity;
+    using GamaEdtech.Domain.Entity.Curriculum;
     using GamaEdtech.Domain.Enumeration;
 
     using Microsoft.EntityFrameworkCore;
@@ -43,28 +43,24 @@ namespace GamaEdtech.Test.Application
             var start = new DateTimeOffset(2026, 12, 3, 0, 0, 0, TimeSpan.Zero);
 
             await database.AddRangeAsync(
-                new LegacyTaxonomyItem { Id = 501, Kind = LegacyTaxonomyKinds.Board, Title = "First board" },
-                new LegacyTaxonomyItem { Id = 502, Kind = LegacyTaxonomyKinds.Board, Title = "Second board" },
-                new LegacyTaxonomyItem
-                {
-                    Id = 310,
-                    Kind = LegacyTaxonomyKinds.Classification,
-                    Title = "Worksheets",
-                    Parents = [new() { ParentKey = "501" }],
-                },
-                new LegacyTaxonomyItem { Id = 8344, Kind = LegacyTaxonomyKinds.Classification, Title = "Predicted Papers", Parent = "502", IsDeleted = true },
-                new LegacyTaxonomyItem { Id = 8043, Kind = LegacyTaxonomyKinds.ExtraFileType, Title = "Solved Paper" },
-                new LegacyTaxonomyItem { Id = 6351, Kind = LegacyTaxonomyKinds.ExtraFileType, Title = "Insert", IsDeleted = true },
-                new PastPaper { Id = 10, Title = "Worksheet", CoreBoardId = 501, CorePaperTypeId = 310 },
-                new PastPaper { Id = 20, Title = "Predicted paper", CoreBoardId = 502, CorePaperTypeId = 8344 });
+                new CurriculumBoard { Id = 1, LegacyId = 501, Name = "First board", Slug = "first-board" },
+                new CurriculumBoard { Id = 2, LegacyId = 502, Name = "Second board", Slug = "second-board" },
+                new CurriculumResourceType { Id = 1, LegacyId = 310, Name = "Worksheets", Slug = "worksheets" },
+                new CurriculumResourceType { Id = 2, LegacyId = 8344, Name = "Predicted Papers", Slug = "predicted-papers" },
+                new CurriculumBoardResourceType { BoardId = 1, ResourceTypeId = 1 },
+                new CurriculumBoardResourceType { BoardId = 2, ResourceTypeId = 2 },
+                new CurriculumDocumentType { Id = 1, LegacyId = 8043, Name = "Solved Paper", Code = "solved" },
+                new CurriculumDocumentType { Id = 2, LegacyId = 6351, Name = "Insert", Code = "insert" },
+                new PastPaper { Id = 10, Title = "Worksheet", CurriculumBoardId = 1, CurriculumResourceTypeId = 1 },
+                new PastPaper { Id = 20, Title = "Predicted paper", CurriculumBoardId = 2, CurriculumResourceTypeId = 2 });
             _ = await database.SaveChangesAsync();
 
-            await report.RecordAsync(new(10, 11, "Worksheet", 310, PastPaperFileKind.Question, null, "question.pdf"), 20);
-            await report.RecordAsync(new(10, 12, "Worksheet", 310, PastPaperFileKind.QuestionWord, null, "question.docx"), 0);
-            await report.RecordAsync(new(10, 13, "Worksheet", 310, PastPaperFileKind.Answer, null, "mark-scheme.pdf"), 0);
-            await report.RecordAsync(new(10, 14, "Worksheet", 310, PastPaperFileKind.Extra, 8043, "solved.pdf"), 60);
-            await report.RecordAsync(new(20, 21, "Predicted paper", 8344, PastPaperFileKind.Extra, 6351, "insert.pdf"), 30);
-            await report.RecordAsync(new(10, 14, "Worksheet", 310, PastPaperFileKind.Extra, 8043, "solved.pdf"), 10);
+            await report.RecordAsync(new(10, 11, "Worksheet", PastPaperFileKind.Question, "question.pdf", null, 1, null), 20);
+            await report.RecordAsync(new(10, 12, "Worksheet", PastPaperFileKind.QuestionWord, "question.docx", null, 1, null), 0);
+            await report.RecordAsync(new(10, 13, "Worksheet", PastPaperFileKind.Answer, "mark-scheme.pdf", null, 1, null), 0);
+            await report.RecordAsync(new(10, 14, "Worksheet", PastPaperFileKind.Extra, "solved.pdf", null, 1, 1), 60);
+            await report.RecordAsync(new(20, 21, "Predicted paper", PastPaperFileKind.Extra, "insert.pdf", null, 2, 2), 30);
+            await report.RecordAsync(new(10, 14, "Worksheet", PastPaperFileKind.Extra, "solved.pdf", null, 1, 1), 10);
             var events = await database.Set<FileDownloadEvent>().OrderBy(t => t.Id).ToListAsync();
             for (var index = 0; index < events.Count; index++)
             {
@@ -132,23 +128,13 @@ namespace GamaEdtech.Test.Application
             Assert.Empty(wrongBoard.Items);
 
             await database.AddRangeAsync(
-                new LegacyTaxonomyItem
-                {
-                    Id = 9001,
-                    Kind = LegacyTaxonomyKinds.Classification,
-                    Title = "Catalog only",
-                    Parents = [new() { ParentKey = "501" }, new() { ParentKey = "502" }],
-                },
-                new LegacyTaxonomyItem { Id = 9002, Kind = LegacyTaxonomyKinds.ExtraFileType, Title = "Catalog only file type" },
-                new PastPaper
-                {
-                    Id = 30,
-                    Title = "Paper with uncatalogued types",
-                    CoreBoardId = 501,
-                    CorePaperTypeId = 9003,
-                    Files = [new() { Id = 32, Kind = PastPaperFileKind.Extra, CoreTypeId = 9004, Path = "current.pdf" }],
-                },
-                new PastPaper { Id = 40, Title = "Archived paper", CoreBoardId = 502, IsDeleted = true },
+                new CurriculumResourceType { Id = 3, LegacyId = 9001, Name = "Catalog only", Slug = "catalog-only" },
+                new CurriculumBoardResourceType { BoardId = 1, ResourceTypeId = 3 },
+                new CurriculumBoardResourceType { BoardId = 2, ResourceTypeId = 3 },
+                new CurriculumDocumentType { Id = 3, LegacyId = 9002, Name = "Catalog only file type", Code = "catalog" },
+                new CurriculumResourceType { Id = 4, LegacyId = 9003, Name = "Existing classification", Slug = "existing-classification" },
+                new PastPaper { Id = 30, Title = "Paper with an unlisted classification", CurriculumBoardId = 1, CurriculumResourceTypeId = 4 },
+                new PastPaper { Id = 40, Title = "Archived paper", CurriculumBoardId = 2, IsDeleted = true },
                 new FileDownloadEvent
                 {
                     PaperId = 40,
@@ -176,11 +162,10 @@ namespace GamaEdtech.Test.Application
             Assert.Contains(filterOptions.Classifications, item => item.Value == 8344 && item.Title == "Predicted Papers");
             Assert.Contains(filterOptions.Classifications, item => item.Value == 0 && item.Title == "Unclassified");
             Assert.Contains(filterOptions.Classifications, item => item.Value == 9001 && item.Title == "Catalog only");
-            Assert.Contains(filterOptions.Classifications, item => item.Value == 9003 && item.Title == "Classification #9003");
+            Assert.Contains(filterOptions.Classifications, item => item.Value == 9003 && item.Title == "Existing classification");
             Assert.Contains(filterOptions.Classifications, item => item.Value == 9005 && item.Title == "Archived classification");
             Assert.Contains(filterOptions.FileTypes, item => item.Value == "extra:6351" && item.Title == "Insert");
             Assert.Contains(filterOptions.FileTypes, item => item.Value == "extra:9002" && item.Title == "Catalog only file type");
-            Assert.Contains(filterOptions.FileTypes, item => item.Value == "extra:9004" && item.Title == "File type #9004");
             Assert.Contains(filterOptions.FileTypes, item => item.Value == "extra:9006" && item.Title == "Archived file type");
             _ = Assert.Single(filterOptions.Classifications, item => item.Value == 310);
             _ = Assert.Single(filterOptions.FileTypes, item => item.Value == "extra:8043");
@@ -188,7 +173,7 @@ namespace GamaEdtech.Test.Application
             var archived = await report.GetAsync(new(start.AddYears(-1), start, 9005, "extra:9006", null, 1, 10), CancellationToken.None);
             Assert.Equal("Archived paper", Assert.Single(archived.Items).PaperTitle);
 
-            await report.RecordAsync(new(30, 31, "Unclassified paper", null, PastPaperFileKind.Extra, null, "other.pdf"), 0);
+            await report.RecordAsync(new(30, 31, "Unclassified paper", PastPaperFileKind.Extra, "other.pdf", null, null, null), 0);
             var unclassified = await report.GetAsync(new(start, DateTimeOffset.UtcNow.AddDays(1), 0, "other", null, 1, 10), CancellationToken.None);
             Assert.Equal("Unclassified paper", Assert.Single(unclassified.Items).PaperTitle);
         }

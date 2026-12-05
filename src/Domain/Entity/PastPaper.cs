@@ -17,7 +17,7 @@ namespace GamaEdtech.Domain.Entity
     /// A past paper. Its <see cref="Id"/> is the paper's gama-api id, kept as it is, so every existing link, purchase and
     /// download record still points at the same paper. Until the past paper domain is switched to this table (a separate
     /// change), it is only a copy filled by <c>IPastPaperImportService</c> and nothing reads it; gama-api stays the source.
-    /// The <c>Core...</c> columns are gama-api ids (users, teachers, lookup items) with no foreign key here yet.
+    /// The <c>Core...</c> columns are gama-api ids (users, teachers); its place in the curriculum is the <c>Curriculum...</c> keys.
     /// See <c>docs/business/past-papers.md</c>.
     /// </summary>
     [Table(nameof(PastPaper))]
@@ -72,37 +72,6 @@ namespace GamaEdtech.Domain.Entity
         [Column(nameof(IsDeleted), DataType.Boolean)]
         [Required]
         public bool IsDeleted { get; set; }
-
-        /// <summary>Board (<c>section</c>), a gama-api lookup item id.</summary>
-        [Column(nameof(CoreBoardId), DataType.Int)]
-        [Required]
-        public int CoreBoardId { get; set; }
-
-        /// <summary>Grade (<c>base</c>).</summary>
-        [Column(nameof(CoreGradeId), DataType.Int)]
-        [Required]
-        public int CoreGradeId { get; set; }
-
-        /// <summary>Subject (<c>lesson</c>).</summary>
-        [Column(nameof(CoreSubjectId), DataType.Int)]
-        [Required]
-        public int CoreSubjectId { get; set; }
-
-        /// <summary>Course (<c>course</c>); empty in gama-api today.</summary>
-        [Column(nameof(CoreCourseId), DataType.Int)]
-        public int? CoreCourseId { get; set; }
-
-        /// <summary>Topics (<c>topic</c>), gama-api's comma-separated lookup item ids, kept as written.</summary>
-        [Column(nameof(CoreTopicIds), DataType.String)]
-        [StringLength(200)]
-        public string? CoreTopicIds { get; set; }
-
-        /// <summary>Paper type / paper number (<c>test_type</c>).</summary>
-        [Column(nameof(CorePaperTypeId), DataType.Int)]
-        public int? CorePaperTypeId { get; set; }
-
-        [Column(nameof(Variant), DataType.Short)]
-        public short? Variant { get; set; }
 
         /// <summary>The board's subject code, e.g. 9702.</summary>
         [Column(nameof(Code), DataType.String)]
@@ -228,23 +197,27 @@ namespace GamaEdtech.Domain.Entity
 
         public ICollection<PastPaperPendingFile>? PendingFiles { get; set; }
 
-        /// <summary>The board in the curriculum model (<c>CurriculumBoards</c>), from <see cref="CoreBoardId"/>; kept filled by <c>LinkCurriculumContent</c>.</summary>
+        /// <summary>The board in the curriculum model (<c>CurriculumBoards</c>); written on every save from the old ids the API gives (<see cref="PlaceInput"/>) (<c>CurriculumKeys</c>), and a curriculum row in use can't be deleted (foreign key).</summary>
         [Column(nameof(CurriculumBoardId), DataType.Int)]
         public int? CurriculumBoardId { get; set; }
 
-        /// <summary>The qualification in the model, from <see cref="CoreGradeId"/>.</summary>
+        /// <summary>The qualification in the model.</summary>
         [Column(nameof(CurriculumQualificationId), DataType.Int)]
         public int? CurriculumQualificationId { get; set; }
 
-        /// <summary>The syllabus in the model, from <see cref="CoreSubjectId"/>.</summary>
+        /// <summary>The syllabus in the model.</summary>
         [Column(nameof(CurriculumSyllabusId), DataType.Int)]
         public int? CurriculumSyllabusId { get; set; }
 
-        /// <summary>The paper (component) in the model, from <see cref="CorePaperTypeId"/>.</summary>
+        /// <summary>The paper (component) in the model.</summary>
         [Column(nameof(CurriculumPaperId), DataType.Int)]
         public int? CurriculumPaperId { get; set; }
 
-        /// <summary>The variant in the model, from <see cref="Variant"/>.</summary>
+        /// <summary>The resource type in the model (worksheets, coursebooks...), when the paper type given is not a paper.</summary>
+        [Column(nameof(CurriculumResourceTypeId), DataType.Int)]
+        public int? CurriculumResourceTypeId { get; set; }
+
+        /// <summary>The variant in the model.</summary>
         [Column(nameof(CurriculumVariantOptionId), DataType.Int)]
         public int? CurriculumVariantOptionId { get; set; }
 
@@ -252,22 +225,39 @@ namespace GamaEdtech.Domain.Entity
         [Column(nameof(CurriculumSeriesTypeId), DataType.Int)]
         public int? CurriculumSeriesTypeId { get; set; }
 
-        /// <summary>When <c>LinkCurriculumContent</c> last placed it in the model; it is placed again after any change.</summary>
-        [Column(nameof(CurriculumLinkDate), DataType.DateTimeOffset)]
-        public DateTimeOffset? CurriculumLinkDate { get; set; }
+        /// <summary>Where a save puts it, as the API gave it (old ids); not stored, turned into the curriculum keys on save.</summary>
+        [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+        public Curriculum.CurriculumPlaceInput? PlaceInput { get; set; }
+
+        /// <summary>Its topics as the API gave them (old ids); not stored, written as its topic rows on save.</summary>
+        [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+        public Curriculum.CurriculumTopicsInput? TopicsInput { get; set; }
 
         public void Configure([NotNull] EntityTypeBuilder<PastPaper> builder)
         {
+            _ = builder.Ignore(t => t.PlaceInput);
+            _ = builder.Ignore(t => t.TopicsInput);
             _ = builder.HasIndex(t => t.CurriculumSyllabusId);
-            _ = builder.HasIndex(t => t.CurriculumLinkDate);
+            _ = builder.HasOne<Curriculum.CurriculumBoard>().WithMany().HasForeignKey(t => t.CurriculumBoardId).OnDelete(DeleteBehavior.NoAction);
+            _ = builder.HasOne<Curriculum.CurriculumQualification>().WithMany().HasForeignKey(t => t.CurriculumQualificationId).OnDelete(DeleteBehavior.NoAction);
+            _ = builder.HasOne<Curriculum.CurriculumSyllabus>().WithMany().HasForeignKey(t => t.CurriculumSyllabusId).OnDelete(DeleteBehavior.NoAction);
+            _ = builder.HasOne<Curriculum.CurriculumPaper>().WithMany().HasForeignKey(t => t.CurriculumPaperId).OnDelete(DeleteBehavior.NoAction);
+            _ = builder.HasOne<Curriculum.CurriculumResourceType>().WithMany().HasForeignKey(t => t.CurriculumResourceTypeId).OnDelete(DeleteBehavior.NoAction);
+            _ = builder.HasOne<Curriculum.CurriculumVariantOption>().WithMany().HasForeignKey(t => t.CurriculumVariantOptionId).OnDelete(DeleteBehavior.NoAction);
+            _ = builder.HasOne<Curriculum.CurriculumSeriesType>().WithMany().HasForeignKey(t => t.CurriculumSeriesTypeId).OnDelete(DeleteBehavior.NoAction);
             _ = builder.OwnEnumeration<PastPaper, PastPaperStatus, byte>(t => t.Status);
             _ = builder.Property(t => t.PriceMultiplier).HasPrecision(9, 4);
             _ = builder.HasOne(t => t.OwnerUser).WithMany().HasForeignKey(t => t.OwnerUserId).OnDelete(DeleteBehavior.NoAction);
             _ = builder.HasOne(t => t.DisplayOwnerUser).WithMany().HasForeignKey(t => t.DisplayOwnerUserId).OnDelete(DeleteBehavior.NoAction);
 
-            // The lists gama-api serves today: by subject, by board and grade, by owner; the default sort is newest first.
-            _ = builder.HasIndex(t => new { t.CoreSubjectId, t.Status, t.IsDeleted });
-            _ = builder.HasIndex(t => new { t.CoreBoardId, t.CoreGradeId, t.Status, t.IsDeleted });
+            // The lists: by board and level (the syllabus has its own index), by owner; the default sort is newest first. The
+            // board index carries what a list reads of every matching paper (its type for study materials, its sort keys), so a
+            // whole board's list (tens of thousands of papers) never reads the papers themselves.
+            _ = builder.HasIndex(t => new { t.CurriculumBoardId, t.CurriculumQualificationId, t.Status, t.IsDeleted }).HasAnnotation("SqlServer:Include", new[]
+            {
+                nameof(IsPaper), nameof(CurriculumSyllabusId), nameof(EduYear), nameof(EduMonth), nameof(CurriculumPaperId), nameof(CurriculumResourceTypeId),
+                nameof(CurriculumVariantOptionId), nameof(RefereeScore), nameof(ViewCount), nameof(DownloadCount), nameof(LastModifyDate),
+            });
             _ = builder.HasIndex(t => new { t.OwnerUserId, t.Status });
             _ = builder.HasIndex(t => t.CoreOwnerId);
             _ = builder.HasIndex(t => t.CreationDate);

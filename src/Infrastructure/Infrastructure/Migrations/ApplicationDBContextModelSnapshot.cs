@@ -224,61 +224,39 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.ToTable("ApplicationSettings");
                 });
 
-            modelBuilder.Entity("GamaEdtech.Domain.Entity.Board", b =>
+            modelBuilder.Entity("GamaEdtech.Domain.Entity.Bookmark", b =>
                 {
-                    b.Property<int>("Id")
+                    b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("int")
+                        .HasColumnType("bigint")
                         .HasColumnName("Id");
 
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
 
-                    b.Property<int?>("Code")
-                        .HasColumnType("int")
-                        .HasColumnName("Code");
+                    b.Property<long>("ContentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("ContentId");
+
+                    b.Property<byte>("ContentType")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("ContentType");
 
                     b.Property<DateTimeOffset>("CreationDate")
                         .HasColumnType("datetimeoffset")
                         .HasColumnName("CreationDate");
 
-                    b.Property<long>("CreationUserId")
+                    b.Property<long>("UserId")
                         .HasColumnType("bigint")
-                        .HasColumnName("CreationUserId");
-
-                    b.Property<string>("Description")
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar")
-                        .HasColumnName("Description");
-
-                    b.Property<string>("Icon")
-                        .HasColumnType("nvarchar(max)")
-                        .HasColumnName("Icon");
-
-                    b.Property<DateTimeOffset?>("LastModifyDate")
-                        .HasColumnType("datetimeoffset")
-                        .HasColumnName("LastModifyDate");
-
-                    b.Property<long?>("LastModifyUserId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("LastModifyUserId");
-
-                    b.Property<string>("Title")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar")
-                        .HasColumnName("Title");
+                        .HasColumnName("UserId");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Code")
-                        .IsUnique()
-                        .HasFilter("[Code] IS NOT NULL");
+                    b.HasIndex("UserId", "CreationDate");
 
-                    b.HasIndex("CreationUserId");
+                    b.HasIndex("UserId", "ContentType", "ContentId")
+                        .IsUnique();
 
-                    b.HasIndex("LastModifyUserId");
-
-                    b.ToTable("Boards");
+                    b.ToTable("Bookmarks");
                 });
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.Campaign", b =>
@@ -1033,6 +1011,33 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.ToTable("CurriculumBoardLinkOrders");
                 });
 
+            modelBuilder.Entity("GamaEdtech.Domain.Entity.Curriculum.CurriculumBoardResourceType", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("Id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BoardId")
+                        .HasColumnType("int")
+                        .HasColumnName("BoardId");
+
+                    b.Property<int>("ResourceTypeId")
+                        .HasColumnType("int")
+                        .HasColumnName("ResourceTypeId");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ResourceTypeId");
+
+                    b.HasIndex("BoardId", "ResourceTypeId")
+                        .IsUnique();
+
+                    b.ToTable("CurriculumBoardResourceTypes");
+                });
+
             modelBuilder.Entity("GamaEdtech.Domain.Entity.Curriculum.CurriculumBoardTab", b =>
                 {
                     b.Property<int>("Id")
@@ -1062,6 +1067,60 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.ToTable("CurriculumBoardTabs");
                 });
 
+            modelBuilder.Entity("GamaEdtech.Domain.Entity.Curriculum.CurriculumContentPlacement", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("Id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("ContentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("ContentId");
+
+                    b.Property<byte>("ContentKind")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("ContentKind");
+
+                    b.Property<int>("MasterTopicId")
+                        .HasColumnType("int")
+                        .HasColumnName("MasterTopicId");
+
+                    b.Property<byte>("Source")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("Source");
+
+                    b.Property<int>("SourceBoardId")
+                        .HasColumnType("int")
+                        .HasColumnName("SourceBoardId");
+
+                    b.Property<int>("ViewBoardId")
+                        .HasColumnType("int")
+                        .HasColumnName("ViewBoardId");
+
+                    b.Property<int>("ViewTopicId")
+                        .HasColumnType("int")
+                        .HasColumnName("ViewTopicId");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MasterTopicId");
+
+                    b.HasIndex("ContentKind", "ContentId");
+
+                    b.HasIndex("ContentKind", "ViewBoardId");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("ContentKind", "ViewBoardId"), new[] { "ContentId", "Source", "SourceBoardId" });
+
+                    b.HasIndex("ContentKind", "ViewTopicId");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("ContentKind", "ViewTopicId"), new[] { "ContentId", "Source", "SourceBoardId" });
+
+                    b.ToTable("CurriculumContentPlacements");
+                });
+
             modelBuilder.Entity("GamaEdtech.Domain.Entity.Curriculum.CurriculumContentTopic", b =>
                 {
                     b.Property<long>("Id")
@@ -1079,6 +1138,10 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("tinyint")
                         .HasColumnName("ContentKind");
 
+                    b.Property<int>("Position")
+                        .HasColumnType("int")
+                        .HasColumnName("Position");
+
                     b.Property<int>("TopicId")
                         .HasColumnType("int")
                         .HasColumnName("TopicId");
@@ -1091,42 +1154,6 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("CurriculumContentTopics");
-                });
-
-            modelBuilder.Entity("GamaEdtech.Domain.Entity.Curriculum.CurriculumCopyIssue", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint")
-                        .HasColumnName("Id");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<DateTimeOffset>("CreationDate")
-                        .HasColumnType("datetimeoffset")
-                        .HasColumnName("CreationDate");
-
-                    b.Property<string>("Kind")
-                        .IsRequired()
-                        .HasMaxLength(30)
-                        .HasColumnType("varchar")
-                        .HasColumnName("Kind");
-
-                    b.Property<string>("Message")
-                        .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("nvarchar")
-                        .HasColumnName("Message");
-
-                    b.Property<long?>("SourceId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("SourceId");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("Kind", "SourceId");
-
-                    b.ToTable("CurriculumCopyIssues");
                 });
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.Curriculum.CurriculumDocumentType", b =>
@@ -1486,6 +1513,43 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.ToTable("CurriculumSeriesTypes");
                 });
 
+            modelBuilder.Entity("GamaEdtech.Domain.Entity.Curriculum.CurriculumSlugHistory", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("Id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("CreationDate")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("CreationDate");
+
+                    b.Property<int>("EntityId")
+                        .HasColumnType("int")
+                        .HasColumnName("EntityId");
+
+                    b.Property<byte>("Kind")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("Kind");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar")
+                        .HasColumnName("Slug");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Kind", "Slug");
+
+                    b.HasIndex("Kind", "EntityId", "Slug")
+                        .IsUnique();
+
+                    b.ToTable("CurriculumSlugHistories");
+                });
+
             modelBuilder.Entity("GamaEdtech.Domain.Entity.Curriculum.CurriculumSubject", b =>
                 {
                     b.Property<int>("Id")
@@ -1696,10 +1760,6 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("tinyint")
                         .HasColumnName("Kind");
 
-                    b.Property<int?>("LegacyRelationId")
-                        .HasColumnType("int")
-                        .HasColumnName("LegacyRelationId");
-
                     b.Property<int>("MasterTopicId")
                         .HasColumnType("int")
                         .HasColumnName("MasterTopicId");
@@ -1709,10 +1769,6 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnName("TopicId");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("LegacyRelationId")
-                        .IsUnique()
-                        .HasFilter("[LegacyRelationId] IS NOT NULL");
 
                     b.HasIndex("TopicId");
 
@@ -1821,10 +1877,6 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("CreationUserId");
 
-                    b.Property<long?>("LegacySchoolBoardId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("LegacySchoolBoardId");
-
                     b.Property<int?>("QualificationId")
                         .HasColumnType("int")
                         .HasColumnName("QualificationId");
@@ -1834,10 +1886,6 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnName("SchoolId");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("LegacySchoolBoardId")
-                        .IsUnique()
-                        .HasFilter("[LegacySchoolBoardId] IS NOT NULL");
 
                     b.HasIndex("QualificationId");
 
@@ -1868,22 +1916,6 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("varchar")
                         .HasColumnName("Code");
 
-                    b.Property<int?>("CoreBoardId")
-                        .HasColumnType("int")
-                        .HasColumnName("CoreBoardId");
-
-                    b.Property<int?>("CoreCourseId")
-                        .HasColumnType("int")
-                        .HasColumnName("CoreCourseId");
-
-                    b.Property<int?>("CoreExamTypeId")
-                        .HasColumnType("int")
-                        .HasColumnName("CoreExamTypeId");
-
-                    b.Property<int?>("CoreGradeId")
-                        .HasColumnType("int")
-                        .HasColumnName("CoreGradeId");
-
                     b.Property<long>("CoreOwnerId")
                         .HasColumnType("bigint")
                         .HasColumnName("CoreOwnerId");
@@ -1893,15 +1925,6 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("varchar")
                         .HasColumnName("CoreReferee");
 
-                    b.Property<int?>("CoreSubjectId")
-                        .HasColumnType("int")
-                        .HasColumnName("CoreSubjectId");
-
-                    b.Property<string>("CoreTopicIds")
-                        .HasMaxLength(200)
-                        .HasColumnType("varchar")
-                        .HasColumnName("CoreTopicIds");
-
                     b.Property<DateTimeOffset>("CreationDate")
                         .HasColumnType("datetimeoffset")
                         .HasColumnName("CreationDate");
@@ -1910,9 +1933,9 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("int")
                         .HasColumnName("CurriculumBoardId");
 
-                    b.Property<DateTimeOffset?>("CurriculumLinkDate")
-                        .HasColumnType("datetimeoffset")
-                        .HasColumnName("CurriculumLinkDate");
+                    b.Property<int?>("CurriculumExamTypeId")
+                        .HasColumnType("int")
+                        .HasColumnName("CurriculumExamTypeId");
 
                     b.Property<int?>("CurriculumQualificationId")
                         .HasColumnType("int")
@@ -2064,7 +2087,9 @@ namespace GamaEdtech.Infrastructure.Migrations
 
                     b.HasIndex("Code");
 
-                    b.HasIndex("CurriculumLinkDate");
+                    b.HasIndex("CurriculumExamTypeId");
+
+                    b.HasIndex("CurriculumQualificationId");
 
                     b.HasIndex("CurriculumSyllabusId");
 
@@ -2076,9 +2101,7 @@ namespace GamaEdtech.Infrastructure.Migrations
 
                     b.HasIndex("OwnerUserId");
 
-                    b.HasIndex("CoreSubjectId", "Status");
-
-                    b.HasIndex("CoreBoardId", "CoreGradeId", "Status");
+                    b.HasIndex("CurriculumBoardId", "CurriculumQualificationId", "Status");
 
                     b.HasIndex(new[] { "CreationDate" }, "IX_Exams_Review_CreationDate")
                         .HasFilter("[Status] IN (0, 7) AND [IsDeleted] = 0");
@@ -2288,34 +2311,25 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("varchar")
                         .HasColumnName("CodeOrder");
 
-                    b.Property<int?>("CoreBoardId")
-                        .HasColumnType("int")
-                        .HasColumnName("CoreBoardId");
-
-                    b.Property<int?>("CoreCourseId")
-                        .HasColumnType("int")
-                        .HasColumnName("CoreCourseId");
-
-                    b.Property<int?>("CoreGradeId")
-                        .HasColumnType("int")
-                        .HasColumnName("CoreGradeId");
-
                     b.Property<long>("CoreOwnerId")
                         .HasColumnType("bigint")
                         .HasColumnName("CoreOwnerId");
 
-                    b.Property<int?>("CoreSubjectId")
-                        .HasColumnType("int")
-                        .HasColumnName("CoreSubjectId");
-
-                    b.Property<string>("CoreTopicIds")
-                        .HasMaxLength(100)
-                        .HasColumnType("varchar")
-                        .HasColumnName("CoreTopicIds");
-
                     b.Property<DateTimeOffset>("CreationDate")
                         .HasColumnType("datetimeoffset")
                         .HasColumnName("CreationDate");
+
+                    b.Property<int?>("CurriculumBoardId")
+                        .HasColumnType("int")
+                        .HasColumnName("CurriculumBoardId");
+
+                    b.Property<int?>("CurriculumQualificationId")
+                        .HasColumnType("int")
+                        .HasColumnName("CurriculumQualificationId");
+
+                    b.Property<int?>("CurriculumSyllabusId")
+                        .HasColumnType("int")
+                        .HasColumnName("CurriculumSyllabusId");
 
                     b.Property<string>("Direction")
                         .HasMaxLength(5)
@@ -2417,6 +2431,12 @@ namespace GamaEdtech.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CurriculumBoardId");
+
+                    b.HasIndex("CurriculumQualificationId");
+
+                    b.HasIndex("CurriculumSyllabusId");
+
                     b.HasIndex("LastModifyDate");
 
                     b.HasIndex("LegacyId")
@@ -2424,8 +2444,6 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasFilter("[LegacyId] IS NOT NULL");
 
                     b.HasIndex("OwnerUserId");
-
-                    b.HasIndex("CoreSubjectId", "Status");
 
                     b.HasIndex(new[] { "CreationDate" }, "IX_ExamQuestions_Review_CreationDate")
                         .HasFilter("[Status] = 0");
@@ -2724,61 +2742,6 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.HasIndex("CreationDate", "Id");
 
                     b.ToTable("FileDownloadEvents");
-                });
-
-            modelBuilder.Entity("GamaEdtech.Domain.Entity.Grade", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int")
-                        .HasColumnName("Id");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<int>("BoardId")
-                        .HasColumnType("int")
-                        .HasColumnName("BoardId");
-
-                    b.Property<DateTimeOffset>("CreationDate")
-                        .HasColumnType("datetimeoffset")
-                        .HasColumnName("CreationDate");
-
-                    b.Property<long>("CreationUserId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("CreationUserId");
-
-                    b.Property<string>("Description")
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar")
-                        .HasColumnName("Description");
-
-                    b.Property<string>("Icon")
-                        .HasColumnType("nvarchar(max)")
-                        .HasColumnName("Icon");
-
-                    b.Property<DateTimeOffset?>("LastModifyDate")
-                        .HasColumnType("datetimeoffset")
-                        .HasColumnName("LastModifyDate");
-
-                    b.Property<long?>("LastModifyUserId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("LastModifyUserId");
-
-                    b.Property<string>("Title")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar")
-                        .HasColumnName("Title");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("BoardId");
-
-                    b.HasIndex("CreationUserId");
-
-                    b.HasIndex("LastModifyUserId");
-
-                    b.ToTable("Grades");
                 });
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.Identity.ApplicationRole", b =>
@@ -3335,119 +3298,6 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.ToTable("LegacyPastPaperPurchases");
                 });
 
-            modelBuilder.Entity("GamaEdtech.Domain.Entity.LegacyTaxonomyItem", b =>
-                {
-                    b.Property<int>("Id")
-                        .HasColumnType("int")
-                        .HasColumnName("Id");
-
-                    b.Property<bool>("IsDeleted")
-                        .HasColumnType("bit")
-                        .HasColumnName("IsDeleted");
-
-                    b.Property<bool?>("IsPaper")
-                        .HasColumnType("bit")
-                        .HasColumnName("IsPaper");
-
-                    b.Property<bool?>("IsSeason")
-                        .HasColumnType("bit")
-                        .HasColumnName("IsSeason");
-
-                    b.Property<short>("Kind")
-                        .HasColumnType("smallint")
-                        .HasColumnName("Kind");
-
-                    b.Property<int>("ListOrder")
-                        .HasColumnType("int")
-                        .HasColumnName("ListOrder");
-
-                    b.Property<string>("Metadata")
-                        .HasColumnType("nvarchar(max)")
-                        .HasColumnName("Metadata");
-
-                    b.Property<string>("Parent")
-                        .HasMaxLength(2000)
-                        .HasColumnType("varchar")
-                        .HasColumnName("Parent");
-
-                    b.Property<string>("Parent2")
-                        .HasMaxLength(100)
-                        .HasColumnType("varchar")
-                        .HasColumnName("Parent2");
-
-                    b.Property<string>("Picture")
-                        .HasMaxLength(300)
-                        .HasColumnType("varchar")
-                        .HasColumnName("Picture");
-
-                    b.Property<DateTimeOffset>("SyncDate")
-                        .HasColumnType("datetimeoffset")
-                        .HasColumnName("SyncDate");
-
-                    b.Property<string>("Title")
-                        .HasMaxLength(1000)
-                        .HasColumnType("nvarchar")
-                        .HasColumnName("Title");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("Kind", "IsDeleted", "ListOrder");
-
-                    b.ToTable("LegacyTaxonomyItems");
-                });
-
-            modelBuilder.Entity("GamaEdtech.Domain.Entity.LegacyTaxonomyItemParent", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint")
-                        .HasColumnName("Id");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<int>("ItemId")
-                        .HasColumnType("int")
-                        .HasColumnName("ItemId");
-
-                    b.Property<string>("ParentKey")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("varchar")
-                        .HasColumnName("ParentKey");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ItemId");
-
-                    b.HasIndex("ParentKey", "ItemId")
-                        .IsUnique();
-
-                    b.ToTable("LegacyTaxonomyItemParents");
-                });
-
-            modelBuilder.Entity("GamaEdtech.Domain.Entity.LegacyTaxonomyRelation", b =>
-                {
-                    b.Property<int>("Id")
-                        .HasColumnType("int")
-                        .HasColumnName("Id");
-
-                    b.Property<int>("FromId")
-                        .HasColumnType("int")
-                        .HasColumnName("FromId");
-
-                    b.Property<DateTimeOffset>("SyncDate")
-                        .HasColumnType("datetimeoffset")
-                        .HasColumnName("SyncDate");
-
-                    b.Property<int>("ToId")
-                        .HasColumnType("int")
-                        .HasColumnName("ToId");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("LegacyTaxonomyRelations");
-                });
-
             modelBuilder.Entity("GamaEdtech.Domain.Entity.Location", b =>
                 {
                     b.Property<int>("Id")
@@ -3662,30 +3512,14 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("int")
                         .HasColumnName("CoreAreaId");
 
-                    b.Property<int>("CoreBoardId")
-                        .HasColumnType("int")
-                        .HasColumnName("CoreBoardId");
-
-                    b.Property<int?>("CoreCourseId")
-                        .HasColumnType("int")
-                        .HasColumnName("CoreCourseId");
-
                     b.Property<string>("CoreExamIds")
                         .HasMaxLength(300)
                         .HasColumnType("varchar")
                         .HasColumnName("CoreExamIds");
 
-                    b.Property<int>("CoreGradeId")
-                        .HasColumnType("int")
-                        .HasColumnName("CoreGradeId");
-
                     b.Property<long>("CoreOwnerId")
                         .HasColumnType("bigint")
                         .HasColumnName("CoreOwnerId");
-
-                    b.Property<int?>("CorePaperTypeId")
-                        .HasColumnType("int")
-                        .HasColumnName("CorePaperTypeId");
 
                     b.Property<string>("CoreReferee")
                         .HasMaxLength(10)
@@ -3696,18 +3530,9 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("CoreSchoolId");
 
-                    b.Property<int>("CoreSubjectId")
-                        .HasColumnType("int")
-                        .HasColumnName("CoreSubjectId");
-
                     b.Property<long?>("CoreTeacherId")
                         .HasColumnType("bigint")
                         .HasColumnName("CoreTeacherId");
-
-                    b.Property<string>("CoreTopicIds")
-                        .HasMaxLength(200)
-                        .HasColumnType("varchar")
-                        .HasColumnName("CoreTopicIds");
 
                     b.Property<DateTimeOffset>("CreationDate")
                         .HasColumnType("datetimeoffset")
@@ -3717,10 +3542,6 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("int")
                         .HasColumnName("CurriculumBoardId");
 
-                    b.Property<DateTimeOffset?>("CurriculumLinkDate")
-                        .HasColumnType("datetimeoffset")
-                        .HasColumnName("CurriculumLinkDate");
-
                     b.Property<int?>("CurriculumPaperId")
                         .HasColumnType("int")
                         .HasColumnName("CurriculumPaperId");
@@ -3728,6 +3549,10 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.Property<int?>("CurriculumQualificationId")
                         .HasColumnType("int")
                         .HasColumnName("CurriculumQualificationId");
+
+                    b.Property<int?>("CurriculumResourceTypeId")
+                        .HasColumnType("int")
+                        .HasColumnName("CurriculumResourceTypeId");
 
                     b.Property<int?>("CurriculumSeriesTypeId")
                         .HasColumnType("int")
@@ -3854,10 +3679,6 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("nvarchar")
                         .HasColumnName("Title");
 
-                    b.Property<short?>("Variant")
-                        .HasColumnType("smallint")
-                        .HasColumnName("Variant");
-
                     b.Property<int>("ViewCount")
                         .HasColumnType("int")
                         .HasColumnName("ViewCount");
@@ -3868,17 +3689,25 @@ namespace GamaEdtech.Infrastructure.Migrations
 
                     b.HasIndex("CreationDate");
 
-                    b.HasIndex("CurriculumLinkDate");
+                    b.HasIndex("CurriculumPaperId");
+
+                    b.HasIndex("CurriculumQualificationId");
+
+                    b.HasIndex("CurriculumResourceTypeId");
+
+                    b.HasIndex("CurriculumSeriesTypeId");
 
                     b.HasIndex("CurriculumSyllabusId");
+
+                    b.HasIndex("CurriculumVariantOptionId");
 
                     b.HasIndex("DisplayOwnerUserId");
 
                     b.HasIndex("OwnerUserId", "Status");
 
-                    b.HasIndex("CoreSubjectId", "Status", "IsDeleted");
+                    b.HasIndex("CurriculumBoardId", "CurriculumQualificationId", "Status", "IsDeleted");
 
-                    b.HasIndex("CoreBoardId", "CoreGradeId", "Status", "IsDeleted");
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("CurriculumBoardId", "CurriculumQualificationId", "Status", "IsDeleted"), new[] { "IsPaper", "CurriculumSyllabusId", "EduYear", "EduMonth", "CurriculumPaperId", "CurriculumResourceTypeId", "CurriculumVariantOptionId", "RefereeScore", "ViewCount", "DownloadCount", "LastModifyDate" });
 
                     b.HasIndex(new[] { "CreationDate" }, "IX_PastPapers_Review_CreationDate")
                         .HasFilter("[Status] IN (0, 6) AND [IsDeleted] = 0");
@@ -3903,13 +3732,13 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("CoreExtraFileId");
 
-                    b.Property<int?>("CoreTypeId")
-                        .HasColumnType("int")
-                        .HasColumnName("CoreTypeId");
-
                     b.Property<DateTimeOffset?>("CreationDate")
                         .HasColumnType("datetimeoffset")
                         .HasColumnName("CreationDate");
+
+                    b.Property<int?>("CurriculumDocumentTypeId")
+                        .HasColumnType("int")
+                        .HasColumnName("CurriculumDocumentTypeId");
 
                     b.Property<string>("Extension")
                         .HasMaxLength(10)
@@ -3947,6 +3776,8 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.HasIndex("CoreExtraFileId")
                         .IsUnique()
                         .HasFilter("[CoreExtraFileId] IS NOT NULL");
+
+                    b.HasIndex("CurriculumDocumentTypeId");
 
                     b.HasIndex("PastPaperId", "Kind")
                         .IsUnique()
@@ -4236,6 +4067,10 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("varchar")
                         .HasColumnName("PodcastId");
 
+                    b.Property<DateTimeOffset?>("PodcastRequestDate")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("PodcastRequestDate");
+
                     b.Property<DateTimeOffset>("PublishDate")
                         .HasColumnType("datetimeoffset")
                         .HasColumnName("PublishDate");
@@ -4390,45 +4225,6 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("PostTags");
-                });
-
-            modelBuilder.Entity("GamaEdtech.Domain.Entity.Question", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint")
-                        .HasColumnName("Id");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<string>("Body")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)")
-                        .HasColumnName("Body");
-
-                    b.Property<DateTimeOffset>("CreationDate")
-                        .HasColumnType("datetimeoffset")
-                        .HasColumnName("CreationDate");
-
-                    b.Property<long>("CreationUserId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("CreationUserId");
-
-                    b.Property<DateTimeOffset?>("LastModifyDate")
-                        .HasColumnType("datetimeoffset")
-                        .HasColumnName("LastModifyDate");
-
-                    b.Property<long?>("LastModifyUserId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("LastModifyUserId");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CreationUserId");
-
-                    b.HasIndex("LastModifyUserId");
-
-                    b.ToTable("Questions");
                 });
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.Reaction", b =>
@@ -4736,43 +4532,6 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.ToTable("Schools");
                 });
 
-            modelBuilder.Entity("GamaEdtech.Domain.Entity.SchoolBoard", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint")
-                        .HasColumnName("Id");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<int>("BoardId")
-                        .HasColumnType("int")
-                        .HasColumnName("BoardId");
-
-                    b.Property<DateTimeOffset>("CreationDate")
-                        .HasColumnType("datetimeoffset")
-                        .HasColumnName("CreationDate");
-
-                    b.Property<long>("CreationUserId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("CreationUserId");
-
-                    b.Property<long>("SchoolId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("SchoolId");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("BoardId");
-
-                    b.HasIndex("CreationUserId");
-
-                    b.HasIndex("SchoolId", "BoardId")
-                        .IsUnique();
-
-                    b.ToTable("SchoolBoards");
-                });
-
             modelBuilder.Entity("GamaEdtech.Domain.Entity.SchoolComment", b =>
                 {
                     b.Property<long>("Id")
@@ -5036,50 +4795,6 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("SiteMaps");
-                });
-
-            modelBuilder.Entity("GamaEdtech.Domain.Entity.Subject", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int")
-                        .HasColumnName("Id");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<DateTimeOffset>("CreationDate")
-                        .HasColumnType("datetimeoffset")
-                        .HasColumnName("CreationDate");
-
-                    b.Property<long>("CreationUserId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("CreationUserId");
-
-                    b.Property<DateTimeOffset?>("LastModifyDate")
-                        .HasColumnType("datetimeoffset")
-                        .HasColumnName("LastModifyDate");
-
-                    b.Property<long?>("LastModifyUserId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("LastModifyUserId");
-
-                    b.Property<int>("Order")
-                        .HasColumnType("int")
-                        .HasColumnName("Order");
-
-                    b.Property<string>("Title")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar")
-                        .HasColumnName("Title");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CreationUserId");
-
-                    b.HasIndex("LastModifyUserId");
-
-                    b.ToTable("Subjects");
                 });
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.SubscriptionPlan", b =>
@@ -5535,50 +5250,6 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.ToTable("TicketReplies");
                 });
 
-            modelBuilder.Entity("GamaEdtech.Domain.Entity.Topic", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int")
-                        .HasColumnName("Id");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<DateTimeOffset>("CreationDate")
-                        .HasColumnType("datetimeoffset")
-                        .HasColumnName("CreationDate");
-
-                    b.Property<long>("CreationUserId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("CreationUserId");
-
-                    b.Property<DateTimeOffset?>("LastModifyDate")
-                        .HasColumnType("datetimeoffset")
-                        .HasColumnName("LastModifyDate");
-
-                    b.Property<long?>("LastModifyUserId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("LastModifyUserId");
-
-                    b.Property<int>("Order")
-                        .HasColumnType("int")
-                        .HasColumnName("Order");
-
-                    b.Property<string>("Title")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar")
-                        .HasColumnName("Title");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CreationUserId");
-
-                    b.HasIndex("LastModifyUserId");
-
-                    b.ToTable("Topics");
-                });
-
             modelBuilder.Entity("GamaEdtech.Domain.Entity.TopicMatch", b =>
                 {
                     b.Property<long>("Id")
@@ -5732,18 +5403,6 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("int")
                         .HasColumnName("ContentSize");
 
-                    b.Property<int?>("CoreBoardId")
-                        .HasColumnType("int")
-                        .HasColumnName("CoreBoardId");
-
-                    b.Property<int?>("CoreCourseId")
-                        .HasColumnType("int")
-                        .HasColumnName("CoreCourseId");
-
-                    b.Property<int?>("CoreGradeId")
-                        .HasColumnType("int")
-                        .HasColumnName("CoreGradeId");
-
                     b.Property<long>("CoreOwnerId")
                         .HasColumnType("bigint")
                         .HasColumnName("CoreOwnerId");
@@ -5753,15 +5412,6 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("varchar")
                         .HasColumnName("CoreReferee");
 
-                    b.Property<int?>("CoreSubjectId")
-                        .HasColumnType("int")
-                        .HasColumnName("CoreSubjectId");
-
-                    b.Property<string>("CoreTopicIds")
-                        .HasMaxLength(100)
-                        .HasColumnType("varchar")
-                        .HasColumnName("CoreTopicIds");
-
                     b.Property<DateTimeOffset>("CreationDate")
                         .HasColumnType("datetimeoffset")
                         .HasColumnName("CreationDate");
@@ -5769,10 +5419,6 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.Property<int?>("CurriculumBoardId")
                         .HasColumnType("int")
                         .HasColumnName("CurriculumBoardId");
-
-                    b.Property<DateTimeOffset?>("CurriculumLinkDate")
-                        .HasColumnType("datetimeoffset")
-                        .HasColumnName("CurriculumLinkDate");
 
                     b.Property<int?>("CurriculumQualificationId")
                         .HasColumnType("int")
@@ -5828,7 +5474,7 @@ namespace GamaEdtech.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CurriculumLinkDate");
+                    b.HasIndex("CurriculumQualificationId");
 
                     b.HasIndex("CurriculumSyllabusId");
 
@@ -5838,9 +5484,7 @@ namespace GamaEdtech.Infrastructure.Migrations
 
                     b.HasIndex("OwnerUserId");
 
-                    b.HasIndex("CoreSubjectId", "Status");
-
-                    b.HasIndex("CoreBoardId", "CoreGradeId", "Status");
+                    b.HasIndex("CurriculumBoardId", "CurriculumQualificationId", "Status");
 
                     b.HasIndex(new[] { "CreationDate" }, "IX_Tutorials_Review_CreationDate")
                         .HasFilter("[Status] = 0");
@@ -6245,40 +5889,6 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.ToTable("WeeklyReportLogs");
                 });
 
-            modelBuilder.Entity("SubjectGrades", b =>
-                {
-                    b.Property<int>("GradesId")
-                        .HasColumnType("int")
-                        .HasColumnName("GradeId");
-
-                    b.Property<int>("SubjectsId")
-                        .HasColumnType("int")
-                        .HasColumnName("SubjectId");
-
-                    b.HasKey("GradesId", "SubjectsId");
-
-                    b.HasIndex("SubjectsId");
-
-                    b.ToTable("SubjectGrades");
-                });
-
-            modelBuilder.Entity("SubjectTopics", b =>
-                {
-                    b.Property<int>("SubjectsId")
-                        .HasColumnType("int")
-                        .HasColumnName("SubjectId");
-
-                    b.Property<int>("TopicsId")
-                        .HasColumnType("int")
-                        .HasColumnName("TopicId");
-
-                    b.HasKey("SubjectsId", "TopicsId");
-
-                    b.HasIndex("TopicsId");
-
-                    b.ToTable("SubjectTopics");
-                });
-
             modelBuilder.Entity("GamaEdtech.Common.DataAccess.Audit.AuditEntry", b =>
                 {
                     b.HasOne("GamaEdtech.Common.DataAccess.Audit.Audit", "Audit")
@@ -6319,22 +5929,15 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.Navigation("LastModifyUser");
                 });
 
-            modelBuilder.Entity("GamaEdtech.Domain.Entity.Board", b =>
+            modelBuilder.Entity("GamaEdtech.Domain.Entity.Bookmark", b =>
                 {
-                    b.HasOne("GamaEdtech.Domain.Entity.Identity.ApplicationUser", "CreationUser")
+                    b.HasOne("GamaEdtech.Domain.Entity.Identity.ApplicationUser", "User")
                         .WithMany()
-                        .HasForeignKey("CreationUserId")
-                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("GamaEdtech.Domain.Entity.Identity.ApplicationUser", "LastModifyUser")
-                        .WithMany()
-                        .HasForeignKey("LastModifyUserId")
-                        .OnDelete(DeleteBehavior.NoAction);
-
-                    b.Navigation("CreationUser");
-
-                    b.Navigation("LastModifyUser");
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.CheckoutRecoveryOffer", b =>
@@ -6551,6 +6154,21 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("GamaEdtech.Domain.Entity.Curriculum.CurriculumBoardResourceType", b =>
+                {
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumBoard", null)
+                        .WithMany()
+                        .HasForeignKey("BoardId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumResourceType", null)
+                        .WithMany()
+                        .HasForeignKey("ResourceTypeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("GamaEdtech.Domain.Entity.Curriculum.CurriculumBoardTab", b =>
                 {
                     b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumBoard", null)
@@ -6699,6 +6317,26 @@ namespace GamaEdtech.Infrastructure.Migrations
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.Exam", b =>
                 {
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumBoard", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumBoardId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumExamType", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumExamTypeId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumQualification", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumQualificationId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumSyllabus", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumSyllabusId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("GamaEdtech.Domain.Entity.Identity.ApplicationUser", "OwnerUser")
                         .WithMany()
                         .HasForeignKey("OwnerUserId")
@@ -6740,6 +6378,21 @@ namespace GamaEdtech.Infrastructure.Migrations
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.ExamQuestion", b =>
                 {
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumBoard", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumBoardId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumQualification", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumQualificationId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumSyllabus", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumSyllabusId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("GamaEdtech.Domain.Entity.Identity.ApplicationUser", "OwnerUser")
                         .WithMany()
                         .HasForeignKey("OwnerUserId")
@@ -6806,32 +6459,6 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.Navigation("School");
 
                     b.Navigation("User");
-                });
-
-            modelBuilder.Entity("GamaEdtech.Domain.Entity.Grade", b =>
-                {
-                    b.HasOne("GamaEdtech.Domain.Entity.Board", "Board")
-                        .WithMany()
-                        .HasForeignKey("BoardId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("GamaEdtech.Domain.Entity.Identity.ApplicationUser", "CreationUser")
-                        .WithMany()
-                        .HasForeignKey("CreationUserId")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
-
-                    b.HasOne("GamaEdtech.Domain.Entity.Identity.ApplicationUser", "LastModifyUser")
-                        .WithMany()
-                        .HasForeignKey("LastModifyUserId")
-                        .OnDelete(DeleteBehavior.NoAction);
-
-                    b.Navigation("Board");
-
-                    b.Navigation("CreationUser");
-
-                    b.Navigation("LastModifyUser");
                 });
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.Identity.ApplicationRoleClaim", b =>
@@ -6982,17 +6609,6 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.Navigation("ContentPurchase");
                 });
 
-            modelBuilder.Entity("GamaEdtech.Domain.Entity.LegacyTaxonomyItemParent", b =>
-                {
-                    b.HasOne("GamaEdtech.Domain.Entity.LegacyTaxonomyItem", "Item")
-                        .WithMany("Parents")
-                        .HasForeignKey("ItemId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Item");
-                });
-
             modelBuilder.Entity("GamaEdtech.Domain.Entity.Location", b =>
                 {
                     b.HasOne("GamaEdtech.Domain.Entity.Identity.ApplicationUser", "CreationUser")
@@ -7049,6 +6665,41 @@ namespace GamaEdtech.Infrastructure.Migrations
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.PastPaper", b =>
                 {
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumBoard", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumBoardId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumPaper", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumPaperId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumQualification", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumQualificationId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumResourceType", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumResourceTypeId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumSeriesType", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumSeriesTypeId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumSyllabus", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumSyllabusId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumVariantOption", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumVariantOptionId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("GamaEdtech.Domain.Entity.Identity.ApplicationUser", "DisplayOwnerUser")
                         .WithMany()
                         .HasForeignKey("DisplayOwnerUserId")
@@ -7066,6 +6717,11 @@ namespace GamaEdtech.Infrastructure.Migrations
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.PastPaperFile", b =>
                 {
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumDocumentType", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumDocumentTypeId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("GamaEdtech.Domain.Entity.PastPaper", "PastPaper")
                         .WithMany("Files")
                         .HasForeignKey("PastPaperId")
@@ -7182,51 +6838,6 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.Navigation("Tag");
                 });
 
-            modelBuilder.Entity("GamaEdtech.Domain.Entity.Question", b =>
-                {
-                    b.HasOne("GamaEdtech.Domain.Entity.Identity.ApplicationUser", "CreationUser")
-                        .WithMany()
-                        .HasForeignKey("CreationUserId")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
-
-                    b.HasOne("GamaEdtech.Domain.Entity.Identity.ApplicationUser", "LastModifyUser")
-                        .WithMany()
-                        .HasForeignKey("LastModifyUserId")
-                        .OnDelete(DeleteBehavior.NoAction);
-
-                    b.OwnsMany("GamaEdtech.Domain.Entity.QuestionOption", "Options", b1 =>
-                        {
-                            b1.Property<long>("QuestionId");
-
-                            b1.Property<int>("__synthesizedOrdinal")
-                                .ValueGeneratedOnAddOrUpdate();
-
-                            b1.Property<string>("Body");
-
-                            b1.Property<int>("Index");
-
-                            b1.Property<bool>("IsCorrect");
-
-                            b1.HasKey("QuestionId", "__synthesizedOrdinal");
-
-                            b1.ToTable("Questions");
-
-                            b1
-                                .ToJson("Options")
-                                .HasColumnType("nvarchar(max)");
-
-                            b1.WithOwner()
-                                .HasForeignKey("QuestionId");
-                        });
-
-                    b.Navigation("CreationUser");
-
-                    b.Navigation("LastModifyUser");
-
-                    b.Navigation("Options");
-                });
-
             modelBuilder.Entity("GamaEdtech.Domain.Entity.Reaction", b =>
                 {
                     b.HasOne("GamaEdtech.Domain.Entity.Identity.ApplicationUser", "CreationUser")
@@ -7304,33 +6915,6 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.Navigation("LastModifyUser");
 
                     b.Navigation("State");
-                });
-
-            modelBuilder.Entity("GamaEdtech.Domain.Entity.SchoolBoard", b =>
-                {
-                    b.HasOne("GamaEdtech.Domain.Entity.Board", "Board")
-                        .WithMany()
-                        .HasForeignKey("BoardId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("GamaEdtech.Domain.Entity.Identity.ApplicationUser", "CreationUser")
-                        .WithMany()
-                        .HasForeignKey("CreationUserId")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
-
-                    b.HasOne("GamaEdtech.Domain.Entity.School", "School")
-                        .WithMany("SchoolBoards")
-                        .HasForeignKey("SchoolId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Board");
-
-                    b.Navigation("CreationUser");
-
-                    b.Navigation("School");
                 });
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.SchoolComment", b =>
@@ -7441,24 +7025,6 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.Navigation("School");
 
                     b.Navigation("Tag");
-                });
-
-            modelBuilder.Entity("GamaEdtech.Domain.Entity.Subject", b =>
-                {
-                    b.HasOne("GamaEdtech.Domain.Entity.Identity.ApplicationUser", "CreationUser")
-                        .WithMany()
-                        .HasForeignKey("CreationUserId")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
-
-                    b.HasOne("GamaEdtech.Domain.Entity.Identity.ApplicationUser", "LastModifyUser")
-                        .WithMany()
-                        .HasForeignKey("LastModifyUserId")
-                        .OnDelete(DeleteBehavior.NoAction);
-
-                    b.Navigation("CreationUser");
-
-                    b.Navigation("LastModifyUser");
                 });
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.SubscriptionPlan", b =>
@@ -7601,24 +7167,6 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.Navigation("Ticket");
                 });
 
-            modelBuilder.Entity("GamaEdtech.Domain.Entity.Topic", b =>
-                {
-                    b.HasOne("GamaEdtech.Domain.Entity.Identity.ApplicationUser", "CreationUser")
-                        .WithMany()
-                        .HasForeignKey("CreationUserId")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
-
-                    b.HasOne("GamaEdtech.Domain.Entity.Identity.ApplicationUser", "LastModifyUser")
-                        .WithMany()
-                        .HasForeignKey("LastModifyUserId")
-                        .OnDelete(DeleteBehavior.NoAction);
-
-                    b.Navigation("CreationUser");
-
-                    b.Navigation("LastModifyUser");
-                });
-
             modelBuilder.Entity("GamaEdtech.Domain.Entity.TopicMatch", b =>
                 {
                     b.HasOne("GamaEdtech.Domain.Entity.Identity.ApplicationUser", "ReviewedByUser")
@@ -7648,6 +7196,21 @@ namespace GamaEdtech.Infrastructure.Migrations
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.Tutorial", b =>
                 {
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumBoard", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumBoardId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumQualification", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumQualificationId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumSyllabus", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumSyllabusId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("GamaEdtech.Domain.Entity.Identity.ApplicationUser", "DisplayOwnerUser")
                         .WithMany()
                         .HasForeignKey("DisplayOwnerUserId")
@@ -7774,36 +7337,6 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.Navigation("User");
                 });
 
-            modelBuilder.Entity("SubjectGrades", b =>
-                {
-                    b.HasOne("GamaEdtech.Domain.Entity.Grade", null)
-                        .WithMany()
-                        .HasForeignKey("GradesId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("GamaEdtech.Domain.Entity.Subject", null)
-                        .WithMany()
-                        .HasForeignKey("SubjectsId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("SubjectTopics", b =>
-                {
-                    b.HasOne("GamaEdtech.Domain.Entity.Subject", null)
-                        .WithMany()
-                        .HasForeignKey("SubjectsId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("GamaEdtech.Domain.Entity.Topic", null)
-                        .WithMany()
-                        .HasForeignKey("TopicsId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("GamaEdtech.Common.DataAccess.Audit.Audit", b =>
                 {
                     b.Navigation("AuditEntries");
@@ -7836,11 +7369,6 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.Navigation("UserTokens");
                 });
 
-            modelBuilder.Entity("GamaEdtech.Domain.Entity.LegacyTaxonomyItem", b =>
-                {
-                    b.Navigation("Parents");
-                });
-
             modelBuilder.Entity("GamaEdtech.Domain.Entity.PastPaper", b =>
                 {
                     b.Navigation("Files");
@@ -7857,8 +7385,6 @@ namespace GamaEdtech.Infrastructure.Migrations
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.School", b =>
                 {
-                    b.Navigation("SchoolBoards");
-
                     b.Navigation("SchoolComments");
 
                     b.Navigation("SchoolImages");

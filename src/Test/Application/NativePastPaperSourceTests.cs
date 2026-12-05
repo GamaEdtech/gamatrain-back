@@ -9,7 +9,6 @@ namespace GamaEdtech.Test.Application
     using GamaEdtech.Common.DataAccess.Repositories;
     using GamaEdtech.Common.DataAccess.UnitOfWork;
     using GamaEdtech.Data.Dto.File;
-    using GamaEdtech.Data.Dto.Taxonomy;
     using GamaEdtech.Domain.Entity;
     using GamaEdtech.Domain.Entity.Identity;
     using GamaEdtech.Domain.Enumeration;
@@ -151,7 +150,8 @@ namespace GamaEdtech.Test.Application
             // 2026 before 2025; in 2026, Paper 1 before Paper 2, and variant "nv" (no number) before "1".
             Assert.Equal(["45832", "45831", "45833"], list.Select(t => (string?)t!["id"]));
             var first = list[0]!;
-            Assert.Equal(("Paper 1", "nv", true), ((string?)first["test_type_title"], (string?)first["variant_title"], (bool)first["is_paper"]!));
+            // "nv" has no curriculum option (it means no variant), so no variant title is printed.
+            Assert.Equal(("Paper 1", null, true), ((string?)first["test_type_title"], (string?)first["variant_title"], (bool)first["is_paper"]!));
             Assert.Equal(["question"], first["files"]!.AsArray().Select(t => (string?)t!["role"]));
             Assert.Equal("[2527]", (string?)list.Single(t => (string?)t!["id"] == "45831")!["exam_id"]);
         }
@@ -188,18 +188,36 @@ namespace GamaEdtech.Test.Application
         [Fact]
         public async Task ASubjectListAlsoShowsTopicsLinkedFromAnotherBoard()
         {
-            // An Edexcel paper on topic 9001, linked to Cambridge Biology's topic 9000.
-            _ = context.Set<LegacyTaxonomyItem>().Add(Item(9000, LegacyTaxonomyKinds.Topic, "Cells", $"{Biology}"));
-            _ = context.Set<LegacyTaxonomyItem>().Add(Item(9001, LegacyTaxonomyKinds.Topic, "Cell biology", "7000"));
-            _ = context.Set<LegacyTaxonomyRelation>().Add(new() { Id = 1, FromId = 9000, ToId = 9001, SyncDate = DateTimeOffset.UtcNow });
+            // Another board's paper on topic 9001, linked in the curriculum to Cambridge Biology's topic 9000.
+            _ = new Curriculum.CurriculumFixture(context).Topic(9000, "Cells", Biology).Topic(9001, "Cell biology", 7000);
             _ = AddPaper(46000, subject: 7000, paperType: Paper1, year: 2024, topics: "9001");
             _ = await context.SaveChangesAsync();
+            // Another board's paper shows only once its topic is linked to the board's.
+            Assert.DoesNotContain((await source.SearchPapersAsync("lesson=4164&perpage=50")).Data!["list"]!.AsArray(), t => (string?)t!["id"] == "46000");
+            await CurriculumLinkTestData.LinkAsync(context, 9000, 9001, 7000, Domain.Enumeration.CurriculumContentTab.PastPapers);
 
             var list = (await source.SearchPapersAsync("lesson=4164&perpage=50")).Data!["list"]!.AsArray();
 
             Assert.Contains(list, t => (string?)t!["id"] == "46000");
             // A list item carries the raw topic field, never the decoded topics (only the page has them).
             Assert.All(list, t => Assert.False(t!.AsObject().ContainsKey("topics")));
+        }
+
+        [Theory]
+        [InlineData("0")]
+        [InlineData("false")]
+        public async Task AStudyMaterialsListShowsLinkedMaterialsHoweverIsPaperIsWritten(string isPaper)
+        {
+            // Another board's study material on topic 9001, linked to Cambridge Biology's topic 9000. Study materials take
+            // linked boards in by default; the website asks with is_paper=false, the counts with is_paper=0.
+            _ = new Curriculum.CurriculumFixture(context).Topic(9000, "Cells", Biology).Topic(9001, "Cell biology", 7000);
+            _ = AddPaper(46001, subject: 7000, paperType: Worksheets, year: 2024, isPaper: false, topics: "9001");
+            _ = await context.SaveChangesAsync();
+            await CurriculumLinkTestData.LinkAsync(context, 9000, 9001, 7000);
+
+            var list = (await source.SearchPapersAsync($"lesson=4164&is_paper={isPaper}&perpage=50")).Data!["list"]!.AsArray();
+
+            Assert.Contains(list, t => (string?)t!["id"] == "46001");
         }
 
         [Fact]
@@ -313,32 +331,18 @@ namespace GamaEdtech.Test.Application
             serviceProvider.Dispose();
         }
 
-        private static LegacyTaxonomyItem Item(int id, short kind, string title, string parent = "", string? metadata = null, bool? isPaper = null, string? picture = null) => new()
-        {
-            Id = id,
-            Kind = kind,
-            Title = title,
-            Parent = parent,
-            Metadata = metadata,
-            IsPaper = isPaper,
-            Picture = picture,
-            SyncDate = DateTimeOffset.UtcNow,
-            Parents = [],
-        };
-
         private void Seed()
         {
-            context.Set<LegacyTaxonomyItem>().AddRange(
-                Item(Cambridge, LegacyTaxonomyKinds.Board, "Cambridge"),
-                Item(ALevel, LegacyTaxonomyKinds.Grade, "AS & A Level", $"{Cambridge}"),
-                Item(Biology, LegacyTaxonomyKinds.Subject, "Biology (9700)", $"0,{ALevel}", picture: "lPic_bio.jpg"),
-                Item(Predicted, LegacyTaxonomyKinds.Classification, "Predicted Papers", $"{Cambridge}", isPaper: false),
-                Item(Worksheets, LegacyTaxonomyKinds.Classification, "Worksheets", $"{Cambridge}", isPaper: false),
-                Item(Paper1, LegacyTaxonomyKinds.Classification, "Paper 1", $"{Cambridge}", isPaper: true),
-                Item(Paper2, LegacyTaxonomyKinds.Classification, "Paper 2", $"{Cambridge}", isPaper: true),
-                Item(NoVariant, LegacyTaxonomyKinds.Variant, "nv"),
-                Item(Variant1, LegacyTaxonomyKinds.Variant, "1"),
-                Item(ConfidentialInstructions, LegacyTaxonomyKinds.ExtraFileType, "Confidental Instructions", metadata: """{"price_multiplier":"0"}"""));
+            _ = new Curriculum.CurriculumFixture(context)
+                .Board(Cambridge, "Cambridge")
+                .Level(ALevel, "AS & A Level", Cambridge)
+                .Syllabus(Biology, "Biology", ALevel, code: "9700", picture: "lPic_bio.jpg")
+                .Resource(Predicted, "Predicted Papers", 0, Cambridge)
+                .Resource(Worksheets, "Worksheets", 0, Cambridge)
+                .Paper(Paper1, "Paper 1", 0, Biology)
+                .Paper(Paper2, "Paper 2", 0, Biology)
+                .Variant(Variant1, "1", 0, Cambridge)
+                .DocumentType(ConfidentialInstructions, "Confidental Instructions", multiplier: 0);
             _ = context.Set<ApplicationUser>().Add(new() { Id = 56, UserName = "owner@example.test", NormalizedUserName = "OWNER@EXAMPLE.TEST", FirstName = "Ethan", LastName = "Carter", Handle = "ethan", Gender = GenderType.Male, ProfileVisibility = ProfileVisibility.Private, Enabled = true });
             context.Set<PastPaperFilePrice>().AddRange(
                 new PastPaperFilePrice { Id = 1, CoreType = 1, Extensions = "pdf", BasePrice = 50, SyncDate = DateTimeOffset.UtcNow },
@@ -353,7 +357,7 @@ namespace GamaEdtech.Test.Application
             predicted.Files = [
                 new() { Id = 101, Kind = PastPaperFileKind.Question, Path = "2026/09/38/q.pdf", PageCount = 14, Size = 659_456 },
                 new() { Id = 102, Kind = PastPaperFileKind.QuestionWord, Path = "2026/09/38/q.docx", Size = 2_097_152 },
-                new() { Id = 103, Kind = PastPaperFileKind.Extra, Path = "2026/09/38/x.pdf", Length = 8, CoreTypeId = ConfidentialInstructions, CoreExtraFileId = 5953, Size = 217_088 },
+                new() { Id = 103, Kind = PastPaperFileKind.Extra, Path = "2026/09/38/x.pdf", Length = 8, TypeInput = new(ConfidentialInstructions), CoreExtraFileId = 5953, Size = 217_088 },
             ];
             AddPaper(45831, subject: Biology, paperType: Paper1, year: 2026, variant: Variant1, title: "Biology 9700/11 May June 2026").CoreExamIds = "[2527]";
             _ = AddPaper(45832, subject: Biology, paperType: Paper1, year: 2026, variant: NoVariant);
@@ -374,12 +378,8 @@ namespace GamaEdtech.Test.Application
                 DisplayOwnerUserId = 56,
                 Title = title ?? $"Paper {id}",
                 Status = PastPaperStatus.Confirmed,
-                CoreBoardId = Cambridge,
-                CoreGradeId = ALevel,
-                CoreSubjectId = subject,
-                CorePaperTypeId = paperType,
-                CoreTopicIds = topics,
-                Variant = variant,
+                PlaceInput = new(Cambridge, ALevel, subject, paperType, variant),
+                TopicsInput = new(topics),
                 EduYear = year,
                 EduMonth = 6,
                 IsPaper = isPaper,

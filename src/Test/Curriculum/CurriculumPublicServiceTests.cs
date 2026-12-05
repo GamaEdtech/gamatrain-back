@@ -39,6 +39,15 @@ namespace GamaEdtech.Test.Curriculum
             serviceProvider = services.BuildServiceProvider();
             context = serviceProvider.GetRequiredService<TestApplicationDBContext>();
             CurriculumTestData.Seed(context);
+
+            // The default templates the migration seeds.
+            foreach (var text in CurriculumSeoDefaults.All)
+            {
+                _ = context.Set<CurriculumSeoTemplate>().Add(new() { Page = text.Page, TitleTemplate = text.Title, DescriptionTemplate = text.Description });
+            }
+
+            _ = context.SaveChanges();
+            context.ChangeTracker.Clear();
         }
 
         public void Dispose()
@@ -50,7 +59,6 @@ namespace GamaEdtech.Test.Curriculum
         [Fact]
         public async Task TheFilterPanelHasTheBoardsFiltersWithLiveCountsAndSearchParameters()
         {
-            await CopyAsync();
             var answer = (await Service().GetFiltersAsync(6627, 22, 2195, isPaper: true)).Data!;
             Assert.True(answer.Native);
             var panel = answer.Data!;
@@ -67,7 +75,6 @@ namespace GamaEdtech.Test.Curriculum
         [Fact]
         public async Task APapersSeoTextsAreWorkedOutFromTheModel()
         {
-            await CopyAsync();
             var seo = (await Service().GetPaperSeoAsync(1)).Data!.Data!;
             Assert.Equal("Cambridge IGCSE Physics (0625) Paper 4 past paper 0625/42/M/J/23", seo.Title);
             Assert.Equal(
@@ -78,7 +85,6 @@ namespace GamaEdtech.Test.Curriculum
         [Fact]
         public async Task ALandingPageHasItsChildrenSchoolsAndTexts()
         {
-            await CopyAsync();
             var landing = (await Service().GetLandingAsync("cambridge", "igcse", null)).Data!.Data!;
             Assert.Equal(("Cambridge", "IGCSE"), (landing.Board.Name, landing.Level!.Name));
             Assert.Equal(["Physics"], landing.Children.Select(t => t.Name));
@@ -89,29 +95,64 @@ namespace GamaEdtech.Test.Curriculum
         }
 
         [Fact]
+        public async Task AChangedSlugStillFindsItsPageAndChangingItBackForgetsIt()
+        {
+            Rename<CurriculumBoard>(1, "cie");
+            Rename<CurriculumSyllabus>(1, "0625-physics-igcse");
+
+            var boards = (await Service().GetBoardsAsync()).Data!.Data!;
+            Assert.Equal(["cambridge"], boards.Single(t => t.Id == 1).PreviousSlugs);
+            Assert.Null(boards.Single(t => t.Id == 2).PreviousSlugs);
+            Assert.Equal(["0625-physics"], (await Service().GetTypeListAsync("lesson", 22)).Data!.Data!.Single().PreviousSlugs);
+
+            // An old URL finds the same page, which answers with the current slugs (the website redirects to them).
+            var landing = (await Service().GetLandingAsync("cambridge", "igcse", "0625-physics")).Data!.Data!;
+            Assert.Equal(("cie", "igcse", "0625-physics-igcse"), (landing.Board.Slug, landing.Level!.Slug, landing.Subject!.Slug));
+
+            // Back to a slug it had: that one is current again, the one it leaves is the earlier one now.
+            Rename<CurriculumBoard>(1, "cambridge");
+            Assert.Equal(["cie"], (await Service().GetBoardsAsync()).Data!.Data!.Single(t => t.Id == 1).PreviousSlugs);
+            Assert.Equal(2, context.Set<CurriculumSlugHistory>().Count());
+
+            // A board's current slug wins over another board's earlier one.
+            Rename<CurriculumBoard>(2, "cie");
+            Assert.Equal("GAMA", (await Service().GetLandingAsync("cie", null, null)).Data!.Data!.Board.Name);
+            Assert.Equal("Cambridge", (await Service().GetLandingAsync("cambridge", null, null)).Data!.Data!.Board.Name);
+        }
+
+        [Fact]
         public async Task ListsFollowTheBoardsTabScopeThroughGama()
         {
-            await CopyAsync();
+            // A tutorial on GAMA's topic is in Cambridge's topic's list, as GAMA's, from the stored rows.
+            _ = context.Set<Tutorial>().Add(new Tutorial { Id = 900, Title = "Motion explained", TopicsInput = new("21"), Status = TutorialStatus.Confirmed, CreationDate = DateTimeOffset.UtcNow });
+            _ = await context.SaveChangesAsync();
             var uow = serviceProvider.GetRequiredService<IUnitOfWorkProvider>().CreateUnitOfWork();
-            var tutorials = await CurriculumLinking.PlanAsync(uow, CurriculumContentTab.Tutorials, null, null, null, 11);
-            Assert.Equal([(CurriculumLinkSource.Master, "21")], tutorials!.Groups.SelectMany(t => t.TopicKeys.Select(k => (t.LinkSource, k))));
-
-            // Past papers are the board's own by default.
-            var papers = await CurriculumLinking.PlanAsync(uow, CurriculumContentTab.PastPapers, null, null, null, 11);
-            Assert.Empty(papers!.Groups);
+            var place = await CurriculumLinking.PlaceAsync(uow, null, null, null, null);
+            var tutorials = await CurriculumLinking.LinkAsync(uow, uow.GetRepository<Tutorial>().GetManyQueryable(), CurriculumContentKind.Tutorial,
+                CurriculumContentTab.Tutorials, place, 11, t => true);
+            Assert.True(tutorials.IsLinked);
+            Assert.Equal([900L], tutorials.Query.Select(t => t.Id).ToList());
+            var ranks = await tutorials.RanksAsync();
+            Assert.Equal(CurriculumLinkSource.Master, CurriculumLinking.Linked<Tutorial>.Source(ranks[900]));
+            Assert.Equal(1, tutorials.Query.Select(tutorials.Rank!).Single());
 
             // The lesson tree puts GAMA's tutorials under Cambridge's chapter.
-            _ = context.Set<Tutorial>().Add(new Tutorial { Id = 900, Title = "Motion explained", CoreTopicIds = "21", Status = TutorialStatus.Confirmed, CreationDate = DateTimeOffset.UtcNow });
-            _ = await context.SaveChangesAsync();
             var tree = (await Service().GetLessonTreeAsync(2195)).Data!.Data!;
             var chapter = tree["list"]![0]!["chapters"]![0]!;
             Assert.Equal("900", (string?)chapter["tutorials"]![0]!["id"]);
+
+            // A board's own scope leaves it out.
+            var board = context.Set<CurriculumBoard>().Single(t => t.LegacyId == 6627);
+            _ = context.Add(new CurriculumBoardTab { BoardId = board.Id, Tab = CurriculumContentTab.Tutorials, Scope = CurriculumLinkScope.Own });
+            _ = await context.SaveChangesAsync();
+            var own = await CurriculumLinking.LinkAsync(uow, uow.GetRepository<Tutorial>().GetManyQueryable(), CurriculumContentKind.Tutorial,
+                CurriculumContentTab.Tutorials, place, 11, t => true);
+            Assert.Empty(own.Query.ToList());
         }
 
         [Fact]
         public async Task TheFormsListsAnswerByTodaysIds()
         {
-            await CopyAsync();
             var levels = (await Service().GetTypeListAsync("base", 6627)).Data!.Data!;
             // "Shared" is under two boards on gama-api; the copy put it under the first, Cambridge.
             Assert.Equal([(22, "IGCSE"), (99, "Shared")], levels.Select(t => (t.LegacyId!.Value, t.Name)));
@@ -120,31 +161,14 @@ namespace GamaEdtech.Test.Curriculum
             Assert.True(topics[0].IsUnit);
         }
 
-        [Fact]
-        public void RanksPutTheBoardsOwnFirstThenEachGroup()
+        // Saved through the context, as the admin's save is: the save hook keeps the earlier slug.
+        private void Rename<T>(int id, string slug)
+            where T : class
         {
-            System.Linq.Expressions.Expression<Func<int, bool>> own = t => t < 10;
-            var rank = CurriculumLinking.Rank(own, [t => t >= 10 && t < 20, t => t >= 20]).Compile();
-            Assert.Equal([0, 1, 2, 0], RankSamples.Select(rank));
-            var any = CurriculumLinking.Any(own, [t => t == 50]).Compile();
-            Assert.Equal([true, true, false], AnySamples.Select(any));
-        }
-
-        private static readonly int[] RankSamples = [5, 15, 25, 9];
-        private static readonly int[] AnySamples = [1, 50, 30];
-
-        // The copy, then the default templates the migration seeds.
-        private async Task CopyAsync()
-        {
-            var copied = await new CurriculumCopyService(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>), new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
-                new(() => NullLogger<CurriculumCopyService>.Instance)).CopyAsync();
-            Assert.NotNull(copied.Data);
-            foreach (var text in CurriculumSeoDefaults.All)
-            {
-                _ = context.Set<CurriculumSeoTemplate>().Add(new() { Page = text.Page, TitleTemplate = text.Title, DescriptionTemplate = text.Description });
-            }
-
-            _ = await context.SaveChangesAsync();
+            var entity = context.Set<T>().Find(id)!;
+            context.Entry(entity).Property("Slug").CurrentValue = slug;
+            _ = context.SaveChanges();
+            context.ChangeTracker.Clear();
         }
 
         private CurriculumPublicService Service()

@@ -8,6 +8,7 @@ namespace GamaEdtech.Application.Service
     using GamaEdtech.Data.Dto.DownloadReport;
     using GamaEdtech.Data.Dto.Taxonomy;
     using GamaEdtech.Domain.Entity;
+    using GamaEdtech.Domain.Entity.Curriculum;
     using GamaEdtech.Domain.Enumeration;
 
     using Microsoft.EntityFrameworkCore;
@@ -23,27 +24,36 @@ namespace GamaEdtech.Application.Service
             try
             {
                 var uow = unitOfWorkProvider.Value.CreateUnitOfWork();
-                var labels = await uow.GetRepository<LegacyTaxonomyItem, int>()
-                    .GetManyQueryable(t => t.Id == file.ClassificationId || t.Id == file.ExtraFileTypeId)
-                    .ToDictionaryAsync(t => t.Id, t => t.Title);
+                var classification = file.CurriculumPaperId is int paperTypeId
+                    ? await uow.GetRepository<CurriculumPaper, int>().GetManyQueryable(t => t.Id == paperTypeId && t.LegacyId > 0)
+                        .Select(t => new DownloadReportOptionDto<int>(t.LegacyId!.Value, t.Name ?? string.Empty)).FirstOrDefaultAsync()
+                    : null;
+                if (classification is null && file.CurriculumResourceTypeId is int resourceTypeId)
+                {
+                    classification = await uow.GetRepository<CurriculumResourceType, int>().GetManyQueryable(t => t.Id == resourceTypeId && t.LegacyId > 0)
+                        .Select(t => new DownloadReportOptionDto<int>(t.LegacyId!.Value, t.Name ?? string.Empty)).FirstOrDefaultAsync();
+                }
+
+                var extraType = file.Kind == PastPaperFileKind.Extra && file.CurriculumDocumentTypeId is int documentTypeId
+                    ? await uow.GetRepository<CurriculumDocumentType, int>().GetManyQueryable(t => t.Id == documentTypeId && t.LegacyId > 0)
+                        .Select(t => new DownloadReportOptionDto<int>(t.LegacyId!.Value, t.Name ?? string.Empty)).FirstOrDefaultAsync()
+                    : null;
                 var (type, name) = file.Kind switch
                 {
                     _ when file.Kind == PastPaperFileKind.Question || file.Kind == PastPaperFileKind.QuestionWord => ("question-paper", "Question Paper"),
                     _ when file.Kind == PastPaperFileKind.Answer => ("mark-scheme", "Mark Scheme"),
-                    _ when file.Kind == PastPaperFileKind.Extra && file.ExtraFileTypeId is > 0 and int extraId =>
-                        (ExtraFileTypeKey(extraId), TaxonomyTitle(labels.GetValueOrDefault(extraId), "File type", extraId)),
+                    _ when extraType is not null => (ExtraFileTypeKey(extraType.Value), TaxonomyTitle(extraType.Title, "File type", extraType.Value)),
                     _ => ("other", "Other"),
                 };
                 var paperTitle = file.PaperTitle ?? $"Paper #{file.PaperId.ToString(CultureInfo.InvariantCulture)}";
-                var classification = file.ClassificationId is > 0 and int id ? TaxonomyTitle(labels.GetValueOrDefault(id), "Classification", id) : null;
 
                 uow.GetRepository<FileDownloadEvent>().Add(new()
                 {
                     PaperId = file.PaperId,
                     FileId = file.FileId,
                     PaperTitle = Truncate(paperTitle, 512),
-                    ClassificationId = file.ClassificationId is > 0 ? file.ClassificationId : null,
-                    Classification = classification is null ? null : Truncate(classification, 200),
+                    ClassificationId = classification?.Value,
+                    Classification = classification is null ? null : Truncate(TaxonomyTitle(classification.Title, "Classification", classification.Value), 200),
                     FileType = type,
                     FileTypeName = Truncate(name, 200),
                     FileName = Truncate(file.FileName, 512),
@@ -62,24 +72,22 @@ namespace GamaEdtech.Application.Service
         public async Task<DownloadReportFiltersDto> GetFiltersAsync(CancellationToken cancellationToken)
         {
             var uow = unitOfWorkProvider.Value.CreateUnitOfWork(trackChanges: false);
-            // Keep the entire catalog, including retired values and values with no downloads.
-            var taxonomy = await uow.GetRepository<LegacyTaxonomyItem, int>()
-                .GetManyQueryable(t => t.Id > 0 && (t.Kind == LegacyTaxonomyKinds.Board || t.Kind == LegacyTaxonomyKinds.Classification ||
-                    t.Kind == LegacyTaxonomyKinds.ExtraFileType))
-                .Select(t => new { t.Id, t.Kind, t.Title, t.Parent }).ToListAsync(cancellationToken);
-
-            var catalogParents = await uow.GetRepository<LegacyTaxonomyItemParent>()
-                .GetManyQueryable(t => t.Item!.Kind == LegacyTaxonomyKinds.Classification)
-                .Select(t => new { t.ItemId, t.ParentKey }).ToListAsync(cancellationToken);
-            var parentKeys = catalogParents.ToLookup(t => t.ItemId, t => t.ParentKey);
+            // Use the same catalog and public ids as the paper admin. Include options with no downloads.
+            var boardCatalog = await NativeTaxonomySource.RowsAsync(uow, LegacyTaxonomyKinds.Board, parentKey: null);
+            var classificationCatalog = await NativeTaxonomySource.RowsAsync(uow, LegacyTaxonomyKinds.Classification, parentKey: null);
+            var fileTypeCatalog = await NativeTaxonomySource.RowsAsync(uow, LegacyTaxonomyKinds.ExtraFileType, parentKey: null);
 
             var papers = uow.GetRepository<PastPaper>().GetManyQueryable();
-            var paperClassifications = await papers.Where(t => !t.IsDeleted)
-                .Select(t => new { BoardId = t.CoreBoardId, ClassificationId = t.CorePaperTypeId ?? 0 })
+            var paperPlacements = await papers.Where(t => !t.IsDeleted)
+                .Select(t => new { t.CurriculumBoardId, t.CurriculumPaperId, t.CurriculumResourceTypeId })
                 .Distinct().ToListAsync(cancellationToken);
-            var paperExtraTypeIds = await uow.GetRepository<PastPaperFile>()
-                .GetManyQueryable(t => t.Kind == PastPaperFileKind.Extra && t.CoreTypeId > 0)
-                .Select(t => t.CoreTypeId!.Value).Distinct().ToListAsync(cancellationToken);
+            var maps = await CurriculumLegacyIds.Maps.LoadAsync(uow, paperPlacements.Select(t => t.CurriculumBoardId), [], [],
+                paperPlacements.Select(t => t.CurriculumPaperId), paperPlacements.Select(t => t.CurriculumResourceTypeId), [], []);
+            var paperClassifications = paperPlacements.Select(t => new
+            {
+                BoardId = maps.Board(t.CurriculumBoardId),
+                ClassificationId = maps.Paper(t.CurriculumPaperId) ?? maps.Resource(t.CurriculumResourceTypeId) ?? 0,
+            });
 
             // Recorded values remain filterable even if their catalog entries are missing.
             var events = uow.GetRepository<FileDownloadEvent>().GetManyQueryable();
@@ -87,41 +95,42 @@ namespace GamaEdtech.Application.Service
                 .GroupBy(t => t.ClassificationId!.Value)
                 .Select(g => new { Id = g.Key, Title = g.OrderByDescending(t => t.Id).Select(t => t.Classification).First() })
                 .ToListAsync(cancellationToken);
-            var recordedBoardClassifications = await events.Join(papers, download => download.PaperId, paper => paper.Id,
-                    (download, paper) => new { BoardId = paper.CoreBoardId, ClassificationId = download.ClassificationId ?? 0 })
-                .Distinct().ToListAsync(cancellationToken);
+            var boardsWithLegacyIds = uow.GetRepository<CurriculumBoard, int>().GetManyQueryable(t => t.LegacyId > 0);
+            var eventsWithBoard = from download in events
+                                  join paper in papers on download.PaperId equals paper.Id
+                                  join board in boardsWithLegacyIds on paper.CurriculumBoardId equals board.Id
+                                  select new { BoardId = board.LegacyId, ClassificationId = download.ClassificationId ?? 0 };
+            var recordedBoardClassifications = await eventsWithBoard.Distinct().ToListAsync(cancellationToken);
             var recordedFileTypes = await events.Where(t => t.FileType != string.Empty)
                 .GroupBy(t => t.FileType)
                 .Select(g => new { g.Key, Title = g.OrderByDescending(t => t.Id).Select(t => t.FileTypeName).First() })
                 .ToListAsync(cancellationToken);
 
             var observedBoards = paperClassifications.Concat(recordedBoardClassifications)
-                .Where(t => t.BoardId > 0).ToLookup(t => t.ClassificationId, t => t.BoardId);
-            var classificationCatalog = taxonomy.Where(t => t.Kind == LegacyTaxonomyKinds.Classification).ToList();
-            var catalogBoards = classificationCatalog.ToDictionary(t => t.Id, t =>
-                BoardIds(parentKeys[t.Id].DefaultIfEmpty(t.Parent).SelectMany(key => key?.Split('+') ?? [])));
+                .Where(t => t.BoardId > 0).ToLookup(t => t.ClassificationId, t => t.BoardId!.Value);
+            var catalogBoards = classificationCatalog.ToLookup(t => t.Id, t => t.Parent);
+            var resourceCatalog = await uow.GetRepository<CurriculumResourceType, int>().GetManyQueryable(t => t.LegacyId > 0)
+                .Select(t => new { Id = t.LegacyId!.Value, t.Name }).ToListAsync(cancellationToken);
 
             var classifications = classificationCatalog
                 .Select(t => new DownloadReportOptionDto<int>(t.Id, TaxonomyTitle(t.Title, "Classification", t.Id)))
+                .Concat(resourceCatalog.Select(t => new DownloadReportOptionDto<int>(t.Id, TaxonomyTitle(t.Name, "Classification", t.Id))))
                 .Concat(recordedClassifications.Select(t => new DownloadReportOptionDto<int>(t.Id, TaxonomyTitle(t.Title, "Classification", t.Id))))
                 .Concat(paperClassifications.Where(t => t.ClassificationId > 0)
                     .Select(t => new DownloadReportOptionDto<int>(t.ClassificationId, TaxonomyTitle(null, "Classification", t.ClassificationId))))
                 .DistinctBy(t => t.Value).OrderBy(t => t.Title, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.Value)
                 .Append(new(0, "Unclassified"))
                 .Select(t => new DownloadReportClassificationOptionDto(t.Value, t.Title,
-                    catalogBoards.GetValueOrDefault(t.Value) is { Length: > 0 } boardIds ? boardIds : [.. observedBoards[t.Value].Distinct().Order()]))
+                    [.. BoardIds(catalogBoards[t.Value].SelectMany(parent => parent.Split('+'))).Union(observedBoards[t.Value]).Order()]))
                 .ToList();
 
-            var boards = taxonomy.Where(t => t.Kind == LegacyTaxonomyKinds.Board)
+            var boards = boardCatalog
                 .Select(t => new DownloadReportOptionDto<int>(t.Id, TaxonomyTitle(t.Title, "Board", t.Id)))
-                .Concat(observedBoards.SelectMany(t => t).Concat(catalogBoards.Values.SelectMany(t => t)).Distinct()
-                    .Select(id => new DownloadReportOptionDto<int>(id, TaxonomyTitle(null, "Board", id))))
-                .DistinctBy(t => t.Value).OrderBy(t => t.Title, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.Value);
+                .OrderBy(t => t.Title, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.Value);
 
-            var extraFileTypes = taxonomy.Where(t => t.Kind == LegacyTaxonomyKinds.ExtraFileType)
+            var extraFileTypes = fileTypeCatalog
                 .Select(t => new DownloadReportOptionDto<string>(ExtraFileTypeKey(t.Id), TaxonomyTitle(t.Title, "File type", t.Id)))
                 .Concat(recordedFileTypes.Select(t => new DownloadReportOptionDto<string>(t.Key, string.IsNullOrWhiteSpace(t.Title) ? t.Key : t.Title.Trim())))
-                .Concat(paperExtraTypeIds.Select(id => new DownloadReportOptionDto<string>(ExtraFileTypeKey(id), TaxonomyTitle(null, "File type", id))))
                 .Where(t => t.Value is not ("question-paper" or "mark-scheme" or "other"))
                 .DistinctBy(t => t.Value).OrderBy(t => t.Title, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.Value, StringComparer.Ordinal);
 
@@ -192,8 +201,11 @@ namespace GamaEdtech.Application.Service
                 .GetManyQueryable(t => t.CreationDate >= query.From && t.CreationDate < query.ToExclusive);
             if (query.BoardId is int boardId)
             {
-                var boardPapers = uow.GetRepository<PastPaper>().GetManyQueryable(t => t.CoreBoardId == boardId);
-                events = events.Where(t => boardPapers.Any(paper => paper.Id == t.PaperId));
+                var boards = uow.GetRepository<CurriculumBoard, int>().GetManyQueryable(t => t.LegacyId == boardId);
+                var boardPaperIds = from paper in uow.GetRepository<PastPaper>().GetManyQueryable()
+                                    join board in boards on paper.CurriculumBoardId equals board.Id
+                                    select paper.Id;
+                events = events.Where(t => boardPaperIds.Contains(t.PaperId));
             }
             if (query.ClassificationId is int classificationId)
             {

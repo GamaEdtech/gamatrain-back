@@ -32,20 +32,21 @@ can never collide with a gama-api id.
 The copy (`ImportPastPapers`, removed on 2026-12-01 with the rest of gama-api's code) read gama-api's database:
 
 - `tests` → `PastPapers`. Every business field, under a clear name (`section` → `CoreBoardId`, `base` → `CoreGradeId`,
-  `lesson` → `CoreSubjectId`, `test_type` → `CorePaperTypeId`, `msg` → `ReviewNote`, `bit_delete` → `IsDeleted`, ...).
+  `lesson` → `CoreSubjectId`, `test_type` → `CorePaperTypeId`, `msg` → `ReviewNote`, `bit_delete` → `IsDeleted`, ...;
+  the board, grade, subject, topic, paper type and variant columns were dropped on 2026-12-03 for the curriculum keys).
   `Status` keeps gama-api's codes (`PastPaperStatus`: 0 pending, 1 confirmed, 2 rejected, 3 needs changes, 4 deactivated,
   5 deleted, 6 edited).
 - The paper's `q_file`, `a_file` and `q_file_word` → one `PastPaperFiles` row each (`Kind` Question, Answer,
   QuestionWord).
-- `tests_extra_files` → `PastPaperFiles` rows of `Kind` Extra, keyed by `CoreExtraFileId`; `CoreTypeId` says what the
-  file is (a lookup item: insert, audio, solved paper, ...).
+- `tests_extra_files` → `PastPaperFiles` rows of `Kind` Extra, keyed by `CoreExtraFileId`; what the file is (insert,
+  audio, solved paper, ...) is its `CurriculumDocumentTypeId` (the lookup item column `CoreTypeId` was dropped on 2026-12-03).
 
 `PastPaperFiles.Path` is gama-api's path inside its paper folder, unchanged (`2025/06/22/name.pdf`, or `name.pdf` for
 older files), which is also the file's key in the private bucket's `PastPaper` container. Rows and files therefore match
 without renaming.
 
-The `Core...` columns hold the lookup lists' ids (board, grade, subject, topics, paper type: `LegacyTaxonomyItems`) and
-gama-api's ids of the owner, teacher, school and area, with no foreign key. The owner is `OwnerUserId`, this backend's
+The `Core...` columns left hold gama-api's ids of the owner, teacher, school and area, with no foreign key; a paper's
+place is its curriculum keys (`CurriculumBoardId`, ..., see `docs/business/curriculum.md`). The owner is `OwnerUserId`, this backend's
 user.
 
 **The owner shown on a paper** is `DisplayOwnerUserId`: `OwnerUserId`, or, when the owner has no account here, the
@@ -62,11 +63,11 @@ sandbox `sandbox`) with rclone, read-only on the source and checked with `rclone
 | Pictures | gama-api folder | Our container (folder) | How a paper reaches it |
 |---|---|---|---|
 | Paper thumbnails (~37,600) | `uploads/thumbs/` | `Thumbnail` (`thumbnail/`, same relative paths; for any content's thumbnails: tutorials and exams later) | `PastPapers.Thumbnail` without its `uploads/thumbs/` prefix |
-| Subject pictures (~230) | `uploads/lessonsPic/` | `SubjectPicture` (`subjectpicture/`) | `LegacyTaxonomyItems.Picture` of the subject |
+| Subject pictures (~230) | `uploads/lessonsPic/` | `SubjectPicture` (`subjectpicture/`) | `CurriculumSyllabus.Picture` of the subject (the syllabus whose `LegacyId` is the paper's subject) |
 
 Owners' avatars are not copied: the owner shown is our own user (`DisplayOwnerUserId`), with our user's avatar, or none.
 
-A subject's picture comes from gama-api's `lessons_pic` (copied into `LegacyTaxonomyItems.Picture`) and is resolved the
+A subject's picture comes from gama-api's `lessons_pic` (copied through the old lookup list into `CurriculumSyllabus.Picture`, which the pages read since 2026-12-02) and is resolved the
 way gama-api did: the `.jpg` of the stored name if that file is in the `SubjectPicture` container, else its `.webp`, else
 none. The sandbox holds only its own papers' thumbnails.
 
@@ -138,8 +139,8 @@ Rules it keeps from gama-api (`PastPaperOutput`, tested against live answers):
 
 - Only **published** papers (`Status = Confirmed`, not deleted) are served; anything else is "no result".
 - **Filters** of `tests/search`: title, owner (`uid`/`teacher`, gama-api ids until the owner columns are ours), topic
-  (with topics linked from other boards, `LegacyTaxonomyRelations`), else subject/grade/board with the papers of their
-  linked topics, paper type, referee level, pages, free, pdf/word/answer present, year/month/session, variant, school,
+  (with the topics linked to it in the curriculum, by the board's tab scope), else subject/grade/board with the papers of
+  their linked topics (a place the curriculum doesn't know is only itself), paper type, referee level, pages, free, pdf/word/answer present, year/month/session, variant, school,
   `is_paper`. **Sort**: default newest year and month first, then the paper number in the type's title, the variant as a
   number, the variant's title, then id; empty values first. 10 per page, at most 50.
 - **Text**: the slug is gama-api's `url_title`, sizes are `formatSize` (KB, MB in powers of 1024). Dates are UTC only
@@ -261,10 +262,11 @@ to confirm (`IPastPaperDetectService`). The upload answer's item gets `detected`
   an extra file type item matched by a word of its title); none of these is the question paper (`fileRole`). The kind is
   only a suggestion the user sees and can change; an extra file's price follows its type's multiplier as always.
 - **What paper it is** (the question PDF, `kind=pdf`): a Cambridge cover's component code (`9700/11`: paper 1, variant 1;
-  `3248/01`: paper 1, no variant `nv`), session (`May/June 2025`: year 2025, month 6; February/March is 3,
+  `3248/01`: paper 1, no variant), session (`May/June 2025`: year 2025, month 6; February/March is 3,
   October/November 11) and level ("AS & A Level", "IGCSE", "(9–1)", "O Level"). The code finds the subject (its title ends
   in "(9700)") under the board's grades, which also gives the grade; "Paper N" is the board's classification item of that
-  title its papers use most (a board has several); the variant is the variant item of that title. The title follows the
+  title its papers use most (a board has several); the variant is the variant item of that title. Since 2026-12-02 every
+  list is the curriculum's by old id (the same rows as `Search/types`); "nv" has no row, so no variant is filled. The title follows the
   site's form: `Biology 9700/11 May June 2025`. `source` is `pattern`.
 - **Our predicted papers** print their code without a variant (`Biology 0610/5`: paper 5, no variant) or with no slash
   (`Physics Paper 1 ... 0625`): a Cambridge page with "Paper N" and a 4-digit number that is a subject's code (years are
@@ -334,7 +336,7 @@ files are one list: the question paper is `qp`, its Word file `qpw`, the mark sc
 ```
 price = round10(base(type) * sqrt(pages) * factor(referee score) / 10 * multiplier)
 multiplier: question paper, Word file, mark scheme = the paper's PriceMultiplier * their type's (empty is 1)
-            extra file = its type's (empty: its lookup item's price_multiplier, else 1)
+            extra file = its type's (empty is 1; until 2026-12-02, its old lookup item's price_multiplier)
 ```
 
 - **Base price** (`CurriculumDocumentTypes.BasePrice`, 0-100000, 0 is free). The migration `AddDocumentTypeBasePrice`
@@ -349,9 +351,8 @@ multiplier: question paper, Word file, mark scheme = the paper's PriceMultiplier
 - **Referee factor** (`RefereeScore`): D (1) 0, C (2) 1, B (3) 1.5, A and A+ (4, 5) 2, none 0. A Word file whose factor
   is 0 gets 0.5 instead.
 - **Multiplier** (`CurriculumDocumentTypes.PriceMultiplier`, 0-10, empty is 1). Copied types took their lookup item's
-  `price_multiplier` (`FillDocumentTypePriceMultipliers`, and the copy). After the write switch, saving an extra file type
-  also writes it to its lookup item, and a new type gets its lookup item so files can use it
-  (`CurriculumMirror.MirrorDocumentTypeAsync`).
+  `price_multiplier` (`FillDocumentTypePriceMultipliers`, and the copy). A new type gets an old id on save (the API
+  names a file's type by it), and pricing reads only the document type.
 - **The paper's own multiplier** (`PastPapers.PriceMultiplier`, 1 by default) scales its question paper, Word file and mark
   scheme on top of their type's price; extra files never use it. So a paper with a score and multiplier 0 has a free question
   paper but a paid solved paper, as on gama-api (its paper page's admin tools, `tests/priceMultiplier`). Admins set it on

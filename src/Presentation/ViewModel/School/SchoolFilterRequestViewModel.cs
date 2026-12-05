@@ -33,9 +33,6 @@ namespace GamaEdtech.Presentation.ViewModel.School
         [Display]
         public RangeViewModel<decimal>? Tuition { get; set; }
 
-        [Display]
-        public IEnumerable<int>? Boards { get; set; }
-
         /// <summary>The boards by their lookup id (the curriculum board's <c>LegacyId</c>, the code every other list uses).
         /// Schools that teach any of them (their curriculum boards).</summary>
         [Display]

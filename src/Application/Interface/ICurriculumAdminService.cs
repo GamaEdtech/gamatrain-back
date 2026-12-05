@@ -9,8 +9,8 @@ namespace GamaEdtech.Application.Interface
     /// <summary>
     /// The admin screens of the curriculum model: boards and their profile (filters, tab scopes, order of the other boards,
     /// series types, variant kinds, SEO templates), qualifications, subjects, syllabi, papers, document types, topic trees
-    /// and topic links. A save also writes the row to the lookup lists (<c>CurriculumMirror</c>), which content still points
-    /// at. See docs/business/curriculum.md.
+    /// and topic links. A new row gets its old id (<c>LegacyId</c>) on save, the id the API and content use. See
+    /// docs/business/curriculum.md.
     /// </summary>
     [Injectable]
     public interface ICurriculumAdminService
@@ -18,6 +18,7 @@ namespace GamaEdtech.Application.Interface
         Task<ResultData<IReadOnlyList<CurriculumBoardDto>>> GetBoardsAsync();
         Task<ResultData<CurriculumBoardDetailDto>> GetBoardAsync(int id);
         Task<ResultData<int>> SaveBoardAsync([NotNull] CurriculumBoardDto board, long userId);
+        Task<ResultData<bool>> ReorderBoardsAsync([NotNull] IReadOnlyList<int> boardIds, long userId);
         Task<ResultData<bool>> DeleteBoardAsync(int id);
         Task<ResultData<bool>> SaveBoardFiltersAsync(int boardId, [NotNull] IReadOnlyList<CurriculumBoardFilterDto> filters);
         Task<ResultData<bool>> SaveBoardLinksAsync(int boardId, [NotNull] CurriculumBoardLinksDto links);
@@ -50,6 +51,11 @@ namespace GamaEdtech.Application.Interface
         /// <summary>The links of a topic (a GAMA topic's to every board, another board's to GAMA).</summary>
         Task<ResultData<IReadOnlyList<CurriculumTopicLinkDto>>> GetTopicLinksAsync(int topicId);
         Task<ResultData<int>> AddTopicLinkAsync([NotNull] CurriculumTopicLinkAddDto link);
+
+        /// <summary>The daily check of the linked lists' rows (<c>CurriculumContentPlacements</c>): rebuilds any that differ
+        /// from what the links and content topics give (the save hook keeps them current; this repairs a write it missed).
+        /// Answers how many rows it added and removed.</summary>
+        Task<ResultData<int>> SyncContentPlacementsAsync();
         Task<ResultData<bool>> DeleteTopicLinkAsync(int id);
 
         /// <summary>The default SEO templates (<paramref name="boardId"/> null) or a board's own.</summary>

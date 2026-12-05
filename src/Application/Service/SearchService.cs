@@ -192,7 +192,7 @@ namespace GamaEdtech.Application.Service
         public Task<ResultData<JsonObject>> SearchPapersAsync([NotNull] IEnumerable<KeyValuePair<string, StringValues>> query)
         {
             var queryString = NormalizeQuery(query, PaperQueryKeys);
-            return GetOrFetchAsync($"Search:v1:papers:c1:{queryString}", () => pastPaperSource.Value.SearchPapersAsync(CurriculumLinking.Mark(queryString)));
+            return GetOrFetchAsync($"Search:v1:papers:c1:{queryString}", () => pastPaperSource.Value.SearchPapersAsync(queryString));
         }
 
         public Task<ResultData<JsonObject>> GetPaperAsync(long id)
@@ -258,7 +258,7 @@ namespace GamaEdtech.Application.Service
         private async Task<ResultData<JsonObject>> PaperSearchAsync(Dictionary<string, StringValues> parsed)
         {
             var paperQuery = NormalizeQuery(parsed, PaperSearchKeys);
-            var papers = await pastPaperSource.Value.SearchPapersAsync(CurriculumLinking.Mark(paperQuery));
+            var papers = await pastPaperSource.Value.SearchPapersAsync(paperQuery);
             if (papers.OperationResult is not OperationResult.Succeeded || papers.Data is null)
             {
                 return papers;
@@ -326,9 +326,9 @@ namespace GamaEdtech.Application.Service
         private static readonly MovedType Exams = new("exam", ExamSearchKeys, ["exams", "azmoon"],
             (service, query) => service.SearchExamsAsync(query));
 
-        private Task<ResultData<JsonObject>> SearchTutorialsAsync(string query) => tutorialSource.Value.SearchTutorialsAsync(CurriculumLinking.Mark(query));
+        private Task<ResultData<JsonObject>> SearchTutorialsAsync(string query) => tutorialSource.Value.SearchTutorialsAsync(query);
 
-        private Task<ResultData<JsonObject>> SearchExamsAsync(string query) => examSource.Value.SearchExamsAsync(CurriculumLinking.Mark(query));
+        private Task<ResultData<JsonObject>> SearchExamsAsync(string query) => examSource.Value.SearchExamsAsync(query);
 
         /// <summary>A moved type's count in <c>types_stats</c> for the same filters: its routed search's total (one row asked for).</summary>
         private async Task<ResultData<bool>> ReplaceCountAsync(JsonObject stats, Dictionary<string, StringValues> parsed, MovedType moved)
@@ -388,7 +388,7 @@ namespace GamaEdtech.Application.Service
             _ = countQuery.Remove("page");
             var queryString = NormalizeQuery(countQuery, PaperSearchKeys);
             var count = await GetOrFetchAsync($"Search:v1:paperCount:c1:{queryString}",
-                () => pastPaperSource.Value.SearchPapersAsync(CurriculumLinking.Mark(queryString)));
+                () => pastPaperSource.Value.SearchPapersAsync(queryString));
             if (count.Data?["num"] is not JsonNode num)
             {
                 // Never mix a missing count into a cached answer.
@@ -411,7 +411,7 @@ namespace GamaEdtech.Application.Service
         {
             var queryString = NormalizeQuery([new("section", section), new("base", grade), new("is_paper", isPaper ? "1" : "0"), new("perpage", "1")], PaperCountKeys);
             return GetOrFetchAsync($"Search:v1:paperCount:c1:{queryString}",
-                () => pastPaperSource.Value.SearchPapersAsync(CurriculumLinking.Mark(queryString)));
+                () => pastPaperSource.Value.SearchPapersAsync(queryString));
         }
 
         /// <summary>How many a moved type (exams, tutorials) has for a board and grade: its routed search's <c>num</c>, cached as

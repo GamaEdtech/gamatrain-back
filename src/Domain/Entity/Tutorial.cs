@@ -15,8 +15,8 @@ namespace GamaEdtech.Domain.Entity
 
     /// <summary>
     /// A tutorial, copied from gama-api's <c>dars</c> by <c>ImportTutorials</c> (see docs/business/tutorials.md). The id is
-    /// gama-api's own, kept for the tutorials' links. The board, grade, course, subject and topics are gama-api's type ids
-    /// (<c>LegacyTaxonomyItems</c>). The owner is this backend's user, matched by <c>CoreId</c> during the copy only.
+    /// gama-api's own, kept for the tutorials' links. Its place (board, level, syllabus) is curriculum keys and its
+    /// topics are <c>CurriculumContentTopics</c> rows. The owner is this backend's user, matched by <c>CoreId</c> during the copy only.
     /// </summary>
     [Table(nameof(Tutorial))]
     public class Tutorial : IEntity<Tutorial, long>
@@ -46,23 +46,6 @@ namespace GamaEdtech.Domain.Entity
         [Column(nameof(CoreReferee), DataType.String)]
         [StringLength(10)]
         public string? CoreReferee { get; set; }
-
-        [Column(nameof(CoreBoardId), DataType.Int)]
-        public int? CoreBoardId { get; set; }
-
-        [Column(nameof(CoreGradeId), DataType.Int)]
-        public int? CoreGradeId { get; set; }
-
-        [Column(nameof(CoreCourseId), DataType.Int)]
-        public int? CoreCourseId { get; set; }
-
-        [Column(nameof(CoreSubjectId), DataType.Int)]
-        public int? CoreSubjectId { get; set; }
-
-        /// <summary>The topics, as gama-api stores them ("id+id", usually a season and its chapter).</summary>
-        [Column(nameof(CoreTopicIds), DataType.String)]
-        [StringLength(100)]
-        public string? CoreTopicIds { get; set; }
 
         /// <summary>The order among the subject's tutorials (gama-api's <c>topic_order</c>: its chapter's list order).</summary>
         [Column(nameof(TopicOrder), DataType.Int)]
@@ -112,33 +95,40 @@ namespace GamaEdtech.Domain.Entity
 
         public ICollection<TutorialImage>? Images { get; set; }
 
-        /// <summary>The board in the curriculum model (<c>CurriculumBoards</c>), from <see cref="CoreBoardId"/>; kept filled by <c>LinkCurriculumContent</c>.</summary>
+        /// <summary>The board in the curriculum model (<c>CurriculumBoards</c>); written on every save from the old ids the API gives (<see cref="PlaceInput"/>) (<c>CurriculumKeys</c>), and a curriculum row in use can't be deleted (foreign key).</summary>
         [Column(nameof(CurriculumBoardId), DataType.Int)]
         public int? CurriculumBoardId { get; set; }
 
-        /// <summary>The qualification in the model, from <see cref="CoreGradeId"/>.</summary>
+        /// <summary>The qualification in the model.</summary>
         [Column(nameof(CurriculumQualificationId), DataType.Int)]
         public int? CurriculumQualificationId { get; set; }
 
-        /// <summary>The syllabus in the model, from <see cref="CoreSubjectId"/>.</summary>
+        /// <summary>The syllabus in the model.</summary>
         [Column(nameof(CurriculumSyllabusId), DataType.Int)]
         public int? CurriculumSyllabusId { get; set; }
 
-        /// <summary>When <c>LinkCurriculumContent</c> last placed it in the model; it is placed again after any change.</summary>
-        [Column(nameof(CurriculumLinkDate), DataType.DateTimeOffset)]
-        public DateTimeOffset? CurriculumLinkDate { get; set; }
+        /// <summary>Where a save puts it, as the API gave it (old ids); not stored, turned into the curriculum keys on save.</summary>
+        [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+        public Curriculum.CurriculumPlaceInput? PlaceInput { get; set; }
+
+        /// <summary>Its topics as the API gave them (old ids); not stored, written as its topic rows on save.</summary>
+        [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+        public Curriculum.CurriculumTopicsInput? TopicsInput { get; set; }
 
         public void Configure([NotNull] EntityTypeBuilder<Tutorial> builder)
         {
+            _ = builder.Ignore(t => t.PlaceInput);
+            _ = builder.Ignore(t => t.TopicsInput);
             _ = builder.HasIndex(t => t.CurriculumSyllabusId);
-            _ = builder.HasIndex(t => t.CurriculumLinkDate);
+            _ = builder.HasOne<Curriculum.CurriculumBoard>().WithMany().HasForeignKey(t => t.CurriculumBoardId).OnDelete(DeleteBehavior.NoAction);
+            _ = builder.HasOne<Curriculum.CurriculumQualification>().WithMany().HasForeignKey(t => t.CurriculumQualificationId).OnDelete(DeleteBehavior.NoAction);
+            _ = builder.HasOne<Curriculum.CurriculumSyllabus>().WithMany().HasForeignKey(t => t.CurriculumSyllabusId).OnDelete(DeleteBehavior.NoAction);
             _ = builder.OwnEnumeration<Tutorial, TutorialStatus, byte>(t => t.Status);
             _ = builder.HasOne(t => t.OwnerUser).WithMany().HasForeignKey(t => t.OwnerUserId).OnDelete(DeleteBehavior.NoAction);
             _ = builder.HasOne(t => t.DisplayOwnerUser).WithMany().HasForeignKey(t => t.DisplayOwnerUserId).OnDelete(DeleteBehavior.NoAction);
 
-            // The lists gama-api serves: by subject (with its topics), by board and grade; newest change first.
-            _ = builder.HasIndex(t => new { t.CoreSubjectId, t.Status });
-            _ = builder.HasIndex(t => new { t.CoreBoardId, t.CoreGradeId, t.Status });
+            // The lists: by board and level (the syllabus has its own index); newest change first.
+            _ = builder.HasIndex(t => new { t.CurriculumBoardId, t.CurriculumQualificationId, t.Status });
             _ = builder.HasIndex(t => t.OwnerUserId);
 
             // The admin dashboard's review queue (waiting).

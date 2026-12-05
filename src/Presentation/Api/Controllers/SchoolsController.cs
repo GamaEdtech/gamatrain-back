@@ -304,6 +304,7 @@ namespace GamaEdtech.Presentation.Api.Controllers
                 Icon = t.Icon,
                 Code = t.Code,
                 Title = t.Title,
+                IsEnabled = t.IsEnabled,
             }),
             CountryRank = dto.CountryRank,
             StateRank = dto.StateRank,
@@ -348,11 +349,6 @@ namespace GamaEdtech.Presentation.Api.Controllers
             if (request.HasImage.HasValue)
             {
                 Add(new HasImageSpecification(request.HasImage.Value));
-            }
-
-            if (request.Boards is not null)
-            {
-                Add(new BoardIdContainsSpecification(request.Boards));
             }
 
             if (request.BoardCodes is not null)
@@ -937,7 +933,6 @@ namespace GamaEdtech.Presentation.Api.Controllers
                         WebSite = request.WebSite,
                         ZipCode = request.ZipCode,
                         Tags = request.Tags,
-                        Boards = request.Boards,
                         BoardCodes = request.BoardCodes,
                         DefaultImageId = request.DefaultImageId,
                         Tuition = request.Tuition,
@@ -994,7 +989,6 @@ namespace GamaEdtech.Presentation.Api.Controllers
                         WebSite = request.WebSite,
                         ZipCode = request.ZipCode,
                         Tags = request.Tags,
-                        Boards = request.Boards,
                         BoardCodes = request.BoardCodes,
                         DefaultImageId = request.DefaultImageId,
                         Tuition = request.Tuition,
@@ -1051,7 +1045,6 @@ namespace GamaEdtech.Presentation.Api.Controllers
                         WebSite = request.WebSite,
                         ZipCode = request.ZipCode,
                         Tags = request.Tags,
-                        Boards = request.Boards,
                         BoardCodes = request.BoardCodes,
                         Tuition = request.Tuition,
                         Description = request.Description,

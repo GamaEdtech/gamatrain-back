@@ -405,46 +405,32 @@ namespace GamaEdtech.Application.Service
         {
             int? Int(string key) => int.TryParse(Field(body, key), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
 
-            if (Int("section") is int board)
+            // The paper's place as old ids: what it has (from its curriculum keys), with what the request sent; the save turns it
+            // into the paper's curriculum keys. Courses are gone.
+            var current = add ? CurriculumLegacyIds.Place.None
+                : (await CurriculumLegacyIds.PapersAsync(uow, [paper])).GetValueOrDefault(paper.Id) ?? CurriculumLegacyIds.Place.None;
+            var board = Int("section") ?? current.Board;
+            var grade = Int("base") ?? current.Grade;
+            var subject = Int("lesson") ?? current.Subject;
+            var paperType = current.PaperType;
+            if (Int("test_type") is int newType)
             {
-                paper.CoreBoardId = board;
+                paperType = newType;
+                paper.IsPaper = (await CurriculumLookup.LoadAsync(uow, [newType])).GetValueOrDefault(newType)?.IsPaper == true;
             }
 
-            if (Int("base") is int grade)
-            {
-                paper.CoreGradeId = grade;
-            }
-
-            if (Int("lesson") is int subject)
-            {
-                paper.CoreSubjectId = subject;
-            }
-
-            if (Int("course") is int course and > 0)
-            {
-                paper.CoreCourseId = course;
-            }
-            else if (body.ContainsKey("course"))
-            {
-                paper.CoreCourseId = null;
-            }
-
-            if (Int("test_type") is int paperType)
-            {
-                paper.CorePaperTypeId = paperType;
-                paper.IsPaper = await uow.GetRepository<LegacyTaxonomyItem, int>().GetManyQueryable(t => t.Id == paperType)
-                    .Select(t => t.IsPaper).FirstOrDefaultAsync() == true;
-            }
+            var variant = Int("variant") is int newVariant and <= short.MaxValue ? newVariant : current.Variant;
+            paper.PlaceInput = new(board, grade, subject, paperType, variant);
 
             if (body.ContainsKey("topics") || add)
             {
                 var topics = TopicList(body["topics"]);
-                paper.CoreTopicIds = topics.Count == 0 ? null : string.Join('+', topics);
+                paper.TopicsInput = new(topics.Count == 0 ? null : string.Join('+', topics));
             }
 
-            if (TermClassifications.Contains(Invariant(paper.CorePaperTypeId)))
+            if (TermClassifications.Contains(Invariant(paperType)))
             {
-                paper.CoreTopicIds = null;
+                paper.TopicsInput = new(null);
             }
 
             if (Int("answer_type") is int answerType and <= 3)
@@ -476,11 +462,6 @@ namespace GamaEdtech.Application.Service
                     "3" or "m" => 3,
                     _ => null,
                 };
-            }
-
-            if (Int("variant") is int variant and <= short.MaxValue)
-            {
-                paper.Variant = (short)variant;
             }
 
             if (!add && Field(body, "code") is { } code)
@@ -626,7 +607,7 @@ namespace GamaEdtech.Application.Service
 
                     if (live.Kind == PastPaperFileKind.Extra && change.TypeId is int typeId)
                     {
-                        live.CoreTypeId = typeId;
+                        live.TypeInput = new(typeId);
                     }
                 }
                 else if (change.Kind is { } kind && ReadUpload(change.UploadKey, userId, ExtensionsFor(kind)) is { } upload)
@@ -634,7 +615,7 @@ namespace GamaEdtech.Application.Service
                     var current = kind == PastPaperFileKind.Extra ? null : files.FirstOrDefault(t => t.Kind == kind);
                     if (current is null)
                     {
-                        current = new() { PastPaperId = paper.Id, Kind = kind, CoreTypeId = kind == PastPaperFileKind.Extra ? change.TypeId ?? 0 : null };
+                        current = new() { PastPaperId = paper.Id, Kind = kind, TypeInput = kind == PastPaperFileKind.Extra ? new(change.TypeId) : null };
                         files.Add(current);
                     }
 

@@ -168,7 +168,6 @@
                     Quarter = request.Quarter,
                     OsmId = request.OsmId,
                     Tags = request.Tags,
-                    Boards = request.Boards,
                     BoardCodes = request.BoardCodes,
                     Tuition = request.Tuition,
                     Description = request.Description,
@@ -223,7 +222,6 @@
                     Quarter = request.Quarter,
                     OsmId = request.OsmId,
                     Tags = request.Tags,
-                    Boards = request.Boards,
                     BoardCodes = request.BoardCodes,
                     Tuition = request.Tuition,
                     Description = request.Description,
@@ -1240,6 +1238,7 @@
             Boards = dto.Boards?.Select(t => new BoardsListResponseViewModel
             {
                 Title = t.Title,
+                IsEnabled = t.IsEnabled,
                 Code = t.Code,
                 Icon = t.Icon,
                 Id = t.Id,

@@ -53,7 +53,6 @@ namespace GamaEdtech.Test.Curriculum
         [Fact]
         public async Task APartialApprovalIsOnlyRelatedAndAnExactOneLinksTheLists()
         {
-            await CopyAsync();
             _ = context.Set<TopicMatch>().Add(new TopicMatch
             {
                 Id = 1,
@@ -76,7 +75,6 @@ namespace GamaEdtech.Test.Curriculum
             var gama = context.Set<CurriculumTopic>().Single(t => t.LegacyId == GamaChapter).Id;
             var cambridge = context.Set<CurriculumTopic>().Single(t => t.LegacyId == CambridgeUnit).Id;
             Assert.Equal(CurriculumLinkKind.Partial, context.Set<CurriculumTopicLink>().Single(t => t.MasterTopicId == gama && t.TopicId == cambridge).Kind);
-            Assert.DoesNotContain(context.Set<LegacyTaxonomyRelation>(), t => t.FromId == GamaChapter && t.ToId == CambridgeUnit);
             Assert.Equal(CurriculumLinkKind.Partial, (await admin.GetListAsync(new() { TopicId = GamaChapter })).Data!.Items.Single().Kind);
 
             // Taken back, then approved exact: the link follows each time.
@@ -84,13 +82,11 @@ namespace GamaEdtech.Test.Curriculum
             Assert.DoesNotContain(context.Set<CurriculumTopicLink>(), t => t.MasterTopicId == gama && t.TopicId == cambridge);
             Assert.True((await admin.ApproveAsync(1, 7, CurriculumLinkKind.Exact)).Data);
             Assert.Equal(CurriculumLinkKind.Exact, context.Set<CurriculumTopicLink>().Single(t => t.MasterTopicId == gama && t.TopicId == cambridge).Kind);
-            Assert.Contains(context.Set<LegacyTaxonomyRelation>(), t => t.FromId == GamaChapter && t.ToId == CambridgeUnit);
         }
 
         [Fact]
         public async Task TheSubjectsComparedComeFromTheSubjectsAcrossBoards()
         {
-            await CopyAsync();
             var uow = serviceProvider.GetRequiredService<IUnitOfWorkProvider>().CreateUnitOfWork();
             var (cambridgeCandidates, cambridgeIsGama) = await CurriculumMatching.CandidatesAsync(uow, 2195);
             Assert.Equal([7133], cambridgeCandidates);
@@ -104,12 +100,5 @@ namespace GamaEdtech.Test.Curriculum
         private TopicMatchAdminService Admin() => new(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>), new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
             new(() => NullLogger<TopicMatchAdminService>.Instance),
             new(() => Fake.Create<IAiService>([])));
-
-        private async Task CopyAsync()
-        {
-            var copied = await new CurriculumCopyService(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>), new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
-                new(() => NullLogger<CurriculumCopyService>.Instance)).CopyAsync();
-            Assert.NotNull(copied.Data);
-        }
     }
 }

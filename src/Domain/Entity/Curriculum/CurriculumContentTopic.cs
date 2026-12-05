@@ -13,9 +13,9 @@ namespace GamaEdtech.Domain.Entity.Curriculum
     using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
     /// <summary>
-    /// A topic a past paper, tutorial or exam is about, as a real key: what the content's "+"-joined lookup topic ids mean
-    /// in the model (kept filled by <c>LinkCurriculumContent</c>), so lists can find content by topic with an index, and
-    /// topics made here (no lookup id) can be used by content too.
+    /// A topic a past paper, tutorial, exam or exam question is about, as a real key: what the content's "+"-joined lookup
+    /// topic ids mean in the model (written on every save, <c>CurriculumKeys</c>), so lists can find content by topic with an
+    /// index, a topic in use can't be deleted, and topics made here (no lookup id) can be used by content too.
     /// </summary>
     [Table(nameof(CurriculumContentTopic))]
     public class CurriculumContentTopic : IEntity<CurriculumContentTopic, long>
@@ -37,6 +37,12 @@ namespace GamaEdtech.Domain.Entity.Curriculum
         [Column(nameof(TopicId), DataType.Int)]
         [Required]
         public int TopicId { get; set; }
+
+        /// <summary>Its place among the content's topics, as they were saved (from 1): the API still prints them in that order,
+        /// joined by "+".</summary>
+        [Column(nameof(Position), DataType.Int)]
+        [Required]
+        public int Position { get; set; }
 
         public void Configure([NotNull] EntityTypeBuilder<CurriculumContentTopic> builder)
         {

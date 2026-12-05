@@ -55,25 +55,9 @@ namespace GamaEdtech.Domain.Entity
         [StringLength(10)]
         public string? Parent { get; set; }
 
-        [Column(nameof(CoreBoardId), DataType.Int)]
-        public int? CoreBoardId { get; set; }
-
-        [Column(nameof(CoreGradeId), DataType.Int)]
-        public int? CoreGradeId { get; set; }
-
-        [Column(nameof(CoreCourseId), DataType.Int)]
-        public int? CoreCourseId { get; set; }
-
-        [Column(nameof(CoreSubjectId), DataType.Int)]
-        public int? CoreSubjectId { get; set; }
-
         [Column(nameof(Direction), DataType.String)]
         [StringLength(5)]
         public string? Direction { get; set; }
-
-        [Column(nameof(CoreTopicIds), DataType.String)]
-        [StringLength(100)]
-        public string? CoreTopicIds { get; set; }
 
         [Column(nameof(Level), DataType.Byte)]
         public byte? Level { get; set; }
@@ -175,10 +159,37 @@ namespace GamaEdtech.Domain.Entity
         [Required]
         public DateTimeOffset SyncDate { get; set; }
 
+        /// <summary>The board in the curriculum model; written on every save from the old ids the API gives (<see cref="PlaceInput"/>)
+        /// (<c>CurriculumKeys</c>), with the topics in <c>CurriculumContentTopics</c>.</summary>
+        [Column(nameof(CurriculumBoardId), DataType.Int)]
+        public int? CurriculumBoardId { get; set; }
+
+        /// <summary>The qualification in the model.</summary>
+        [Column(nameof(CurriculumQualificationId), DataType.Int)]
+        public int? CurriculumQualificationId { get; set; }
+
+        /// <summary>The syllabus in the model.</summary>
+        [Column(nameof(CurriculumSyllabusId), DataType.Int)]
+        public int? CurriculumSyllabusId { get; set; }
+
+        /// <summary>Where a save puts it, as the API gave it (old ids); not stored, turned into the curriculum keys on save.</summary>
+        [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+        public Curriculum.CurriculumPlaceInput? PlaceInput { get; set; }
+
+        /// <summary>Its topics as the API gave them (old ids); not stored, written as its topic rows on save.</summary>
+        [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+        public Curriculum.CurriculumTopicsInput? TopicsInput { get; set; }
+
         public void Configure([NotNull] EntityTypeBuilder<ExamQuestion> builder)
         {
+            _ = builder.Ignore(t => t.PlaceInput);
+            _ = builder.Ignore(t => t.TopicsInput);
+            _ = builder.HasIndex(t => t.CurriculumSyllabusId);
+            _ = builder.HasOne<Curriculum.CurriculumBoard>().WithMany().HasForeignKey(t => t.CurriculumBoardId).OnDelete(DeleteBehavior.NoAction);
+            _ = builder.HasOne<Curriculum.CurriculumQualification>().WithMany().HasForeignKey(t => t.CurriculumQualificationId).OnDelete(DeleteBehavior.NoAction);
+            _ = builder.HasOne<Curriculum.CurriculumSyllabus>().WithMany().HasForeignKey(t => t.CurriculumSyllabusId).OnDelete(DeleteBehavior.NoAction);
+
             _ = builder.HasOne(t => t.OwnerUser).WithMany().HasForeignKey(t => t.OwnerUserId).OnDelete(DeleteBehavior.NoAction);
-            _ = builder.HasIndex(t => new { t.CoreSubjectId, t.Status });
             _ = builder.HasIndex(t => t.OwnerUserId);
 
             // The admin dashboard's review queue (waiting).

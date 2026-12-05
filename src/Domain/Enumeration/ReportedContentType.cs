@@ -22,10 +22,11 @@ namespace GamaEdtech.Domain.Enumeration
         [Display]
         public static readonly ReportedContentType Tutorial = new(nameof(Tutorial), 4);
 
+        /// <summary>A multimedia file. Multimedia was removed (2026-12): only old reports have it, new ones are refused.</summary>
         [Display]
         public static readonly ReportedContentType Multimedia = new(nameof(Multimedia), 5);
 
-        /// <summary>A Q&amp;A question.</summary>
+        /// <summary>A Q&amp;A question. Q&amp;A was removed (2026-12): only old reports have it, new ones are refused.</summary>
         [Display]
         public static readonly ReportedContentType Question = new(nameof(Question), 6);
 
@@ -37,6 +38,9 @@ namespace GamaEdtech.Domain.Enumeration
             : base(name, value)
         {
         }
+
+        /// <summary>A kind whose pages were removed (multimedia, Q&amp;A): kept for old reports, never taken in a new one.</summary>
+        public bool IsRemoved => this == Multimedia || this == Question;
 
         /// <summary>Our name or number, or one of the names the website sent gama-api (<c>test</c> a paper, <c>examTest</c> an
         /// exam's question, <c>azmoon</c> an exam, <c>learnfile</c> a multimedia file, <c>question</c> a Q&amp;A).</summary>

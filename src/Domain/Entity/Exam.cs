@@ -13,8 +13,8 @@ namespace GamaEdtech.Domain.Entity
 
     /// <summary>
     /// An exam, copied from gama-api's <c>azmoons</c> by <c>ImportExams</c> (see docs/business/exams-migration.md). The id is
-    /// gama-api's own, kept for the exams' links; new exams will continue above it. The board, grade, course, subject, topics and
-    /// exam type are gama-api's type ids (<c>LegacyTaxonomyItems</c>). The questions are <see cref="ExamQuestion"/> rows, in
+    /// gama-api's own, kept for the exams' links; new exams will continue above it. Its place (board, level, syllabus, exam type) is
+    /// curriculum keys and its topics are <c>CurriculumContentTopics</c> rows (the old id columns were dropped on 2026-12-03). The questions are <see cref="ExamQuestion"/> rows, in
     /// the order of <see cref="QuestionIds"/>.
     /// </summary>
     [Table(nameof(Exam))]
@@ -49,31 +49,10 @@ namespace GamaEdtech.Domain.Entity
         [Column(nameof(UserType), DataType.Byte)]
         public byte? UserType { get; set; }
 
-        [Column(nameof(CoreBoardId), DataType.Int)]
-        public int? CoreBoardId { get; set; }
-
-        [Column(nameof(CoreGradeId), DataType.Int)]
-        public int? CoreGradeId { get; set; }
-
-        [Column(nameof(CoreCourseId), DataType.Int)]
-        public int? CoreCourseId { get; set; }
-
-        [Column(nameof(CoreSubjectId), DataType.Int)]
-        public int? CoreSubjectId { get; set; }
-
-        /// <summary>gama-api's topics ("id+id").</summary>
-        [Column(nameof(CoreTopicIds), DataType.String)]
-        [StringLength(200)]
-        public string? CoreTopicIds { get; set; }
-
         /// <summary>gama-api's <c>type</c> (1 an online exam; other codes are older kinds).</summary>
         [Column(nameof(Type), DataType.Byte)]
         [Required]
         public byte Type { get; set; }
-
-        /// <summary>gama-api's exam type (<c>azmoon_type</c>, a type id).</summary>
-        [Column(nameof(CoreExamTypeId), DataType.Int)]
-        public int? CoreExamTypeId { get; set; }
 
         [Column(nameof(HoldingLevel), DataType.Byte)]
         public byte? HoldingLevel { get; set; }
@@ -206,29 +185,42 @@ namespace GamaEdtech.Domain.Entity
         [Required]
         public DateTimeOffset SyncDate { get; set; }
 
-        /// <summary>The board in the curriculum model (<c>CurriculumBoards</c>), from <see cref="CoreBoardId"/>; kept filled by <c>LinkCurriculumContent</c>.</summary>
+        /// <summary>The board in the curriculum model (<c>CurriculumBoards</c>); written on every save from the old ids the API gives (<see cref="PlaceInput"/>) (<c>CurriculumKeys</c>), and a curriculum row in use can't be deleted (foreign key).</summary>
         [Column(nameof(CurriculumBoardId), DataType.Int)]
         public int? CurriculumBoardId { get; set; }
 
-        /// <summary>The qualification in the model, from <see cref="CoreGradeId"/>.</summary>
+        /// <summary>The qualification in the model.</summary>
         [Column(nameof(CurriculumQualificationId), DataType.Int)]
         public int? CurriculumQualificationId { get; set; }
 
-        /// <summary>The syllabus in the model, from <see cref="CoreSubjectId"/>.</summary>
+        /// <summary>The syllabus in the model.</summary>
         [Column(nameof(CurriculumSyllabusId), DataType.Int)]
         public int? CurriculumSyllabusId { get; set; }
 
-        /// <summary>When <c>LinkCurriculumContent</c> last placed it in the model; it is placed again after any change.</summary>
-        [Column(nameof(CurriculumLinkDate), DataType.DateTimeOffset)]
-        public DateTimeOffset? CurriculumLinkDate { get; set; }
+        /// <summary>The exam type in the model (<c>CurriculumExamTypes</c>).</summary>
+        [Column(nameof(CurriculumExamTypeId), DataType.Int)]
+        public int? CurriculumExamTypeId { get; set; }
+
+        /// <summary>Where a save puts it, as the API gave it (old ids); not stored, turned into the curriculum keys on save.</summary>
+        [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+        public Curriculum.CurriculumPlaceInput? PlaceInput { get; set; }
+
+        /// <summary>Its topics as the API gave them (old ids); not stored, written as its topic rows on save.</summary>
+        [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+        public Curriculum.CurriculumTopicsInput? TopicsInput { get; set; }
 
         public void Configure([NotNull] EntityTypeBuilder<Exam> builder)
         {
+            _ = builder.Ignore(t => t.PlaceInput);
+            _ = builder.Ignore(t => t.TopicsInput);
             _ = builder.HasIndex(t => t.CurriculumSyllabusId);
-            _ = builder.HasIndex(t => t.CurriculumLinkDate);
+            _ = builder.HasOne<Curriculum.CurriculumBoard>().WithMany().HasForeignKey(t => t.CurriculumBoardId).OnDelete(DeleteBehavior.NoAction);
+            _ = builder.HasOne<Curriculum.CurriculumQualification>().WithMany().HasForeignKey(t => t.CurriculumQualificationId).OnDelete(DeleteBehavior.NoAction);
+            _ = builder.HasOne<Curriculum.CurriculumSyllabus>().WithMany().HasForeignKey(t => t.CurriculumSyllabusId).OnDelete(DeleteBehavior.NoAction);
+            _ = builder.HasOne<Curriculum.CurriculumExamType>().WithMany().HasForeignKey(t => t.CurriculumExamTypeId).OnDelete(DeleteBehavior.NoAction);
             _ = builder.HasOne(t => t.OwnerUser).WithMany().HasForeignKey(t => t.OwnerUserId).OnDelete(DeleteBehavior.NoAction);
-            _ = builder.HasIndex(t => new { t.CoreSubjectId, t.Status });
-            _ = builder.HasIndex(t => new { t.CoreBoardId, t.CoreGradeId, t.Status });
+
+            _ = builder.HasIndex(t => new { t.CurriculumBoardId, t.CurriculumQualificationId, t.Status });
 
             // The admin dashboard's review queue: waiting, or published by its teacher and not confirmed yet.
             _ = builder.HasIndex(t => t.CreationDate, "IX_Exams_Review_CreationDate").HasFilter("[Status] IN (0, 7) AND [IsDeleted] = 0");

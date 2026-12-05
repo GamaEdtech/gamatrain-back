@@ -22,7 +22,7 @@ namespace GamaEdtech.Domain.Entity.Curriculum
         [Required]
         public int Id { get; set; }
 
-        /// <summary>The copied lookup item it came from (a paper type). gama-api shares one item between subjects, so several papers can carry the same one.</summary>
+        /// <summary>Its old id (a paper type): one is shared by the board's paper types of the same name, so several papers can carry the same one; a new name gets a fresh one from the <c>CurriculumLegacyIds</c> sequence.</summary>
         [Column(nameof(LegacyId), DataType.Int)]
         public int? LegacyId { get; set; }
 

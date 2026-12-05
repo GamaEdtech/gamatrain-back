@@ -56,10 +56,17 @@ namespace GamaEdtech.Application.Service
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
                 var query = uow.GetRepository<Exam>().GetManyQueryable(t => requestDto.IncludeDeleted || !t.IsDeleted);
                 query = requestDto.Status is byte status ? query.Where(t => t.Status == status) : query;
-                query = requestDto.BoardId is int board ? query.Where(t => t.CoreBoardId == board) : query;
-                query = requestDto.GradeId is int grade ? query.Where(t => t.CoreGradeId == grade) : query;
-                query = requestDto.SubjectId is int subject ? query.Where(t => t.CoreSubjectId == subject) : query;
-                query = requestDto.ExamTypeId is int examType ? query.Where(t => t.CoreExamTypeId == examType) : query;
+                // The filters' old ids as curriculum rows; one the curriculum doesn't know matches nothing.
+                var place = await CurriculumLinking.PlaceAsync(uow, requestDto.BoardId, requestDto.GradeId, requestDto.SubjectId, null);
+                query = place.None ? query.Where(t => false) : query;
+                query = place.Board is int board ? query.Where(t => t.CurriculumBoardId == board) : query;
+                query = place.Level is int grade ? query.Where(t => t.CurriculumQualificationId == grade) : query;
+                query = place.Syllabus is int subject ? query.Where(t => t.CurriculumSyllabusId == subject) : query;
+                if (requestDto.ExamTypeId is int examType)
+                {
+                    var examTypes = await CurriculumLinking.RowsOfAsync<Domain.Entity.Curriculum.CurriculumExamType>(uow, examType, t => t.LegacyId == examType, t => t.Id);
+                    query = query.Where(t => t.CurriculumExamTypeId != null && examTypes.Contains(t.CurriculumExamTypeId.Value));
+                }
                 query = requestDto.OwnerUserId is long owner ? query.Where(t => t.OwnerUserId == owner) : query;
                 query = requestDto.Combination is byte combination ? query.Where(t => t.QuestionsCombination == combination) : query;
                 query = requestDto.Year is int year ? query.Where(t => t.EduYear == year) : query;
@@ -169,7 +176,7 @@ namespace GamaEdtech.Application.Service
                 var questions = await uow.GetRepository<ExamQuestion>().GetManyQueryable(t => ids.Contains(t.Id)).ToDictionaryAsync(t => t.Id);
                 var names = await NamesAsync(uow, [exam], [.. questions.Values]);
                 var data = FillExam(new ExamAdminDto(), exam, names);
-                data.CoreTopicIds = exam.CoreTopicIds;
+                data.CoreTopicIds = names.Place(exam).Topics;
                 data.Level = exam.Level;
                 data.ScoreType = exam.ScoreType;
                 data.EduYear = exam.EduYear;
@@ -213,11 +220,9 @@ namespace GamaEdtech.Application.Service
                 }
 
                 exam.Title = requestDto.Title.Trim();
-                exam.CoreBoardId = Positive(requestDto.BoardId);
-                exam.CoreGradeId = Positive(requestDto.GradeId);
-                exam.CoreSubjectId = Positive(requestDto.SubjectId);
-                exam.CoreTopicIds = string.IsNullOrWhiteSpace(requestDto.CoreTopicIds) ? null : requestDto.CoreTopicIds.Trim();
-                exam.CoreExamTypeId = Positive(requestDto.ExamTypeId);
+                // The place and topics as old ids; the save turns them into the exam's curriculum keys.
+                exam.PlaceInput = new(Positive(requestDto.BoardId), Positive(requestDto.GradeId), Positive(requestDto.SubjectId), ExamType: Positive(requestDto.ExamTypeId));
+                exam.TopicsInput = new(string.IsNullOrWhiteSpace(requestDto.CoreTopicIds) ? null : requestDto.CoreTopicIds.Trim());
                 exam.Level = requestDto.Level;
                 exam.DurationMinutes = requestDto.DurationMinutes;
                 exam.ScoreType = requestDto.ScoreType ?? exam.ScoreType;
@@ -285,13 +290,17 @@ namespace GamaEdtech.Application.Service
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
                 var query = uow.GetRepository<ExamQuestion>().GetManyQueryable(t => true);
                 query = requestDto.Status is byte status ? query.Where(t => t.Status == status) : query;
-                query = requestDto.BoardId is int board ? query.Where(t => t.CoreBoardId == board) : query;
-                query = requestDto.SubjectId is int subject ? query.Where(t => t.CoreSubjectId == subject) : query;
+                var place = await CurriculumLinking.PlaceAsync(uow, requestDto.BoardId, null, requestDto.SubjectId, null);
+                query = place.None ? query.Where(t => false) : query;
+                query = place.Board is int board ? query.Where(t => t.CurriculumBoardId == board) : query;
+                query = place.Syllabus is int subject ? query.Where(t => t.CurriculumSyllabusId == subject) : query;
                 query = requestDto.Type is byte type ? query.Where(t => t.Type == type) : query;
                 query = requestDto.OwnerUserId is long owner ? query.Where(t => t.OwnerUserId == owner) : query;
                 if (requestDto.TopicId is int topic)
                 {
-                    query = query.Where(TopicMatching.TopicIn<ExamQuestion>(nameof(ExamQuestion.CoreTopicIds), [topic.ToString(CultureInfo.InvariantCulture)]));
+                    var topics = await CurriculumLinking.RowsOfAsync<Domain.Entity.Curriculum.CurriculumTopic>(uow, topic, t => t.LegacyId == topic, t => t.Id);
+                    query = query.Where(TopicMatching.OnTopics<ExamQuestion>(uow.GetRepository<Domain.Entity.Curriculum.CurriculumContentTopic>().GetManyQueryable(),
+                        CurriculumContentKind.ExamQuestion, topics));
                 }
 
                 if (!string.IsNullOrWhiteSpace(requestDto.Text))
@@ -329,9 +338,9 @@ namespace GamaEdtech.Application.Service
 
                 var names = await NamesAsync(uow, [], [question]);
                 var data = FillQuestion(new ExamQuestionAdminDto(), question, names);
-                data.BoardId = question.CoreBoardId;
-                data.GradeId = question.CoreGradeId;
-                data.CoreTopicIds = question.CoreTopicIds;
+                data.BoardId = names.Place(question).Board;
+                data.GradeId = names.Place(question).Grade;
+                data.CoreTopicIds = names.Place(question).Topics;
                 data.Level = question.Level;
                 data.TypeCode = question.Type;
                 data.Question = question.Question;
@@ -636,10 +645,9 @@ namespace GamaEdtech.Application.Service
 
         private static void Apply(ExamQuestion question, ExamQuestionEditDto edit)
         {
-            question.CoreBoardId = Positive(edit.BoardId);
-            question.CoreGradeId = Positive(edit.GradeId);
-            question.CoreSubjectId = Positive(edit.SubjectId);
-            question.CoreTopicIds = string.IsNullOrWhiteSpace(edit.CoreTopicIds) ? null : edit.CoreTopicIds.Trim();
+            // The place and topics as old ids; the save turns them into the question's curriculum keys.
+            question.PlaceInput = new(Positive(edit.BoardId), Positive(edit.GradeId), Positive(edit.SubjectId));
+            question.TopicsInput = new(string.IsNullOrWhiteSpace(edit.CoreTopicIds) ? null : edit.CoreTopicIds.Trim());
             question.Level = edit.Level;
             question.Type = edit.Type;
             question.Question = edit.Question.SanitizeHtml();
@@ -681,34 +689,42 @@ namespace GamaEdtech.Application.Service
             }
 
             List<int> ids = [.. wanted.Select(t => t.Id)];
-            var kinds = await uow.GetRepository<LegacyTaxonomyItem, int>().GetManyQueryable(t => ids.Contains(t.Id) && !t.IsDeleted)
-                .Select(t => new { t.Id, t.Kind }).ToDictionaryAsync(t => t.Id, t => t.Kind);
-            return wanted.All(t => kinds.TryGetValue(t.Id, out var kind) && kind == t.Kind);
+            var items = await CurriculumLookup.LoadAsync(uow, ids);
+            return wanted.All(t => items.TryGetValue(t.Id, out var item) && item.Kind == t.Kind);
         }
 
-        private sealed record Names(IReadOnlyDictionary<int, string?> Types, IReadOnlyDictionary<long, string> Owners);
+        private sealed record Names(IReadOnlyDictionary<int, string?> Types, IReadOnlyDictionary<long, string> Owners,
+            IReadOnlyDictionary<long, CurriculumLegacyIds.Place> Exams, IReadOnlyDictionary<long, CurriculumLegacyIds.Place> Questions)
+        {
+            /// <summary>The exam's place as old ids, from its curriculum keys.</summary>
+            public CurriculumLegacyIds.Place Place(Exam exam) => Exams.GetValueOrDefault(exam.Id) ?? CurriculumLegacyIds.Place.None;
+
+            /// <summary>The question's place as old ids, from its curriculum keys.</summary>
+            public CurriculumLegacyIds.Place Place(ExamQuestion question) => Questions.GetValueOrDefault(question.Id) ?? CurriculumLegacyIds.Place.None;
+        }
 
         private static async Task<Names> NamesAsync(IUnitOfWork uow, IReadOnlyCollection<Exam> exams, IReadOnlyCollection<ExamQuestion> questions)
         {
+            var examPlaces = await CurriculumLegacyIds.ExamsAsync(uow, exams);
+            var questionPlaces = await CurriculumLegacyIds.QuestionsAsync(uow, questions);
             HashSet<int> ids = [];
-            foreach (var exam in exams)
+            foreach (var place in examPlaces.Values)
             {
-                ids.UnionWith(new int?[] { exam.CoreBoardId, exam.CoreGradeId, exam.CoreSubjectId, exam.CoreExamTypeId }.OfType<int>());
+                ids.UnionWith(new int?[] { place.Board, place.Grade, place.Subject, place.ExamType }.OfType<int>());
             }
 
-            foreach (var question in questions)
+            foreach (var place in questionPlaces.Values)
             {
-                ids.UnionWith(new int?[] { question.CoreSubjectId, FirstTopic(question.CoreTopicIds) }.OfType<int>());
+                ids.UnionWith(new int?[] { place.Subject, FirstTopic(place.Topics) }.OfType<int>());
             }
 
             List<int> typeIds = [.. ids];
-            var types = await uow.GetRepository<LegacyTaxonomyItem, int>().GetManyQueryable(t => typeIds.Contains(t.Id))
-                .Select(t => new { t.Id, t.Title }).ToDictionaryAsync(t => t.Id, t => t.Title);
+            var types = (await CurriculumLookup.LoadAsync(uow, typeIds)).ToDictionary(t => t.Key, t => t.Value.Title);
             List<long> ownerIds = [.. exams.Select(t => t.OwnerUserId).Concat(questions.Select(t => t.OwnerUserId)).OfType<long>().Distinct()];
             var owners = await uow.GetRepository<ApplicationUser>().GetManyQueryable(t => ownerIds.Contains(t.Id))
                 .Select(t => new { t.Id, t.FirstName, t.LastName, t.UserName })
                 .ToDictionaryAsync(t => t.Id, t => $"{t.FirstName} {t.LastName}".Trim() is { Length: > 0 } name ? name : t.UserName ?? string.Empty);
-            return new(types, owners);
+            return new(types, owners, examPlaces, questionPlaces);
         }
 
         private static T FillExam<T>(T data, Exam exam, Names names)
@@ -720,14 +736,15 @@ namespace GamaEdtech.Application.Service
             data.Status = exam.Status;
             data.Type = exam.Type;
             data.IsDeleted = exam.IsDeleted;
-            data.BoardId = exam.CoreBoardId;
-            data.BoardTitle = Title(exam.CoreBoardId);
-            data.GradeId = exam.CoreGradeId;
-            data.GradeTitle = Title(exam.CoreGradeId);
-            data.SubjectId = exam.CoreSubjectId;
-            data.SubjectTitle = Title(exam.CoreSubjectId);
-            data.ExamTypeId = exam.CoreExamTypeId;
-            data.ExamTypeTitle = Title(exam.CoreExamTypeId);
+            var place = names.Place(exam);
+            data.BoardId = place.Board;
+            data.BoardTitle = Title(place.Board);
+            data.GradeId = place.Grade;
+            data.GradeTitle = Title(place.Grade);
+            data.SubjectId = place.Subject;
+            data.SubjectTitle = Title(place.Subject);
+            data.ExamTypeId = place.ExamType;
+            data.ExamTypeTitle = Title(place.ExamType);
             data.QuestionCount = exam.QuestionCount;
             data.DurationMinutes = exam.DurationMinutes;
             data.OwnerUserId = exam.OwnerUserId;
@@ -750,9 +767,10 @@ namespace GamaEdtech.Application.Service
             data.Type = ExamQuestionText.TypeTitle(question.Type);
             data.TrueAnswer = question.TrueAnswer;
             data.Status = question.Status;
-            data.SubjectId = question.CoreSubjectId;
-            data.SubjectTitle = question.CoreSubjectId is int subject ? names.Types.GetValueOrDefault(subject) : null;
-            data.TopicTitle = FirstTopic(question.CoreTopicIds) is int topic ? names.Types.GetValueOrDefault(topic)?.Replace("**", string.Empty, StringComparison.Ordinal).Trim() : null;
+            var place = names.Place(question);
+            data.SubjectId = place.Subject;
+            data.SubjectTitle = place.Subject is int subject ? names.Types.GetValueOrDefault(subject) : null;
+            data.TopicTitle = FirstTopic(place.Topics) is int topic ? names.Types.GetValueOrDefault(topic)?.Replace("**", string.Empty, StringComparison.Ordinal).Trim() : null;
             data.OwnerUserId = question.OwnerUserId;
             data.OwnerName = question.OwnerUserId is long owner ? names.Owners.GetValueOrDefault(owner) : null;
             data.UsedPublish = question.UsedPublish;

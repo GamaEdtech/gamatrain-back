@@ -6,7 +6,6 @@ namespace GamaEdtech.Test.Application
     using GamaEdtech.Common.DataAccess.Context;
     using GamaEdtech.Common.DataAccess.Repositories;
     using GamaEdtech.Common.DataAccess.UnitOfWork;
-    using GamaEdtech.Data.Dto.Taxonomy;
     using GamaEdtech.Domain.Entity;
     using GamaEdtech.Domain.Entity.Identity;
     using GamaEdtech.Domain.Enumeration;
@@ -195,7 +194,7 @@ namespace GamaEdtech.Test.Application
 
         private void Seed()
         {
-            _ = context.Set<LegacyTaxonomyItem>().Add(new() { Id = Biology, Kind = LegacyTaxonomyKinds.Subject, Title = "Biology", SyncDate = DateTimeOffset.UtcNow, Parents = [] });
+            _ = new Curriculum.CurriculumFixture(context).Syllabus(Biology, "Biology", 0);
             context.Set<ApplicationUser>().AddRange(
                 new ApplicationUser { Id = 56, UserName = "u56", NormalizedUserName = "U56", FirstName = "Marila", ProfileVisibility = ProfileVisibility.Private, Enabled = true },
                 new ApplicationUser { Id = 57, UserName = "u57", NormalizedUserName = "U57", FirstName = "Ada", CoreId = 5138, ProfileVisibility = ProfileVisibility.Private, Enabled = true });
@@ -204,7 +203,7 @@ namespace GamaEdtech.Test.Application
                 Id = 2540,
                 CoreOwnerId = 1718,
                 OwnerUserId = 56,
-                CoreSubjectId = Biology,
+                PlaceInput = new(null, null, Biology),
                 Type = 1,
                 Title = "Science Combined",
                 QuestionIds = "77448,77449,77450",
@@ -222,7 +221,7 @@ namespace GamaEdtech.Test.Application
                 {
                     Id = id,
                     Code = $"q{id}",
-                    CoreSubjectId = Biology,
+                    PlaceInput = new(null, null, Biology),
                     Type = 1,
                     Question = $"<p>Question {id}</p>",
                     AnswerA = "A",

@@ -51,13 +51,6 @@ Base route: `api/v{version:apiVersion}/[controller]` (controller name lowercased
 | PATCH | `{postId:long}/comments/{commentId:long}/like` | Like a comment | User | route params | `bool` |
 | PATCH | `{postId:long}/comments/{commentId:long}/dislike` | Dislike a comment | User | route params | `bool` |
 
-### BoardsController
-`src/Presentation/Api/Controllers/BoardsController.cs` — class-level `[Permission(policy: null)]` + `[AllowAnonymous]` (whole controller anonymous)
-
-| Verb | Route | Purpose | Auth | Request model | Response model |
-|---|---|---|---|---|---|
-| GET | `` | List all education boards (`[ResponseCache(Duration=300)]`) | Anonymous | none | `IEnumerable<BoardsListResponseViewModel>` |
-
 ### CommissionsController
 `src/Presentation/Api/Controllers/CommissionsController.cs` — class-level `[Permission(policy: null)]` (User). Deliberately separate from `DownloadsController` — commissions are earned via a `Reason` (`ContentDownload`, and since 2026-10-21 `ReferralSubscription` for teacher invite earnings, see `docs/business/referrals.md`), and `Reason`/`Source` are kept apart specifically so a future commission event doesn't have to be shaped as a "download" at the API surface. See `docs/business/content-delivery.md`.
 
@@ -98,7 +91,7 @@ string is parsed internally instead) — when `CoreId`, `id` is resolved against
 | POST | `status` | Bulk-check whether the current user follows each of a list of users (by `Id` or `CoreId`, one `idType` per request) — for "Follow"/"Following" button state, avoids duplicate follow requests | User | `ConnectionStatusRequestViewModel` (body) | `IEnumerable<ConnectionStatusResponseViewModel>` |
 
 ### DownloadsController
-`src/Presentation/Api/Controllers/DownloadsController.cs` — per-action `[Permission(policy: null)]` (User). Resolves downloadable content from external sources (gama-api's legacy PastPaper/Multimedia/Exam content today) and combines the source lookup, the downloader's charge, and the content owner's commission accrual into one call — see `docs/business/content-delivery.md`. Commission reporting itself lives on `CommissionsController`, not here.
+`src/Presentation/Api/Controllers/DownloadsController.cs` — per-action `[Permission(policy: null)]` (User). Resolves downloadable content (past paper files; `Exam` is refused, multimedia was removed in 2026-12) and combines the source lookup, the downloader's charge, and the content owner's commission accrual into one call — see `docs/business/content-delivery.md`. Commission reporting itself lives on `CommissionsController`, not here.
 
 | Verb | Route | Purpose | Auth | Request model | Response model |
 |---|---|---|---|---|---|
@@ -180,13 +173,6 @@ string is parsed internally instead) — when `CoreId`, `id` is resolved against
 | POST | `spends` (v1.0) | Spend on pastpaper/test download — tries the caller's subscription quota first (see `docs/business/subscriptions.md`), falls back to wallet points unchanged | User | `SpendPointsRequestViewModel` (body) | `bool` (unchanged wire shape) |
 | POST | `spends` (v2.0) | Same action as v1, richer response for clients that want to show which path paid and any upgrade upsell | User | `SpendPointsRequestViewModel` (body) | `SpendPointsResponseViewModel` (`spent`, `paidBy`, `remainingQuota`, `upgradeSuggestions[]` - every plan+interval offering the failed feature, each flagged `isCurrent`/`canUpgrade` since 2026-08-16, not filtered/capped - see `docs/business/subscriptions.md`) |
 
-### GradesController
-`src/Presentation/Api/Controllers/GradesController.cs` — class-level `[Permission(policy: null)]` + `[AllowAnonymous]` (whole controller anonymous)
-
-| Verb | Route | Purpose | Auth | Request model | Response model |
-|---|---|---|---|---|---|
-| GET | `` | List grades, optionally filtered by board id | Anonymous | `GradesRequestViewModel` (query) | `ListDataSource<GradesResponseViewModel>` |
-
 ### HomeController
 `src/Presentation/Api/Controllers/HomeController.cs` — **no `[Route]`, no `[ApiVersion]`, no auth attribute at all**; not built on `ApiControllerBase<T>`'s versioned route, doesn't use the `ApiResponse<T>` envelope. Effectively a non-API MVC controller.
 
@@ -244,7 +230,17 @@ string is parsed internally instead) — when `CoreId`, `id` is resolved against
 
 | Verb | Route | Purpose | Auth | Request model | Response model |
 |---|---|---|---|---|---|
-| POST | `` | Report a problem with a paper, exam, exam question, tutorial, multimedia file or Q&A; one open report per user and item (`alreadyReported`) | User | `CreateContentReportRequestViewModel` (body: `contentType`, `contentId`, `reportType` 1-20, `message` 25-500) | `long` |
+| POST | `` | Report a problem with a paper, exam, exam question or tutorial (multimedia and Q&A, removed in 2026-12, are refused: `contentType`); one open report per user and item (`alreadyReported`) | User | `CreateContentReportRequestViewModel` (body: `contentType`, `contentId`, `reportType` 1-20, `message` 25-500) | `long` |
+
+### BookmarksController
+`src/Presentation/Api/Controllers/BookmarksController.cs` — route `api/v1/bookmarks`, signed-in users, always the caller's own (since 2026-12-05; gama-api's `bookmarks` before). `{type}` is `paper`/`papers` or `exam`/`exams` (else `type` error). See `docs/business/support-and-social.md`, "Bookmarks".
+
+| Verb | Route | Purpose | Auth | Request model | Response model |
+|---|---|---|---|---|---|
+| GET | `` | The caller's bookmarks, newest first; `title` null for an item no longer published | User | `BookmarkListRequestViewModel` (query: `type` optional, `page`, `pageSize` 1-100, default 20) | `BookmarkListDto` (`total`, `items[]`: `contentType` Paper/Exam, `contentId`, `title`, `creationDate`) |
+| GET | `{type}/{id}` | Whether the caller saved the item | User | — | `BookmarkStateViewModel` (`bookmarked`) |
+| PUT | `{type}/{id}` | Save a published paper or exam (`notFound` otherwise); saving again changes nothing | User | — | `bool` |
+| DELETE | `{type}/{id}` | Remove the caller's bookmark; answers whether there was one | User | — | `bool` |
 
 ### LanguagesController
 `src/Presentation/Api/Controllers/LanguagesController.cs` — class-level `[Permission(policy: null)]` + `[AllowAnonymous]` (whole controller anonymous)
@@ -340,13 +336,6 @@ past papers, answered in gama-api's old shape (`data` as gama-api sent it). Per 
 | POST | `{id:long}/verify` | Verify a payment transaction with the gateway; activates a subscription instead of crediting points when the payment was for one. The payment must be the caller's (anyone else's answers `PaymentNotFound`) and, for Stripe, `transactionId` must be the Checkout Session created for it. A payment the checkout webhook already completed answers success (`true`) without granting again (since 2026-10-18) | User | route: `id` + `VerifyPaymentRequestViewModel` (body) | `bool` |
 | POST | `webhooks/{gateway:PaymentGateway}` | Stripe webhook receiver (`invoice.paid`/`customer.subscription.deleted`/`invoice.payment_failed` - the third is visibility-only, see `docs/business/subscriptions.md` "Dunning visibility" - plus, since 2026-10-18, `checkout.session.completed`/`async_payment_succeeded` (completes the checkout's Pending payment, same code as `verify`) and `checkout.session.expired`/`async_payment_failed` (closes it as Failed)) - route is gateway-parameterized so a future gateway (PayPal) needs no new route. Always 200s; raw body/signature verified inside the resolved `IRecurringPaymentGatewayProvider`, not in the action | Anonymous (gateway-called) | route: `gateway` + raw request body | `Void` |
 
-### QuestionsController
-`src/Presentation/Api/Controllers/QuestionsController.cs` — class-level `[Permission(policy: null)]` (User, no anonymous overrides)
-
-| Verb | Route | Purpose | Auth | Request model | Response model |
-|---|---|---|---|---|---|
-| GET | `` | Get random questions (correct-answer indices AES-encrypted using caller's token as key material) | User | `RandomQuestionsRequestViewModel` (query) | `IEnumerable<RandomQuestionResponseViewModel>` |
-
 ### ReferralController
 `src/Presentation/Api/Controllers/ReferralController.cs` — class-level `[Permission(policy: null)]` (User, no anonymous overrides)
 
@@ -398,20 +387,13 @@ past papers, answered in gama-api's old shape (`data` as gama-api sent it). Per 
 | GET | `typesstats` | Result counts per content type: `papers`, `tutorials`, `exams`, each its routed search's total for the same filters. Never asks gama-api (since 2026-11-25; before, gama-api's `search/typesstats` with some counts replaced, and its multimedia and Q&A counts, which are gone) | Anonymous | same query as above | `JsonObject` |
 | GET | `related` | A page's "related" rows (since 2026-11-16; the website called gama-api directly before). For a paper, exam or tutorial page (`source` `test`/`exam`/`tutorial`) each row comes from its own source (since 2026-11-23); `files`/`questions`/`blogs` are always empty. Another page (multimedia, Q&A, blog: gama-api's only) answers `succeeded: false` since 2026-12-01. See `docs/business/exams-and-content.md`, "Related content" | Anonymous | query: `source`, `id`, `request` | `JsonObject` (`tests`, `papers`, `files`, `questions`, `exams`, `tutorials`, `blogs`) |
 | GET | `homestats` | The home page's counts for a board and grade in one answer: `paper`, `studyMaterials` (the routed paper list's totals), `exam`, `tutorial` (their routed searches' totals; since 2026-11-25, before gama-api's `typesstats`), plus `teacher` and `school` from this app. `teacher` counts the same profiles the teacher directory lists (`TeacherDirectorySpecification`: public, `Role.Teacher`, named; since 2026-11-07, before that every `Public` profile); `school` counts schools not soft-deleted. A count that couldn't be fetched is missing | Anonymous | query: `section`, `base` | `JsonObject` |
-| GET | `types` | gama-api `types/list` for the lists this backend copies (`section`, `base`, `course`, `lesson`, `topic`, `test_type`, `exam_type`, `test_extra_file`, `variant`; any other is refused), cached for everyone. See `docs/architecture/legacy-migration.md`, "Lookup lists" | Anonymous | query: `type`, `section_id`, `base_id`, `course_id`, `lesson_id`, `is_paper`, `is_school` | `JsonArray` (gama-api's items) |
+| GET | `types` | gama-api's `types/list` shape for `section`, `base`, `course` (always empty), `lesson`, `topic`, `test_type`, `exam_type`, `test_extra_file`, `variant` (any other is refused), read from the curriculum by old id since 2026-12-02, cached for everyone. See `docs/architecture/legacy-migration.md`, "Lookup lists" | Anonymous | query: `type`, `section_id`, `base_id`, `course_id`, `lesson_id`, `is_paper`, `is_school` | `JsonArray` (gama-api's items) |
 | GET | `papers` | gama-api `tests/search`: the subject directory's paper list and its other resources (uncached it took 1.4-2.2s). With `directory`, `is_paper=true` and `facet=years`, natively only the years with their paper counts (`{num, years: [{edu_year, num}]}`), for loading the directory one year at a time | Anonymous | query: `page`, `perpage`, `lesson`, `is_paper`, `directory`, `facet`, `edu_year`, `edu_month`, `test_type`, `variant` | `JsonObject` (`list`, `num`) |
 | GET | `papers/{id:long}` | gama-api `tests/{id}`: one past paper's public data for its page. A missing or private paper answers `succeeded: false` (not cached), which the page turns into a 404. Note: gama-api counts a view when `tests/{id}` is fetched, so only cache misses count views from this path | Anonymous | route: `id` | `JsonObject` (the paper) |
 | GET | `examTests/{identity}` | gama-api `examTests/{code}`: a confirmed question's page (by code, or id), cached; `full=true` adds the topic's first tutorial. See `docs/business/exams-migration.md` | Anonymous | route: `identity`; query: `full` | `JsonObject` |
 | GET | `examTests/random` | gama-api `examTests/random`: a random confirmed question's `code` for practice (topic, else subject); **never cached** (`no-store`); follows the same route | Anonymous | query: `lesson`, `topic` | `JsonObject` (`code`, `testImgAnswers`, `paywall`) |
 | GET | `tutorials/{id:long}` | gama-api `tutorials/{id}`: one published tutorial for its page (since 2026-11-17), cached like a paper's page (only cache misses count a view; a missing or unpublished tutorial answers `succeeded: false`, not cached). The content's image links point at this backend's storage and the HTML is sanitized; see `docs/business/tutorials.md` | Anonymous | route: `id` | `JsonObject` (the tutorial) |
 | GET | `tutorials/lessonTree/{subjectId:long}` | gama-api `tutorials/lessonTree/{id}`: a subject's seasons and chapters, each with up to 20 published tutorials (since 2026-11-17), cached; follows the same route | Anonymous | route: `subjectId` | `JsonObject` (`id`, `title`, `list`) |
-
-### SubjectsController
-`src/Presentation/Api/Controllers/SubjectsController.cs` — class-level `[Permission(policy: null)]` + `[AllowAnonymous]` (whole controller anonymous)
-
-| Verb | Route | Purpose | Auth | Request model | Response model |
-|---|---|---|---|---|---|
-| GET | `` | List subjects, optionally filtered by grade (paged) | Anonymous | `SubjectsRequestViewModel` (query) | `ListDataSource<SubjectsResponseViewModel>` |
 
 ### SubscriptionsController
 `src/Presentation/Api/Controllers/SubscriptionsController.cs` — class-level `[Permission(policy: null)]` (User, no anonymous overrides). See `docs/business/subscriptions.md` for the purchase → verify → activate lifecycle and quota model.
@@ -448,13 +430,6 @@ past papers, answered in gama-api's old shape (`data` as gama-api sent it). Per 
 | POST | `{id:long}/replys` | Reply to a caller-owned ticket as the user, optional file attachment; a ticket that isn't the caller's returns `succeeded:false` | User | route: `id` + `ReplyTicketByUserRequestViewModel` (multipart form) | `Void` (no data) |
 | POST | `` | Create a new support ticket (captcha); works whether or not caller is authenticated. Signed-in callers' account email is used and the posted `Email` ignored; `Email` is required only for anonymous callers / accounts without an email | Anonymous (usable while authenticated too) | `CreateTicketRequestViewModel` (multipart form) | `ManageTicketResponseViewModel` |
 | POST | `inbound-webhook` | Inbound email webhook — parses raw HTTP request into ticket replies | Anonymous | none (reads raw `Request` directly) | `Void` (no data) |
-
-### TopicsController
-`src/Presentation/Api/Controllers/TopicsController.cs` — class-level `[Permission(policy: null)]` + `[AllowAnonymous]` (whole controller anonymous)
-
-| Verb | Route | Purpose | Auth | Request model | Response model |
-|---|---|---|---|---|---|
-| GET | `` | List topics, optionally filtered by subject (paged) | Anonymous | `TopicsRequestViewModel` (query) | `ListDataSource<TopicsResponseViewModel>` |
 
 ### TransactionsController
 `src/Presentation/Api/Controllers/TransactionsController.cs` — class-level `[Permission(policy: null)]` (User, no anonymous overrides)
@@ -568,26 +543,12 @@ See `docs/business/tutorials.md`, "Topic matching".
 | DELETE | `{id:long}` | Remove a suggestion (refused while approved) | route | `bool` |
 | POST | `suggest/{topicId:int}` | The AI's matches for a topic (90+ confidence saved as waiting); answers the topic's matches and the subjects that failed | route | `TopicMatchSuggestResponseViewModel` |
 
-### TypesController — Admin-only
-`src/Presentation/Api/Areas/Admin/Controllers/TypesController.cs` — route `api/v1/admin/types`, `[DelegablePermission]`.
-The lookup lists in this backend's copy (boards 1, grades 2, subjects 4, courses 5, classifications 6, topics 11, extra
-file types 20, papers 22, variants 29). Read only: changes answer `curriculumNative`, as the lists are edited in Admin ›
-Curriculum. See `docs/architecture/legacy-migration.md`.
-
-| Verb | Route | Purpose | Request model | Response model |
-|---|---|---|---|---|
-| GET | `` | A list's items in list order | query: `kind`, `parent`, `title`, `includeDeleted`, `page`, `pageSize` | `TaxonomyItemListDto` |
-| GET | `{id:int}` | One item | route: `id` | `TaxonomyItemDto` |
-| POST | `` | Add an item (next id) | `TypeItemRequestViewModel` | `int` |
-| PUT | `{id:int}` | Edit an item (same list) | `TypeItemRequestViewModel` | `bool` |
-| DELETE | `{id:int}` | Hide an item | route: `id` | `bool` |
-
 ### PostsController — Admin-only
 `src/Presentation/Api/Areas/Admin/Controllers/PostsController.cs` — route `api/v1/admin/posts`
 
 | Verb | Route | Purpose | Request model | Response model |
 |---|---|---|---|---|
-| GET | `` | List posts of every status (filter by status/title/date/email/username/featured; since 2026-11-10 `hasPodcast` — `false` = posts without a podcast file, `true` = with one) | `AdminPostsRequestViewModel` (query) | `ListDataSource<ManagedPostsResponseViewModel>` |
+| GET | `` | List posts of every status (filter by status/title/date/email/username/featured; since 2026-11-10 `hasPodcast` — `false` = posts without a podcast file, `true` = with one; with `false` and no sort, posts whose podcast a text edit dropped come first, oldest first, then newest first; each item carries `podcastRequestDate`, see `docs/business/exams-and-content.md`, "Posts") | `AdminPostsRequestViewModel` (query) | `ListDataSource<ManagedPostsResponseViewModel>` |
 | GET | `{postId:long}` | Get one post for editing/review, any status, incl. every localized value | route: `postId` | `PostEditResponseViewModel` |
 | PATCH | `{postId:long}/confirm` | Approve a post in `Review` or `Rejected` (points are awarded only from `Review`; emails the author) | route: `postId` | `bool` |
 | PATCH | `{postId:long}/reject` | Reject a post in `Review` or `Confirmed` (unpublishes it) with a comment (max 300 chars) | `RejectRequestViewModel` (body) + route `postId` | `bool` |
@@ -600,17 +561,6 @@ Curriculum. See `docs/architecture/legacy-migration.md`.
 | POST | `{postId:long}/site-maps` | Create a sitemap entry for a post | `ManageSiteMapRequestViewModel` (body) + route `postId` | `ManageSiteMapResponseViewModel` |
 | PUT | `{postId:long}/site-maps/{id:long}` | Update a sitemap entry for a post | `ManageSiteMapRequestViewModel` (body) + route params | `ManageSiteMapResponseViewModel` |
 | DELETE | `{postId:long}/site-maps/{id:long}` | Remove a sitemap entry for a post | route params | `bool` |
-
-### BoardsController — Admin-only
-`src/Presentation/Api/Areas/Admin/Controllers/BoardsController.cs` — route `api/v1/admin/boards`
-
-| Verb | Route | Purpose | Request model | Response model |
-|---|---|---|---|---|
-| GET | `` | List boards | `BoardsRequestViewModel` (query) | `ListDataSource<BoardsResponseViewModel>` |
-| GET | `{id:int}` | Get board detail | route: `id` | `BoardResponseViewModel` |
-| POST | `` | Create a board | `ManageBoardRequestViewModel` (body) | `ManageBoardResponseViewModel` |
-| PUT | `{id:int}` | Update a board | `ManageBoardRequestViewModel` (body) + route `id` | `ManageBoardResponseViewModel` |
-| DELETE | `{id:int}` | Delete a board | route: `id` | `bool` |
 
 ### CommissionsController — Admin-only
 `src/Presentation/Api/Areas/Admin/Controllers/CommissionsController.cs` — route `api/v1/admin/commissions`
@@ -657,17 +607,6 @@ Curriculum. See `docs/architecture/legacy-migration.md`.
 | Verb | Route | Purpose | Request model | Response model |
 |---|---|---|---|---|
 | GET | `system-claims` | Get list of system claim names (flags enum member names) | none | `IEnumerable<string>?` |
-
-### GradesController — Admin-only
-`src/Presentation/Api/Areas/Admin/Controllers/GradesController.cs` — route `api/v1/admin/grades`
-
-| Verb | Route | Purpose | Request model | Response model |
-|---|---|---|---|---|
-| GET | `` | List grades, optionally filtered by board | `GradesRequestViewModel` (query) | `ListDataSource<GradesResponseViewModel>` |
-| GET | `{id:int}` | Get grade detail | route: `id` | `GradeResponseViewModel` |
-| POST | `` | Create a grade | `ManageGradeRequestViewModel` (body) | `ManageGradeResponseViewModel` |
-| PUT | `{id:int}` | Update a grade | `UpdateGradeRequestViewModel` (body) + route `id` | `ManageGradeResponseViewModel` |
-| DELETE | `{id:int}` | Delete a grade | route: `id` | `bool` |
 
 ### IdentitiesController — Admin-only
 `src/Presentation/Api/Areas/Admin/Controllers/IdentitiesController.cs` — route `api/v1/admin/identities`. (Derives from `LocalizableApiControllerBase<T>`.)
@@ -756,17 +695,6 @@ Curriculum. See `docs/architecture/legacy-migration.md`.
 | GET | `` | List payments (filterable by date range, user, gateway, status, and — since 2026-09-16 — `Kind`: `PointsTopUp`/`NewSubscription`/`Renewal`/`PlanSwitch`, null for pre-existing rows that can't be reliably backfilled, see `docs/business/payments-and-points.md`) — lists the local `Payment` table only; an immediate plan-switch's Stripe proration charge is included here too since 2026-08-16 (previously silently missing — see `docs/business/subscriptions.md`, "Immediate plan-switch charges weren't recorded as Payments") | `PaymentsListRequestViewModel` (query) | `ListDataSource<PaymentsListResponseViewModel>` |
 | GET | `export` | Export filtered payments list as an Excel file | `ExportPaymentsListRequestViewModel` (query) | Declared `ApiResponse<string>`; success path actually returns a raw `FileContentResult` (`Payments.xlsx`) — only the error path returns the envelope |
 
-### QuestionsController — Admin-only
-`src/Presentation/Api/Areas/Admin/Controllers/QuestionsController.cs` — route `api/v1/admin/questions`
-
-| Verb | Route | Purpose | Request model | Response model |
-|---|---|---|---|---|
-| GET | `` | List questions | `QuestionsRequestViewModel` (query) | `ListDataSource<QuestionsResponseViewModel>` |
-| GET | `{id:long}` | Get a question (with options) by id | route: `id` | `QuestionResponseViewModel` |
-| POST | `` | Create a question with options | `ManageQuestionRequestViewModel` (body) | `ManageQuestionResponseViewModel` |
-| PUT | `{id:long}` | Update a question and its options | `UpdateQuestionRequestViewModel` (body) + route `id` | `ManageQuestionResponseViewModel` |
-| DELETE | `{id:long}` | Remove a question | route: `id` | `bool` |
-
 ### CampaignsController — Admin-only
 `src/Presentation/Api/Areas/Admin/Controllers/CampaignsController.cs` — route `api/v1/admin/campaigns`, Admin role only, **not** delegable (enabling one gives money away). Since 2026-11-24, see `docs/business/campaigns.md`.
 
@@ -823,17 +751,6 @@ Curriculum. See `docs/architecture/legacy-migration.md`.
 | POST | `{schoolId:long}/site-maps` | Create a sitemap entry for a school | `ManageSiteMapRequestViewModel` (body) + route `schoolId` | `ManageSiteMapResponseViewModel` |
 | PUT | `{schoolId:long}/site-maps/{id:long}` | Update a school sitemap entry | `ManageSiteMapRequestViewModel` (body) + route params | `ManageSiteMapResponseViewModel` |
 | DELETE | `{schoolId:long}/site-maps/{id:long}` | Remove a school sitemap entry | route params | `bool` |
-
-### SubjectsController — Admin-only
-`src/Presentation/Api/Areas/Admin/Controllers/SubjectsController.cs` — route `api/v1/admin/subjects`
-
-| Verb | Route | Purpose | Request model | Response model |
-|---|---|---|---|---|
-| GET | `` | List subjects (optionally filtered by grade) | `SubjectsRequestViewModel` (query) | `ListDataSource<SubjectsResponseViewModel>` |
-| GET | `{id:int}` | Get a subject by id | route: `id` | `SubjectResponseViewModel` |
-| POST | `` | Create a subject | `ManageSubjectRequestViewModel` (body) | `ManageSubjectResponseViewModel` |
-| PUT | `{id:int}` | Update a subject | `UpdateSubjectRequestViewModel` (body) + route `id` | `ManageSubjectResponseViewModel` |
-| DELETE | `{id:int}` | Remove a subject | route: `id` | `bool` |
 
 ### SubscriptionsController — Admin-only
 `src/Presentation/Api/Areas/Admin/Controllers/SubscriptionsController.cs` — route `api/v1/admin/subscriptions`. Plans no longer carry `price`/`currency`/`point`/`billingInterval` directly (see `docs/business/subscriptions.md`) — those moved to the `prices` and `plans/{id}/features` endpoints below; a plan is the product, each price row is one billing-interval SKU.
@@ -897,17 +814,6 @@ Curriculum. See `docs/architecture/legacy-migration.md`.
 | PATCH | `{id:long}/toggle` | Toggle a ticket's "read by admin" flag | route: `id` | `bool` |
 | POST | `{id:long}/ai-replies` | Suggest a reply with AI: `mode` `Generate` writes one from the ticket, `Polish` improves `draft`. Grounded in the support handbook; the customer name and email are not sent to the model, the server adds the `Hi {first name},` greeting. Generate also gets plain-text findings from the customer's account (subscriptions, payments, quota), and the response's `notes` lists them with ids for the admin only; returns HTML for the editor, sends nothing, doesn't change read flags. See `docs/business/support-and-social.md`, "AI reply assistant" | `TicketAiReplyRequestViewModel` (body) + route `id` | `TicketAiReplyResponseViewModel` (`reply`, `notes`) |
 | DELETE | `{id:long}` | Remove a ticket | route: `id` | `bool` |
-
-### TopicsController — Admin-only
-`src/Presentation/Api/Areas/Admin/Controllers/TopicsController.cs` — route `api/v1/admin/topics`
-
-| Verb | Route | Purpose | Request model | Response model |
-|---|---|---|---|---|
-| GET | `` | List topics (optionally filtered by subject) | `TopicsRequestViewModel` (query) | `ListDataSource<TopicsResponseViewModel>` |
-| GET | `{id:int}` | Get a topic by id | route: `id` | `TopicResponseViewModel` |
-| POST | `` | Create a topic | `ManageTopicRequestViewModel` (body) | `ManageTopicResponseViewModel` |
-| PUT | `{id:int}` | Update a topic | `UpdateTopicRequestViewModel` (body) + route `id` | `ManageTopicResponseViewModel` |
-| DELETE | `{id:int}` | Remove a topic | route: `id` | `bool` |
 
 ### TwoFactorController — Admin-only
 `src/Presentation/Api/Areas/Admin/Controllers/TwoFactorController.cs` — route `api/v1/admin/twofactor`. The calling

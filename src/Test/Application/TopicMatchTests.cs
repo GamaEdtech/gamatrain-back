@@ -7,7 +7,6 @@ namespace GamaEdtech.Test.Application
     using GamaEdtech.Common.DataAccess.Repositories;
     using GamaEdtech.Common.DataAccess.UnitOfWork;
     using GamaEdtech.Data.Dto.Provider.Ai;
-    using GamaEdtech.Data.Dto.Taxonomy;
     using GamaEdtech.Domain.Entity;
     using GamaEdtech.Domain.Enumeration;
 
@@ -93,25 +92,26 @@ namespace GamaEdtech.Test.Application
         public async Task ApprovingLinksTheTopicsAndTakingItBackUnlinksThem()
         {
             _ = context.Set<TopicMatch>().Add(Match(1, GamaForces, IgcseForces));
-            _ = context.Set<LegacyTaxonomyRelation>().Add(new() { Id = 40, FromId = 1, ToId = 2, SyncDate = DateTimeOffset.UtcNow });
             _ = await context.SaveChangesAsync();
             var service = Admin();
+            var gama = await context.Set<Domain.Entity.Curriculum.CurriculumTopic>().Where(t => t.LegacyId == GamaForces).Select(t => t.Id).SingleAsync();
+            var igcse = await context.Set<Domain.Entity.Curriculum.CurriculumTopic>().Where(t => t.LegacyId == IgcseForces).Select(t => t.Id).SingleAsync();
 
             Assert.True((await service.ApproveAsync(1, 56)).Data);
             context.ChangeTracker.Clear();
-            var link = await context.Set<LegacyTaxonomyRelation>().SingleAsync(t => t.Id == 41);
-            Assert.Equal((GamaForces, IgcseForces), (link.FromId, link.ToId));
+            var link = await context.Set<Domain.Entity.Curriculum.CurriculumTopicLink>().SingleAsync();
+            Assert.Equal((gama, igcse, CurriculumLinkKind.Exact), (link.MasterTopicId, link.TopicId, link.Kind));
             var match = await context.Set<TopicMatch>().SingleAsync();
             Assert.Equal((TopicMatchStatus.Approved, 56L), (match.Status, match.ReviewedByUserId!.Value));
 
             // Approving again adds no second link; an approved match can't be removed before it is taken back.
             _ = await service.ApproveAsync(1, 56);
-            Assert.Equal(2, await context.Set<LegacyTaxonomyRelation>().CountAsync());
+            Assert.Equal(1, await context.Set<Domain.Entity.Curriculum.CurriculumTopicLink>().CountAsync());
             Assert.Equal("approved", (await service.RemoveAsync(1)).Errors!.Single().Reference);
 
             Assert.True((await service.UnapproveAsync(1)).Data);
             context.ChangeTracker.Clear();
-            Assert.False(await context.Set<LegacyTaxonomyRelation>().AnyAsync(t => t.Id == 41));
+            Assert.False(await context.Set<Domain.Entity.Curriculum.CurriculumTopicLink>().AnyAsync());
             Assert.Equal((TopicMatchStatus.Pending, null), ((await context.Set<TopicMatch>().SingleAsync()).Status, (await context.Set<TopicMatch>().SingleAsync()).ReviewedByUserId));
             Assert.Equal(OperationResult.NotFound, (await service.UnapproveAsync(1)).OperationResult);
 
@@ -136,7 +136,7 @@ namespace GamaEdtech.Test.Application
         public async Task TheListShowsEachSidesPlaceAndTheGamaTopicsFirstTutorial()
         {
             _ = context.Set<TopicMatch>().Add(Match(1, GamaForces, IgcseForces));
-            _ = context.Set<Tutorial>().Add(new() { Id = 1862, CoreOwnerId = 1, Title = "Forces | Newton's laws", CoreTopicIds = $"{GamaMechanics}+{GamaForces}", Status = TutorialStatus.Confirmed, CreationDate = DateTimeOffset.UtcNow, SyncDate = DateTimeOffset.UtcNow });
+            _ = context.Set<Tutorial>().Add(new() { Id = 1862, CoreOwnerId = 1, Title = "Forces | Newton's laws", TopicsInput = new($"{GamaMechanics}+{GamaForces}"), Status = TutorialStatus.Confirmed, CreationDate = DateTimeOffset.UtcNow, SyncDate = DateTimeOffset.UtcNow });
             _ = await context.SaveChangesAsync();
 
             var match = (await Admin().GetListAsync(new() { TopicId = IgcseForces })).Data!.Items.Single();
@@ -213,33 +213,21 @@ namespace GamaEdtech.Test.Application
             SyncDate = DateTimeOffset.UtcNow,
         };
 
-        private static LegacyTaxonomyItem Item(int id, short kind, string title, string parent = "", int order = 1, string? metadata = null) => new()
-        {
-            Id = id,
-            Kind = kind,
-            Title = title,
-            Parent = parent,
-            ListOrder = order,
-            Metadata = metadata,
-            SyncDate = DateTimeOffset.UtcNow,
-            Parents = [.. ContentFields.ParentKeys(parent).Select(t => new LegacyTaxonomyItemParent { ParentKey = t })],
-        };
-
         private void Seed()
         {
-            context.Set<LegacyTaxonomyItem>().AddRange(
-                Item(GamaBoard, LegacyTaxonomyKinds.Board, "GAMA"),
-                Item(GamaGrade, LegacyTaxonomyKinds.Grade, "High School", $"{GamaBoard}"),
-                Item(GamaPhysics, LegacyTaxonomyKinds.Subject, "Physics", $"0,{GamaGrade}"),
-                Item(GamaForces, LegacyTaxonomyKinds.Topic, "Forces", $"{GamaPhysics}", 2),
-                Item(GamaMechanics, LegacyTaxonomyKinds.Topic, "**Mechanics", $"{GamaPhysics}", 1, """{"season":1}"""),
-                Item(CambridgeBoard, LegacyTaxonomyKinds.Board, "Cambridge"),
-                Item(Igcse, LegacyTaxonomyKinds.Grade, "IGCSE", $"{CambridgeBoard}"),
-                Item(IgcsePhysics, LegacyTaxonomyKinds.Subject, "Physics (0625)", $"0,{Igcse}"),
-                Item(IgcseForces, LegacyTaxonomyKinds.Topic, "Forces and motion", $"{IgcsePhysics}", 2),
-                Item(IgcseEnergy, LegacyTaxonomyKinds.Topic, "Energy", $"{IgcsePhysics}", 3),
-                Item(IgcseMotion, LegacyTaxonomyKinds.Topic, "Motion", $"{IgcsePhysics}", 4),
-                Item(IgcseUnit, LegacyTaxonomyKinds.Topic, "**Unit 1", $"{IgcsePhysics}", 1, """{"season":1}"""));
+            _ = new Curriculum.CurriculumFixture(context)
+                .Board(GamaBoard, "GAMA")
+                .Level(GamaGrade, "High School", GamaBoard)
+                .Syllabus(GamaPhysics, "Physics", GamaGrade)
+                .Topic(GamaForces, "Forces", GamaPhysics, 2)
+                .Topic(GamaMechanics, "Mechanics", GamaPhysics, 1, unit: true)
+                .Board(CambridgeBoard, "Cambridge")
+                .Level(Igcse, "IGCSE", CambridgeBoard)
+                .Syllabus(IgcsePhysics, "Physics", Igcse, code: "0625")
+                .Topic(IgcseForces, "Forces and motion", IgcsePhysics, 2)
+                .Topic(IgcseEnergy, "Energy", IgcsePhysics, 3)
+                .Topic(IgcseMotion, "Motion", IgcsePhysics, 4)
+                .Topic(IgcseUnit, "Unit 1", IgcsePhysics, 1, unit: true);
             _ = context.SaveChanges();
             context.ChangeTracker.Clear();
         }

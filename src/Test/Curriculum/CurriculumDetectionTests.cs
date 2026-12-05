@@ -8,7 +8,6 @@ namespace GamaEdtech.Test.Curriculum
     using Microsoft.AspNetCore.Http;
     using Microsoft.Extensions.Configuration;
     using Microsoft.Extensions.DependencyInjection;
-    using Microsoft.Extensions.Logging.Abstractions;
 
     using Xunit;
 
@@ -57,7 +56,7 @@ namespace GamaEdtech.Test.Curriculum
         }
 
         [Fact]
-        public async Task TheReaderLoadsBoardsFromTheCopiedModel()
+        public async Task TheReaderLoadsBoardsFromTheModel()
         {
             Environment.SetEnvironmentVariable("Test", "True");
             ServiceCollection services = new();
@@ -71,8 +70,6 @@ namespace GamaEdtech.Test.Curriculum
             using var provider = services.BuildServiceProvider();
             using var context = provider.GetRequiredService<TestApplicationDBContext>();
             CurriculumTestData.Seed(context);
-            _ = await new CurriculumCopyService(new(provider.GetRequiredService<IUnitOfWorkProvider>), new(provider.GetRequiredService<IHttpContextAccessor>),
-                new(() => NullLogger<CurriculumCopyService>.Instance)).CopyAsync();
 
             var boards = await PastPaperDetectService.LoadCoverBoardsAsync(provider.GetRequiredService<IUnitOfWorkProvider>().CreateUnitOfWork());
             var cambridge = Assert.Single(boards);

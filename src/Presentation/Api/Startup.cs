@@ -256,6 +256,8 @@
             RecurringJob.RemoveIfExists("SyncCoreBoards");
             RecurringJob.AddOrUpdate<IIdentityService>("UpdateOrphanUsers", t => t.UpdateOrphanUsersAsync(), Cron.Daily(0, 25));
             RecurringJob.AddOrUpdate<IGlobalService>("GenerateSiteMap", t => t.GenerateSiteMapAsync(), Cron.Daily(0, 30));
+            // The linked lists' rows (docs/business/curriculum.md, "Linked lists"): the save hook keeps them current, this repairs a miss.
+            RecurringJob.AddOrUpdate<ICurriculumAdminService>("SyncCurriculumPlacements", t => t.SyncContentPlacementsAsync(), Cron.Daily(0, 50));
             RecurringJob.AddOrUpdate<IPostService>("UpdatePostCommentReactions", t => t.UpdatePostCommentReactionsAsync(null), Cron.Daily(0, 35));
             RecurringJob.AddOrUpdate<ISubscriptionQuotaService>("ExpireOverdueSubscriptions", t => t.ExpireOverdueSubscriptionsAsync(), Cron.Daily(0, 40));
             // Safety net for the checkout webhook: completes checkouts that were paid but never confirmed.
@@ -287,8 +289,8 @@
 
             // Checks the copied paper files in the private bucket and records their sizes. By hand, never scheduled.
             RecurringJob.AddOrUpdate<IPastPaperFileCheckService>("CheckPastPaperFiles", t => t.CheckAsync(), Cron.Never());
-            // Keeps papers, tutorials and exams placed in the curriculum model (phase 5): what is new or changed since the last pass.
-            RecurringJob.AddOrUpdate<ICurriculumContentService>("LinkCurriculumContent", t => t.LinkAsync(20000), "*/15 * * * *");
+            // Content's curriculum keys are written on every save since 2026-12-02 (CurriculumKeys): the 15-minute job is gone.
+            RecurringJob.RemoveIfExists("LinkCurriculumContent");
             // Turns the purchases copied from gama-api into ownership once their buyer has an account here.
             RecurringJob.AddOrUpdate<IPastPaperPurchaseImportService>("LinkPastPaperPurchases", t => t.LinkAsync(), Cron.Daily(1, 15));
 

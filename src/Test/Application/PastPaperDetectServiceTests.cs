@@ -10,7 +10,6 @@ namespace GamaEdtech.Test.Application
     using GamaEdtech.Common.DataAccess.Repositories;
     using GamaEdtech.Common.DataAccess.UnitOfWork;
     using GamaEdtech.Data.Dto.Provider.Ai;
-    using GamaEdtech.Data.Dto.Taxonomy;
     using GamaEdtech.Domain.Entity;
     using GamaEdtech.Domain.Enumeration;
 
@@ -39,7 +38,6 @@ namespace GamaEdtech.Test.Application
         private const int Paper1 = 6320;
         private const int OtherPaper1 = 8679;
         private const int Variant1 = 7814;
-        private const int NoVariant = 7813;
         private const int PredictedPapers = 8344;
 
         private readonly ServiceProvider serviceProvider;
@@ -178,47 +176,32 @@ namespace GamaEdtech.Test.Application
 
         private void Seed()
         {
-            Item(Cambridge, LegacyTaxonomyKinds.Board, "Cambridge", string.Empty);
-            Item(ALevel, LegacyTaxonomyKinds.Grade, "AS & A Level", $"{Cambridge}");
-            Item(Igcse, LegacyTaxonomyKinds.Grade, "IGCSE", $"{Cambridge}");
-            Item(Biology, LegacyTaxonomyKinds.Subject, "Biology (9700)", $"0,{ALevel}");
-            Item(4300, LegacyTaxonomyKinds.Subject, "Biology (0610)", $"0,{Igcse}");
-            Item(OtherPaper1, LegacyTaxonomyKinds.Classification, "Paper 1", $"{Cambridge}", isPaper: true);
-            Item(Paper1, LegacyTaxonomyKinds.Classification, "Paper 1", $"{Cambridge}", isPaper: true);
-            Item(Variant1, LegacyTaxonomyKinds.Variant, "1", string.Empty);
-            Item(NoVariant, LegacyTaxonomyKinds.Variant, "nv", string.Empty);
-            Item(6351, LegacyTaxonomyKinds.ExtraFileType, "Insert", string.Empty);
-            Item(10517, LegacyTaxonomyKinds.ExtraFileType, "Confidental Instructions", string.Empty);
-            Item(8043, LegacyTaxonomyKinds.ExtraFileType, "Solved Paper", string.Empty);
-            Item(PredictedPapers, LegacyTaxonomyKinds.Classification, "Predicted Papers", $"{Cambridge}", isPaper: false);
+            _ = new Curriculum.CurriculumFixture(context)
+                .Board(Cambridge, "Cambridge")
+                .Level(ALevel, "AS & A Level", Cambridge)
+                .Level(Igcse, "IGCSE", Cambridge)
+                .Syllabus(Biology, "Biology", ALevel, code: "9700")
+                .Syllabus(4300, "Biology", Igcse, code: "0610")
+                .Paper(OtherPaper1, "Paper 1", 0, Biology)
+                .Paper(Paper1, "Paper 1", 1, Biology)
+                .Variant(Variant1, "1", 1, Cambridge)
+                .DocumentType(6351, "Insert", order: 1)
+                .DocumentType(10517, "Confidental Instructions", order: 1)
+                .DocumentType(8043, "Solved Paper", order: 1)
+                .Resource(PredictedPapers, "Predicted Papers", 1, Cambridge);
             _ = context.Set<PastPaper>().Add(new()
             {
                 Id = 1,
                 CoreOwnerId = 0,
                 Title = "Biology 9700/12",
                 Status = PastPaperStatus.Confirmed,
-                CoreBoardId = Cambridge,
-                CoreGradeId = ALevel,
-                CoreSubjectId = Biology,
-                CorePaperTypeId = Paper1,
+                PlaceInput = new(Cambridge, ALevel, Biology, Paper1),
                 CreationDate = DateTimeOffset.UtcNow,
                 SyncDate = DateTimeOffset.UtcNow,
             });
             _ = context.SaveChanges();
             context.ChangeTracker.Clear();
         }
-
-        private void Item(int id, short kind, string title, string parent, bool? isPaper = null) => context.Set<LegacyTaxonomyItem>().Add(new()
-        {
-            Id = id,
-            Kind = kind,
-            Title = title,
-            Parent = parent,
-            IsPaper = isPaper,
-            ListOrder = id == OtherPaper1 ? 0 : 1,
-            SyncDate = DateTimeOffset.UtcNow,
-            Parents = [.. ContentFields.ParentKeys(parent).Select(t => new LegacyTaxonomyItemParent { ParentKey = t })],
-        });
 
         /// <summary>A one-page PDF with these lines of text (Helvetica), as a real paper's cover reads.</summary>
         private static byte[] Pdf(params string[] lines)

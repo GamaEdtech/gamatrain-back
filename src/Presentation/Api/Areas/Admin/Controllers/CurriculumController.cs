@@ -25,7 +25,7 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
     [Permission(Roles = [nameof(Role.Admin)])]
     [DelegablePermission]
     public class CurriculumController(Lazy<ILogger<CurriculumController>> logger, Lazy<ICurriculumAdminService> adminService, Lazy<ICurriculumService> curriculumService,
-        Lazy<ICurriculumCopyService> copyService)
+        Lazy<ICurriculumBoardLogoService> boardLogoService)
         : ApiControllerBase<CurriculumController>(logger)
     {
         #region Boards
@@ -51,6 +51,23 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
             request.Id = id;
             return AnswerAsync(() => adminService.Value.SaveBoardAsync(request, User.UserId()));
         }
+
+        /// <summary>Sets the boards' order: every board's id once, first to last. The website's and the admin's lists follow it.</summary>
+        [HttpPut("boards/order"), Produces<ApiResponse<bool>>()]
+        public Task<IActionResult<bool>> ReorderBoards([NotNull, FromBody] IReadOnlyList<int> request) =>
+            AnswerAsync(() => adminService.Value.ReorderBoardsAsync(request, User.UserId()));
+
+        /// <summary>Sets a board's logo: a JPG, PNG or WebP of at most 2 MB, resized to at most 256 pixels a side and stored as
+        /// WebP. Answers the logo's address, which is also the board's <c>logo</c> from then on.</summary>
+        [HttpPost("boards/{id:int}/logo"), Produces<ApiResponse<Uri>>()]
+        [RequestSizeLimit(ICurriculumBoardLogoService.MaxBytes + (256 * 1024))]
+        [RequestFormLimits(MultipartBodyLengthLimit = ICurriculumBoardLogoService.MaxBytes + (256 * 1024))]
+        public Task<IActionResult<Uri>> UploadBoardLogo([FromRoute] int id, [NotNull] IFormFile file) => AnswerAsync(async () =>
+        {
+            using MemoryStream content = new();
+            await file.CopyToAsync(content);
+            return await boardLogoService.Value.UploadAsync(id, content.ToArray(), User.UserId());
+        });
 
         /// <summary>Removes a board added here that nothing points at.</summary>
         [HttpDelete("boards/{id:int}"), Produces<ApiResponse<bool>>()]
@@ -250,17 +267,6 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
 
         #endregion
 
-        #region The copy (phase 2)
-        /// <summary>Each copied list against its source, and how much of the content finds its place in the model.</summary>
-        [HttpGet("copy/check"), Produces<ApiResponse<CurriculumCheckDto>>()]
-        public Task<IActionResult<CurriculumCheckDto>> CheckCopy() => AnswerAsync(() => copyService.Value.CheckAsync());
-
-        /// <summary>The rows the last copy could not place without guessing, by <c>kind</c> (all when empty).</summary>
-        [HttpGet("copy/issues"), Produces<ApiResponse<IReadOnlyList<CurriculumCopyIssueDto>>>()]
-        public Task<IActionResult<IReadOnlyList<CurriculumCopyIssueDto>>> GetCopyIssues([FromQuery] string? kind) =>
-            AnswerAsync(() => copyService.Value.GetIssuesAsync(kind));
-
-        #endregion
 
         private async Task<IActionResult<T>> AnswerAsync<T>(Func<Task<ResultData<T>>> call)
         {

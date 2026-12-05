@@ -40,11 +40,12 @@ namespace GamaEdtech.Data.Dto.Curriculum
         public static readonly IReadOnlyList<CurriculumContentTab> Tabs =
             [CurriculumContentTab.PastPapers, CurriculumContentTab.StudyMaterials, CurriculumContentTab.Exams, CurriculumContentTab.Tutorials];
 
-        /// <summary>A tab's scope when its board has not set one.</summary>
+        /// <summary>A tab's scope when its board has not set one: every tab takes linked boards in (past papers too since
+        /// 2026-12-04; before, they were the board's own only, so a new board's past papers list stayed empty).</summary>
         public static CurriculumLinkScope DefaultScope(CurriculumContentTab tab)
         {
             ArgumentNullException.ThrowIfNull(tab);
-            return tab == CurriculumContentTab.PastPapers ? CurriculumLinkScope.Own : CurriculumLinkScope.All;
+            return CurriculumLinkScope.All;
         }
 
         /// <summary>

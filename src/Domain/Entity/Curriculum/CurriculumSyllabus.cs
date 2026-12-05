@@ -23,7 +23,7 @@ namespace GamaEdtech.Domain.Entity.Curriculum
         [Required]
         public int Id { get; set; }
 
-        /// <summary>The copied lookup item's id (a subject), so old links keep working; null for one added here.</summary>
+        /// <summary>Its old id (the copied subject's, so old links keep working, or a fresh one from the <c>CurriculumLegacyIds</c> sequence for one made here).</summary>
         [Column(nameof(LegacyId), DataType.Int)]
         public int? LegacyId { get; set; }
 

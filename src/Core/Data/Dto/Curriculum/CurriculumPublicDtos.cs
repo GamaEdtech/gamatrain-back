@@ -19,6 +19,13 @@ namespace GamaEdtech.Data.Dto.Curriculum
         public int Id { get; set; }
         public int? LegacyId { get; set; }
         public string? Slug { get; set; }
+
+        /// <summary>
+        /// The slugs a board, level or subject had before, newest first (null when none): a URL with one of them is the same
+        /// page, and the website redirects it to <see cref="Slug"/>. A current slug always wins over another's earlier one.
+        /// </summary>
+        public IReadOnlyList<string>? PreviousSlugs { get; set; }
+
         public string? Name { get; set; }
         public string? ShortName { get; set; }
         public string? Code { get; set; }

@@ -23,7 +23,7 @@ namespace GamaEdtech.Domain.Entity.Curriculum
         [Required]
         public int Id { get; set; }
 
-        /// <summary>The copied lookup item's id (an extra file type), or null for the question paper and mark scheme, which gama-api has as columns.</summary>
+        /// <summary>Its old id (an extra file type's, or a fresh one from the <c>CurriculumLegacyIds</c> sequence), or null for the question paper, its Word file and the mark scheme, which are a paper's own files.</summary>
         [Column(nameof(LegacyId), DataType.Int)]
         public int? LegacyId { get; set; }
 

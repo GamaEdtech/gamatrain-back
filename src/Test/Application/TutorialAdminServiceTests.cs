@@ -8,7 +8,6 @@ namespace GamaEdtech.Test.Application
     using GamaEdtech.Common.DataAccess.Repositories;
     using GamaEdtech.Common.DataAccess.UnitOfWork;
     using GamaEdtech.Data.Dto.Provider.Ai;
-    using GamaEdtech.Data.Dto.Taxonomy;
     using GamaEdtech.Data.Dto.Tutorial;
     using GamaEdtech.Domain.Entity;
     using GamaEdtech.Domain.Entity.Identity;
@@ -80,7 +79,7 @@ namespace GamaEdtech.Test.Application
             Assert.DoesNotContain("<script", tutorial.Content, StringComparison.OrdinalIgnoreCase);
             Assert.Equal(("Forces | Newton's laws", tutorial.Content!.Length), (tutorial.Description, tutorial.ContentSize!.Value));
             // Topics as gama-api stores them; the order is the last topic's list order.
-            Assert.Equal(($"{Season}+{Chapter}", 2), (tutorial.CoreTopicIds, tutorial.TopicOrder!.Value));
+            Assert.Equal(($"{Season}+{Chapter}", 2), (CurriculumKeysOf.Topics(context, CurriculumContentKind.Tutorial, 1863), tutorial.TopicOrder!.Value));
             Assert.Equal("Newton's laws | Forces", tutorial.Keywords);
             Assert.Contains(SearchService.LessonTreeCacheKey(Physics), removedCacheKeys);
         }
@@ -105,7 +104,8 @@ namespace GamaEdtech.Test.Application
 
             Assert.Equal(OperationResult.Succeeded, result.OperationResult);
             var tutorial = await TutorialAsync(1862);
-            Assert.Equal((Chemistry, null, null, "Own description"), (tutorial.CoreSubjectId!.Value, tutorial.CoreTopicIds, tutorial.TopicOrder, tutorial.Description));
+            Assert.Equal((Chemistry, null, null, "Own description"), (CurriculumKeysOf.Syllabus(context, tutorial.CurriculumSyllabusId)!.Value,
+                CurriculumKeysOf.Topics(context, CurriculumContentKind.Tutorial, 1862), tutorial.TopicOrder, tutorial.Description));
             // The views and the owner stay; keywords stay when not sent; the change date moves.
             Assert.Equal((120, 91L, "old keyword"), (tutorial.ViewCount, tutorial.OwnerUserId!.Value, tutorial.Keywords));
             Assert.True(tutorial.LastModifyDate > new DateTimeOffset(2026, 10, 1, 0, 0, 0, TimeSpan.Zero));
@@ -233,25 +233,15 @@ namespace GamaEdtech.Test.Application
             return await context.Set<Tutorial>().SingleAsync(t => t.Id == id);
         }
 
-        private static LegacyTaxonomyItem Item(int id, short kind, string title, int order = 1) => new()
-        {
-            Id = id,
-            Kind = kind,
-            Title = title,
-            ListOrder = order,
-            SyncDate = DateTimeOffset.UtcNow,
-            Parents = [],
-        };
-
         private void Seed()
         {
-            context.Set<LegacyTaxonomyItem>().AddRange(
-                Item(Board, LegacyTaxonomyKinds.Board, "Board"),
-                Item(Grade, LegacyTaxonomyKinds.Grade, "Grade 10"),
-                Item(Physics, LegacyTaxonomyKinds.Subject, "Physics"),
-                Item(Chemistry, LegacyTaxonomyKinds.Subject, "Chemistry"),
-                Item(Season, LegacyTaxonomyKinds.Topic, "**Mechanics", 1),
-                Item(Chapter, LegacyTaxonomyKinds.Topic, "Forces", 2));
+            _ = new Curriculum.CurriculumFixture(context)
+                .Board(Board, "Board")
+                .Level(Grade, "Grade 10", Board)
+                .Syllabus(Physics, "Physics", Grade)
+                .Syllabus(Chemistry, "Chemistry", Grade)
+                .Topic(Season, "Mechanics", Physics, 1, unit: true)
+                .Topic(Chapter, "Forces", Physics, 2);
             context.Set<ApplicationUser>().AddRange(
                 new ApplicationUser { Id = 56, UserName = "admin@example.test", NormalizedUserName = "ADMIN@EXAMPLE.TEST", FirstName = "Ada", LastName = "Admin", ProfileVisibility = ProfileVisibility.Private, Enabled = true },
                 new ApplicationUser { Id = 91, UserName = "owner@example.test", NormalizedUserName = "OWNER@EXAMPLE.TEST", FirstName = "Ethan", LastName = "Carter", ProfileVisibility = ProfileVisibility.Private, Enabled = true });
@@ -261,10 +251,8 @@ namespace GamaEdtech.Test.Application
                 CoreOwnerId = 900001,
                 OwnerUserId = 91,
                 DisplayOwnerUserId = 91,
-                CoreBoardId = Board,
-                CoreGradeId = Grade,
-                CoreSubjectId = Physics,
-                CoreTopicIds = $"{Season}+{Chapter}",
+                PlaceInput = new(Board, Grade, Physics),
+                TopicsInput = new($"{Season}+{Chapter}"),
                 Title = "Forces | Newton's laws",
                 Content = """<p><img src="https://core.gamatrain.com/uploads/tutorials/2026/09/1862_a.png"></p><p>Pushes and pulls</p>""",
                 Keywords = "old keyword",

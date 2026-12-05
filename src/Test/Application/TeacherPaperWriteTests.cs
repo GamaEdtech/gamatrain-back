@@ -12,7 +12,6 @@ namespace GamaEdtech.Test.Application
     using GamaEdtech.Common.DataAccess.Repositories;
     using GamaEdtech.Common.DataAccess.UnitOfWork;
     using GamaEdtech.Data.Dto.File;
-    using GamaEdtech.Data.Dto.Taxonomy;
     using GamaEdtech.Domain.Entity;
     using GamaEdtech.Domain.Entity.Identity;
     using GamaEdtech.Domain.Enumeration;
@@ -102,8 +101,9 @@ namespace GamaEdtech.Test.Application
             Assert.Equal((PastPaperStatus.Pending, Teacher, Teacher, false), (paper.Status, paper.OwnerUserId, paper.DisplayOwnerUserId, paper.IsDeleted));
             // As gama-api's strip_tags: tags other than b, br and p go, their text stays (as plain text).
             Assert.Equal(("Biology 9700", "<p>Real <b>paper</b></p>x()it"), (paper.Title, paper.Description));
-            Assert.Equal(("11+12", (short?)3, "7+8", true), (paper.CoreTopicIds, paper.HoldingLevel, paper.State, paper.IsPaper));
-            Assert.Equal((Cambridge, ALevel, Biology, Paper1), (paper.CoreBoardId, paper.CoreGradeId, paper.CoreSubjectId, paper.CorePaperTypeId!.Value));
+            Assert.Equal(("11+12", (short?)3, "7+8", true), (CurriculumKeysOf.Topics(context, CurriculumContentKind.PastPaper, 45831), paper.HoldingLevel, paper.State, paper.IsPaper));
+            Assert.Equal((Cambridge, ALevel, Biology, Paper1), (CurriculumKeysOf.Board(context, paper.CurriculumBoardId)!.Value, CurriculumKeysOf.Level(context, paper.CurriculumQualificationId)!.Value,
+                CurriculumKeysOf.Syllabus(context, paper.CurriculumSyllabusId)!.Value, CurriculumKeysOf.Paper(context, paper.CurriculumPaperId)!.Value));
 
             // The question PDF: its pages and thumbnail; both files stored and sized, so they can be downloaded.
             var question = paper.Files!.Single(t => t.Kind == PastPaperFileKind.Question);
@@ -403,7 +403,14 @@ namespace GamaEdtech.Test.Application
             }
 
             context.Set<ApplicationUserRole>().AddRange(new ApplicationUserRole { UserId = Teacher, RoleId = 2 }, new ApplicationUserRole { UserId = OtherTeacher, RoleId = 2 });
-            _ = context.Set<LegacyTaxonomyItem>().Add(new() { Id = Paper1, Kind = LegacyTaxonomyKinds.Classification, Title = "Paper 1", Parent = $"{Cambridge}", IsPaper = true, SyncDate = DateTimeOffset.UtcNow });
+            // The place a new paper is filed under, and its topics (the curriculum copies them).
+            _ = new Curriculum.CurriculumFixture(context)
+                .Board(Cambridge, "Cambridge")
+                .Level(ALevel, "AS & A Level", Cambridge)
+                .Syllabus(Biology, "Biology", ALevel, code: "9700")
+                .Topic(11, "Cells", Biology)
+                .Topic(12, "Enzymes", Biology)
+                .Paper(Paper1, "Paper 1", 0, Biology);
             _ = context.Set<PastPaper>().Add(new()
             {
                 Id = 45830,
@@ -413,11 +420,7 @@ namespace GamaEdtech.Test.Application
                 Title = "Biology 9700/11",
                 Description = "Old",
                 Status = PastPaperStatus.Pending,
-                CoreBoardId = Cambridge,
-                CoreGradeId = ALevel,
-                CoreSubjectId = Biology,
-                CoreCourseId = 5,
-                CorePaperTypeId = Paper1,
+                PlaceInput = new(Cambridge, ALevel, Biology, Paper1),
                 CreationDate = DateTimeOffset.UtcNow.AddDays(-1),
                 SyncDate = DateTimeOffset.UtcNow,
                 Files =

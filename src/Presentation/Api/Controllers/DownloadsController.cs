@@ -17,8 +17,8 @@ namespace GamaEdtech.Presentation.Api.Controllers
     using static GamaEdtech.Common.Core.Constants;
 
     /// <summary>
-    /// Resolves downloadable content from external sources (gama-api's legacy PastPaper,
-    /// Multimedia, and Exam content today). Combines the source lookup, the downloader's charge
+    /// Resolves downloadable content (past paper files; exam files and the removed multimedia are
+    /// refused). Combines the source lookup, the downloader's charge
     /// (quota-then-points, only when the source reports a price), and the content owner's
     /// commission accrual (only when the source reports an owner) into a single call - see
     /// docs/business/content-delivery.md.

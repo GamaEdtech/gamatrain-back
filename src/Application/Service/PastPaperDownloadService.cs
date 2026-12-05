@@ -54,7 +54,6 @@ namespace GamaEdtech.Application.Service
                 var kind = file.Kind;
                 var variant = Variant(file);
                 var downloadName = DownloadName(paper.Id, kind, file.Path);
-                var extraFileTypeId = kind == PastPaperFileKind.Extra ? file.CoreTypeId : null;
                 return new(OperationResult.Succeeded)
                 {
                     Data = new()
@@ -65,8 +64,8 @@ namespace GamaEdtech.Application.Service
                         Privileged = privileged,
                         Path = file.Path,
                         DownloadName = downloadName,
-                        ReportDetails = privileged ? null : new(paper.Id, file.Id, paper.Title, paper.CorePaperTypeId,
-                            kind, extraFileTypeId, downloadName),
+                        ReportDetails = privileged ? null : new(paper.Id, file.Id, paper.Title, kind, downloadName,
+                            paper.CurriculumPaperId, paper.CurriculumResourceTypeId, file.CurriculumDocumentTypeId),
                         OwnerUserId = paper.OwnerUserId,
                     },
                 };
@@ -181,16 +180,10 @@ namespace GamaEdtech.Application.Service
             var extension = System.IO.Path.GetExtension(file.Path)?.TrimStart('.');
             var typePrices = await PastPaperTypePrices.LoadAsync(uow);
 
-            string? metadata = null;
-            if (file.Kind == PastPaperFileKind.Extra)
-            {
-                var typeId = file.CoreTypeId ?? 0;
-                metadata = await uow.GetRepository<LegacyTaxonomyItem, int>().GetManyQueryable(t => t.Id == typeId).Select(t => t.Metadata).FirstOrDefaultAsync();
-            }
-
             var questionPages = paper.Files?.FirstOrDefault(t => t.Kind == PastPaperFileKind.Question && t.Size > 0)?.PageCount;
             var pages = PastPaperTypePrices.Pages(file.Kind, file.PageCount, file.Length, questionPages);
-            return typePrices.Price(basePrices, file.Kind, file.CoreTypeId, extension, pages, paper.RefereeScore, paper.PriceMultiplier, metadata);
+            var typeId = (await CurriculumLegacyIds.DocumentTypesAsync(uow, [file.CurriculumDocumentTypeId])).GetValueOrDefault(file.CurriculumDocumentTypeId ?? 0);
+            return typePrices.Price(basePrices, file.Kind, typeId == 0 ? null : typeId, extension, pages, paper.RefereeScore, paper.PriceMultiplier);
         }
 
         private static Task<bool> IsAdminAsync(IUnitOfWork uow, long userId) =>

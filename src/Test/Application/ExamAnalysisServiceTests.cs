@@ -17,6 +17,7 @@ namespace GamaEdtech.Test.Application
     using GamaEdtech.Data.Dto.Game;
     using GamaEdtech.Data.Dto.Provider.Ai;
     using GamaEdtech.Domain.Entity;
+    using GamaEdtech.Domain.Entity.Curriculum;
     using GamaEdtech.Domain.Enumeration;
     using GamaEdtech.Infrastructure.EntityFramework.Context;
     using GamaEdtech.Infrastructure.Interface;
@@ -713,17 +714,83 @@ namespace GamaEdtech.Test.Application
             public Exception? FailNextSaveWith { get; set; }
 
             public override int SaveChanges()
-                => FailOnSave ? throw new InvalidOperationException("Save failed") : base.SaveChanges();
+            {
+                if (FailOnSave)
+                {
+                    throw new InvalidOperationException("Save failed");
+                }
 
-            public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+                var again = Inputs();
+                var saved = base.SaveChanges();
+                return again is null || !Reapply(again) ? saved : saved + base.SaveChanges();
+            }
+
+            public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
             {
                 if (FailNextSaveWith is { } next)
                 {
                     FailNextSaveWith = null;
-                    return Task.FromException<int>(next);
+                    throw next;
                 }
 
-                return FailOnSave ? Task.FromException<int>(new InvalidOperationException("Save failed")) : base.SaveChangesAsync(cancellationToken);
+                if (FailOnSave)
+                {
+                    throw new InvalidOperationException("Save failed");
+                }
+
+                var again = Inputs();
+                var saved = await base.SaveChangesAsync(cancellationToken);
+                return again is null || !Reapply(again) ? saved : saved + await base.SaveChangesAsync(cancellationToken);
+            }
+
+            /// <summary>
+            /// A fixture often adds curriculum rows and the content placed on them in one save; the save looks the old ids up in
+            /// the database, where those rows aren't yet, so the content got no keys. The content's inputs are kept here and
+            /// given again in a second save. Null when the save adds no curriculum row.
+            /// </summary>
+            private List<(object Entity, CurriculumPlaceInput? Place, CurriculumTopicsInput? Topics, CurriculumFileTypeInput? Type)>? Inputs()
+            {
+                var entries = ChangeTracker.Entries().ToList();
+                return !entries.Any(t => t.State == Microsoft.EntityFrameworkCore.EntityState.Added && t.Entity.GetType().Namespace == typeof(CurriculumBoard).Namespace)
+                    ? null
+                    : [.. entries.Select(t => t.Entity switch
+                    {
+                        PastPaper paper => (t.Entity, Place: paper.PlaceInput, Topics: paper.TopicsInput, Type: (CurriculumFileTypeInput?)null),
+                        Tutorial tutorial => (t.Entity, Place: tutorial.PlaceInput, Topics: tutorial.TopicsInput, Type: null),
+                        Exam exam => (t.Entity, Place: exam.PlaceInput, Topics: exam.TopicsInput, Type: null),
+                        ExamQuestion question => (t.Entity, Place: question.PlaceInput, Topics: question.TopicsInput, Type: null),
+                        PastPaperFile file => (t.Entity, Place: null, Topics: null, Type: file.TypeInput),
+                        _ => (t.Entity, Place: null, Topics: null, Type: null),
+                    }).Where(t => t.Place is not null || t.Topics is not null || t.Type is not null)];
+            }
+
+            private static bool Reapply(List<(object Entity, CurriculumPlaceInput? Place, CurriculumTopicsInput? Topics, CurriculumFileTypeInput? Type)> inputs)
+            {
+                foreach (var (entity, place, topics, type) in inputs)
+                {
+                    switch (entity)
+                    {
+                        case PastPaper paper:
+                            (paper.PlaceInput, paper.TopicsInput) = (place, topics);
+                            break;
+                        case Tutorial tutorial:
+                            (tutorial.PlaceInput, tutorial.TopicsInput) = (place, topics);
+                            break;
+                        case Exam exam:
+                            (exam.PlaceInput, exam.TopicsInput) = (place, topics);
+                            break;
+                        case ExamQuestion question:
+                            (question.PlaceInput, question.TopicsInput) = (place, topics);
+                            break;
+                        case PastPaperFile file:
+                            file.TypeInput = type;
+                            break;
+                        default:
+                            break;
+                    }
+                }
+
+                return inputs.Count > 0;
             }
         }
     }

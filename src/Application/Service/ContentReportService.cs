@@ -34,6 +34,12 @@ namespace GamaEdtech.Application.Service
         {
             try
             {
+                // Multimedia and Q&A were removed (2026-12): their old reports stay, new ones have nothing to report on.
+                if (requestDto.ContentType.IsRemoved)
+                {
+                    return Invalid<long>("contentType", "Unknown content type.");
+                }
+
                 var message = requestDto.Message?.Trim() ?? string.Empty;
                 if (message.Length is < ContentReport.MinMessageLength or > ContentReport.MaxMessageLength)
                 {

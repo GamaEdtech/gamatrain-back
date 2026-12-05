@@ -19,8 +19,8 @@ namespace GamaEdtech.Test.Curriculum
 
     using TestApplicationDBContext = GamaEdtech.Test.Application.ExamAnalysisServiceTests.TestApplicationDBContext;
 
-    // The admin keeps the model consistent: one GAMA, links only through it, copied rows untouched while the copy writes
-    // them, tab scopes stored only when they differ from the default; and the read side answers from what was saved.
+    // The admin keeps the model consistent: one GAMA, links only through it, a row kept while something uses it, tab
+    // scopes stored only when they differ from the default; and the read side answers from what was saved.
     public sealed class CurriculumAdminServiceTests : IDisposable
     {
         private const long AdminId = 7;
@@ -69,14 +69,14 @@ namespace GamaEdtech.Test.Curriculum
             Assert.Equal(OperationResult.Succeeded, (await admin.AddTopicLinkAsync(new() { MasterTopicId = g, TopicId = e })).OperationResult);
             Assert.Equal(OperationResult.Duplicate, (await admin.AddTopicLinkAsync(new() { MasterTopicId = g, TopicId = e })).OperationResult);
 
-            // Cambridge's tutorials list: own, GAMA's, Edexcel's. Its past papers: its own only.
+            // Cambridge's tutorials list: own, GAMA's, Edexcel's; its past papers too (since 2026-12-04 their default).
             var reader = Reader();
             var tutorials = (await reader.GetLinkedTopicsAsync(cambridge, c, CurriculumContentTab.Tutorials)).Data!;
             Assert.Equal([CurriculumLinkSource.Own, CurriculumLinkSource.Master, CurriculumLinkSource.OtherBoard], tutorials.Groups.Select(t => t.Source));
             Assert.Equal(e, tutorials.Groups[2].Topics.Single().Id);
             var papers = (await reader.GetLinkedTopicsAsync(cambridge, c, CurriculumContentTab.PastPapers)).Data!;
-            Assert.Equal(CurriculumLinkScope.Own, papers.Scope);
-            _ = Assert.Single(papers.Groups);
+            Assert.Equal(CurriculumLinkScope.All, papers.Scope);
+            Assert.Equal(tutorials.Groups.Select(t => t.Source), papers.Groups.Select(t => t.Source));
         }
 
         [Fact]
@@ -89,7 +89,107 @@ namespace GamaEdtech.Test.Curriculum
 
             Assert.True((await Admin().SaveBoardFiltersAsync(id, [new() { Key = CurriculumFilterKeys.Paper, Label = "Paper", Style = CurriculumFilterStyle.Chips, IsEnabled = true }])).Data);
             Assert.Equal(id, (await Admin().SaveBoardAsync(edit, AdminId)).Data);
-            Assert.Equal(OperationResult.NotValid, (await Admin().DeleteBoardAsync(id)).OperationResult);
+        }
+
+        // Every new row gets an old id now, so the old id alone doesn't keep a row: what is placed on it does.
+        [Fact]
+        public async Task ARowIsKeptOnlyWhileSomethingUsesIt()
+        {
+            var now = DateTimeOffset.UtcNow;
+            await context.Set<CurriculumBoard>().AddRangeAsync(
+                new CurriculumBoard { Id = 1, Slug = "used", Name = "Used", LegacyId = 6627, CreationDate = now },
+                new CurriculumBoard { Id = 2, Slug = "school", Name = "School", LegacyId = 6628, CreationDate = now },
+                new CurriculumBoard { Id = 3, Slug = "unused", Name = "Unused", LegacyId = 11300, CreationDate = now });
+            _ = context.Set<CurriculumQualification>().Add(new() { Id = 1, BoardId = 3, Slug = "level", Name = "Level", LegacyId = 11301, CreationDate = now });
+            _ = context.Set<CurriculumSyllabus>().Add(new() { Id = 1, QualificationId = 1, Slug = "syllabus", Name = "Syllabus", LegacyId = 11302, CreationDate = now });
+            await context.Set<CurriculumTopic>().AddRangeAsync(
+                new CurriculumTopic { Id = 1, SyllabusId = 1, Name = "Tagged", LegacyId = 11303, CreationDate = now },
+                new CurriculumTopic { Id = 2, SyllabusId = 1, Name = "Free", LegacyId = 11304, CreationDate = now });
+            await context.Set<CurriculumDocumentType>().AddRangeAsync(
+                new CurriculumDocumentType { Id = 1, Code = CurriculumDocumentCodes.MarkSchemeCode, Name = "Mark scheme" },
+                new CurriculumDocumentType { Id = 2, Code = "in", Name = "Insert", LegacyId = 6351 },
+                new CurriculumDocumentType { Id = 3, Code = "gt", Name = "Grade thresholds", LegacyId = 11305 });
+            _ = await context.SaveChangesAsync();
+            _ = context.Set<GamaEdtech.Domain.Entity.PastPaper>().Add(new()
+            {
+                Id = 1,
+                Title = "Paper",
+                CurriculumBoardId = 1,
+                CreationDate = now,
+                SyncDate = now,
+                Files = [new() { Kind = PastPaperFileKind.Extra, Path = "i.pdf", Extension = "pdf", CurriculumDocumentTypeId = 2 }],
+            });
+            _ = context.Set<SchoolQualification>().Add(new() { SchoolId = 5, BoardId = 2, CreationDate = now });
+            _ = context.Set<CurriculumContentTopic>().Add(new() { ContentKind = CurriculumContentKind.Tutorial, ContentId = 1, TopicId = 1 });
+            _ = await context.SaveChangesAsync();
+            context.ChangeTracker.Clear();
+
+            var admin = Admin();
+            Assert.Equal(OperationResult.NotValid, (await admin.DeleteBoardAsync(1)).OperationResult);
+            Assert.Equal(OperationResult.NotValid, (await admin.DeleteBoardAsync(2)).OperationResult);
+            Assert.Equal(OperationResult.NotValid, (await admin.DeleteTopicAsync(1)).OperationResult);
+            Assert.True((await admin.DeleteTopicAsync(2)).Data);
+            Assert.Equal(OperationResult.NotValid, (await admin.DeleteDocumentTypeAsync(1)).OperationResult);
+            Assert.Equal(OperationResult.NotValid, (await admin.DeleteDocumentTypeAsync(2)).OperationResult);
+            Assert.True((await admin.DeleteDocumentTypeAsync(3)).Data);
+
+            // Emptied from the bottom up, the unused board goes.
+            context.Set<CurriculumContentTopic>().RemoveRange(context.Set<CurriculumContentTopic>());
+            _ = await context.SaveChangesAsync();
+            Assert.True((await admin.DeleteTopicAsync(1)).Data);
+            Assert.True((await admin.DeleteSyllabusAsync(1)).Data);
+            Assert.True((await admin.DeleteQualificationAsync(1)).Data);
+            Assert.True((await admin.DeleteBoardAsync(3)).Data);
+        }
+
+        // A bot that misses a board and makes it again (three BISE Barishal boards on 2026-12-02) is refused.
+        [Fact]
+        public async Task ABoardNameIsUsedOnce()
+        {
+            var admin = Admin();
+            var barishal = (await admin.SaveBoardAsync(new() { Slug = "bise-barishal", Name = "Board of Intermediate and Secondary Education, Barishal", ShortName = "BISE Barishal" }, AdminId)).Data;
+            var again = await admin.SaveBoardAsync(new() { Slug = "bise-barishal-2", Name = "Board of Intermediate and Secondary Education  Barishal" }, AdminId);
+            Assert.Equal(OperationResult.Duplicate, again.OperationResult);
+            Assert.Equal("name", again.Errors!.Single().Reference);
+            Assert.Equal("shortName", (await admin.SaveBoardAsync(new() { Slug = "barishal", Name = "Barishal board", ShortName = "bise-barishal" }, AdminId)).Errors!.Single().Reference);
+            Assert.Equal(OperationResult.Duplicate, (await admin.SaveBoardAsync(new() { Slug = "barishal", Name = "BISE Barishal" }, AdminId)).OperationResult);
+
+            // Its own name is no clash when it is edited, and another board's name is free once it is changed.
+            Assert.Equal(barishal, (await admin.SaveBoardAsync(new() { Id = barishal, Slug = "bise-barishal", Name = "Board of Intermediate and Secondary Education, Barishal", ShortName = "BISE Barishal" }, AdminId)).Data);
+            Assert.True((await admin.SaveBoardAsync(new() { Slug = "bise-dhaka", Name = "Board of Intermediate and Secondary Education, Dhaka", ShortName = "BISE Dhaka" }, AdminId)).Data > 0);
+        }
+
+        [Fact]
+        public async Task ANewBoardWithNoOrderGoesLast()
+        {
+            var admin = Admin();
+            var first = (await admin.SaveBoardAsync(new() { Slug = "zeta", Name = "Zeta", ListOrder = 5 }, AdminId)).Data;
+            var added = (await admin.SaveBoardAsync(new() { Slug = "alpha", Name = "Alpha" }, AdminId)).Data;
+            var placed = (await admin.SaveBoardAsync(new() { Slug = "beta", Name = "Beta", ListOrder = 2 }, AdminId)).Data;
+
+            Assert.Equal([placed, first, added], (await admin.GetBoardsAsync()).Data!.Select(t => t.Id));
+
+            // An edit keeps the order it is given, 0 included.
+            _ = await admin.SaveBoardAsync(new() { Id = added, Slug = "alpha", Name = "Alpha", ListOrder = 0 }, AdminId);
+            Assert.Equal(added, (await admin.GetBoardsAsync()).Data![0].Id);
+        }
+
+        [Fact]
+        public async Task AnAdminSetsTheBoardsOrder()
+        {
+            var admin = Admin();
+            var a = (await admin.SaveBoardAsync(new() { Slug = "a", Name = "A" }, AdminId)).Data;
+            var b = (await admin.SaveBoardAsync(new() { Slug = "b", Name = "B" }, AdminId)).Data;
+            var c = (await admin.SaveBoardAsync(new() { Slug = "c", Name = "C" }, AdminId)).Data;
+
+            Assert.True((await admin.ReorderBoardsAsync([c, a, b], AdminId)).Data);
+            Assert.Equal([c, a, b], (await admin.GetBoardsAsync()).Data!.Select(t => t.Id));
+            Assert.Equal(0, context.Set<CurriculumBoard>().Single(t => t.Id == c).ListOrder);
+
+            // Every board once, or nothing changes.
+            Assert.Equal(OperationResult.NotValid, (await admin.ReorderBoardsAsync([a, b], AdminId)).OperationResult);
+            Assert.Equal(OperationResult.NotValid, (await admin.ReorderBoardsAsync([a, a, b], AdminId)).OperationResult);
+            Assert.Equal([c, a, b], (await admin.GetBoardsAsync()).Data!.Select(t => t.Id));
         }
 
         [Fact]
@@ -101,13 +201,13 @@ namespace GamaEdtech.Test.Curriculum
 
             Assert.True((await admin.SaveBoardLinksAsync(board, new()
             {
-                Tabs = [new() { Tab = CurriculumContentTab.PastPapers, Scope = CurriculumLinkScope.All }, new() { Tab = CurriculumContentTab.Exams, Scope = CurriculumLinkScope.All }],
+                Tabs = [new() { Tab = CurriculumContentTab.PastPapers, Scope = CurriculumLinkScope.Own }, new() { Tab = CurriculumContentTab.Exams, Scope = CurriculumLinkScope.All }],
                 LinkOrder = [other],
             })).Data);
             _ = Assert.Single(context.Set<CurriculumBoardTab>());
 
             var detail = (await admin.GetBoardAsync(board)).Data!;
-            Assert.Equal(CurriculumLinkScope.All, detail.Tabs.Single(t => t.Tab == CurriculumContentTab.PastPapers).Scope);
+            Assert.Equal(CurriculumLinkScope.Own, detail.Tabs.Single(t => t.Tab == CurriculumContentTab.PastPapers).Scope);
             Assert.True(detail.Tabs.Single(t => t.Tab == CurriculumContentTab.Exams).IsDefault);
             Assert.Equal([other], detail.LinkOrder);
             Assert.Equal(OperationResult.NotValid, (await admin.SaveBoardLinksAsync(board, new() { LinkOrder = [board] })).OperationResult);

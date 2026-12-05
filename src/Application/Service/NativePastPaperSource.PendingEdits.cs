@@ -32,6 +32,10 @@ namespace GamaEdtech.Application.Service
             var pending = paper.PendingFiles ??= [];
             List<DroppedFile> dropped = [];
             var changed = false;
+
+            // The published extra files' types as old ids (the pending rows keep them that way), from their curriculum keys.
+            var liveTypes = await CurriculumLegacyIds.DocumentTypesAsync(uow, (paper.Files ?? []).Select(t => t.CurriculumDocumentTypeId));
+            int? LiveType(PastPaperFile file) => file.CurriculumDocumentTypeId is int key && liveTypes.TryGetValue(key, out var legacy) ? legacy : null;
             if (Field(body, "description") is { } description)
             {
                 paper.PendingDescription = CorrectDescription(description);
@@ -81,13 +85,13 @@ namespace GamaEdtech.Application.Service
                         continue;
                     }
 
-                    var typeChanged = kind == PastPaperFileKind.Extra && change.TypeId is int t && t != live.CoreTypeId;
+                    var typeChanged = kind == PastPaperFileKind.Extra && change.TypeId is int t && t != LiveType(live);
                     if (change.UploadKey is null && !typeChanged)
                     {
                         continue;
                     }
 
-                    row = kind == PastPaperFileKind.Extra ? PendingRow(pending, paper.Id, kind, live.CoreExtraFileId, live.CoreTypeId) : MainRow(pending, paper.Id, kind);
+                    row = kind == PastPaperFileKind.Extra ? PendingRow(pending, paper.Id, kind, live.CoreExtraFileId, LiveType(live)) : MainRow(pending, paper.Id, kind);
                     row.IsRemoval = false;
                 }
                 else if (change.Kind is { } newKind)
@@ -196,6 +200,7 @@ namespace GamaEdtech.Application.Service
 
             var files = paper.Files ??= [];
             var mainChanged = false;
+            var liveTypes = await CurriculumLegacyIds.DocumentTypesAsync(uow, files.Select(t => t.CurriculumDocumentTypeId));
             foreach (var row in paper.PendingFiles?.ToList() ?? [])
             {
                 var live = PublishedFile(files, row);
@@ -224,7 +229,9 @@ namespace GamaEdtech.Application.Service
 
                 if (row.Kind == PastPaperFileKind.Extra)
                 {
-                    live.CoreTypeId = row.CoreTypeId ?? live.CoreTypeId ?? 0;
+                    // The pending row's type (an old id), else the one the file has; the save turns it into its curriculum key.
+                    var liveType = live.CurriculumDocumentTypeId is int key && liveTypes.TryGetValue(key, out var legacy) ? legacy : (int?)null;
+                    live.TypeInput = new(row.CoreTypeId ?? liveType);
                 }
 
                 if (row.Path is not null)

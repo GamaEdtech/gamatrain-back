@@ -53,9 +53,9 @@ namespace GamaEdtech.Domain.Entity
         [Column(nameof(Length), DataType.Int)]
         public int? Length { get; set; }
 
-        /// <summary>What an extra file is (<c>tests_extra_files.type</c>), a gama-api lookup item id.</summary>
-        [Column(nameof(CoreTypeId), DataType.Int)]
-        public int? CoreTypeId { get; set; }
+        /// <summary>The extra file's document type in the curriculum model; written on every save from <see cref="TypeInput"/>.</summary>
+        [Column(nameof(CurriculumDocumentTypeId), DataType.Int)]
+        public int? CurriculumDocumentTypeId { get; set; }
 
         /// <summary>An extra file's gama-api id (<c>tests_extra_files.id</c>); null for the paper's own files.</summary>
         [Column(nameof(CoreExtraFileId), DataType.Long)]
@@ -72,10 +72,17 @@ namespace GamaEdtech.Domain.Entity
         [Column(nameof(CheckDate), DataType.DateTimeOffset)]
         public DateTimeOffset? CheckDate { get; set; }
 
+        /// <summary>An extra file's type as the API gave it (an old id); not stored, turned into its curriculum document type on
+        /// save.</summary>
+        [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+        public Curriculum.CurriculumFileTypeInput? TypeInput { get; set; }
+
         public void Configure([NotNull] EntityTypeBuilder<PastPaperFile> builder)
         {
+            _ = builder.Ignore(t => t.TypeInput);
             _ = builder.OwnEnumeration<PastPaperFile, PastPaperFileKind, byte>(t => t.Kind);
             _ = builder.HasOne(t => t.PastPaper).WithMany(t => t.Files).HasForeignKey(t => t.PastPaperId).OnDelete(DeleteBehavior.Cascade);
+            _ = builder.HasOne<Curriculum.CurriculumDocumentType>().WithMany().HasForeignKey(t => t.CurriculumDocumentTypeId).OnDelete(DeleteBehavior.NoAction);
 
             // One question, answer and Word file per paper; any number of extras, each copied once.
             _ = builder.HasIndex(t => new { t.PastPaperId, t.Kind }).IsUnique().HasFilter("[Kind] <> 4");

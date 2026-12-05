@@ -28,7 +28,6 @@ namespace GamaEdtech.Data.Dto.School
         public long? OsmId { get; set; }
         public decimal? Tuition { get; set; }
         public IEnumerable<long>? Tags { get; set; }
-        public IEnumerable<int>? Boards { get; set; }
         public IEnumerable<int>? BoardCodes { get; set; }
         public long UserId { get; set; }
         public DateTimeOffset Date { get; set; }

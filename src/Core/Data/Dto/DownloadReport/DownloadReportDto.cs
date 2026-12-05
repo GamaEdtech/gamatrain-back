@@ -2,8 +2,8 @@ namespace GamaEdtech.Data.Dto.DownloadReport
 {
     using GamaEdtech.Domain.Enumeration;
 
-    public sealed record PaperDownloadDetailsDto(long PaperId, long FileId, string? PaperTitle, int? ClassificationId,
-        PastPaperFileKind Kind, int? ExtraFileTypeId, string FileName);
+    public sealed record PaperDownloadDetailsDto(long PaperId, long FileId, string? PaperTitle, PastPaperFileKind Kind, string FileName,
+        int? CurriculumPaperId, int? CurriculumResourceTypeId, int? CurriculumDocumentTypeId);
 
     public sealed record DownloadReportQueryDto(DateTimeOffset From, DateTimeOffset ToExclusive, int? ClassificationId,
         string? FileType, bool? Paid, int Page, int PageSize, int? BoardId = null);

@@ -14,6 +14,7 @@ namespace GamaEdtech.Application.Service
     using GamaEdtech.Data.Dto.Taxonomy;
     using GamaEdtech.Data.Dto.TopicMatch;
     using GamaEdtech.Domain.Entity;
+    using GamaEdtech.Domain.Entity.Curriculum;
     using GamaEdtech.Domain.Entity.Identity;
     using GamaEdtech.Domain.Enumeration;
 
@@ -116,9 +117,9 @@ namespace GamaEdtech.Application.Service
             try
             {
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
-                var subjects = await SubjectsOfAsync(uow, [requestDto.GamaTopicId, requestDto.ExternalTopicId]);
-                if (requestDto.GamaTopicId == requestDto.ExternalTopicId || !subjects.TryGetValue(requestDto.GamaTopicId, out var gamaSubject)
-                    || !subjects.TryGetValue(requestDto.ExternalTopicId, out var externalSubject))
+                var topics = await TopicsAsync(uow, [requestDto.GamaTopicId, requestDto.ExternalTopicId]);
+                if (requestDto.GamaTopicId == requestDto.ExternalTopicId || topics.GetValueOrDefault(requestDto.GamaTopicId)?.Subject is not int gamaSubject
+                    || topics.GetValueOrDefault(requestDto.ExternalTopicId)?.Subject is not int externalSubject)
                 {
                     return new(OperationResult.NotValid) { Errors = [new() { Message = "Both topics must exist, each under a subject.", Reference = "noResult" }] };
                 }
@@ -167,17 +168,8 @@ namespace GamaEdtech.Application.Service
                     return NotFound<bool>();
                 }
 
-                // gama-api's addRelation: the link between the two topics, unless it is there already (either way round).
-                // Only an exact match is gama-api's kind of link (its lists' chain); a partial one is the curriculum's "related".
+                // The curriculum's link between the two topics, with the match's kind (exact or partial).
                 match.Kind = kind ?? match.Kind;
-                var relations = uow.GetRepository<LegacyTaxonomyRelation, int>();
-                if (match.Kind == CurriculumLinkKind.Exact && !await relations.AnyAsync(t => (t.FromId == match.GamaTopicId && t.ToId == match.ExternalTopicId)
-                    || (t.FromId == match.ExternalTopicId && t.ToId == match.GamaTopicId)))
-                {
-                    var next = (await relations.GetManyQueryable(t => true).MaxAsync(t => (int?)t.Id) ?? 0) + 1;
-                    relations.Add(new() { Id = next, FromId = match.GamaTopicId, ToId = match.ExternalTopicId, SyncDate = DateTimeOffset.UtcNow });
-                }
-
                 await MirrorCurriculumLinkAsync(uow, match.GamaTopicId, match.ExternalTopicId, match.Kind, userId);
 
                 match.Status = TopicMatchStatus.Approved;
@@ -205,14 +197,7 @@ namespace GamaEdtech.Application.Service
                     return NotFound<bool>();
                 }
 
-                // gama-api's removeRelation: the link goes (either way round); the suggestion waits again.
-                var relations = uow.GetRepository<LegacyTaxonomyRelation, int>();
-                foreach (var relation in await relations.GetManyQueryable(t => (t.FromId == match.GamaTopicId && t.ToId == match.ExternalTopicId)
-                    || (t.FromId == match.ExternalTopicId && t.ToId == match.GamaTopicId), tracking: true).ToListAsync())
-                {
-                    relations.Remove(relation);
-                }
-
+                // The curriculum's link goes; the suggestion waits again.
                 await MirrorCurriculumLinkAsync(uow, match.GamaTopicId, match.ExternalTopicId, null, null);
 
                 match.Status = TopicMatchStatus.Pending;
@@ -265,14 +250,13 @@ namespace GamaEdtech.Application.Service
             try
             {
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
-                var items = uow.GetRepository<LegacyTaxonomyItem, int>();
-                var source = await items.GetManyQueryable(t => t.Id == topicId && t.Kind == LegacyTaxonomyKinds.Topic && !t.IsDeleted).FirstOrDefaultAsync();
-                var subjects = await SubjectsOfAsync(uow, [topicId]);
-                if (source is null || !subjects.TryGetValue(topicId, out var sourceSubject))
+                var source = (await TopicsAsync(uow, [topicId])).GetValueOrDefault(topicId);
+                if (source is null)
                 {
                     return NotFound<TopicMatchSuggestResultDto>();
                 }
 
+                var sourceSubject = source.Subject;
                 var (candidateSubjects, sourceIsGama) = await CandidatesAsync(uow, sourceSubject);
                 if (candidateSubjects.Count == 0)
                 {
@@ -280,18 +264,14 @@ namespace GamaEdtech.Application.Service
                 }
 
                 // Everything is read first; the AI calls then all run at once (the wait is the slowest answer, as gama-api's).
-                var sourceSeason = IsSeason(source);
                 var paths = await PathsAsync(uow, [sourceSubject, .. candidateSubjects]);
-                var candidateKeys = candidateSubjects.Select(t => t.ToString(CultureInfo.InvariantCulture)).ToList();
-                var candidateTopics = await items.GetManyQueryable(t => t.Kind == LegacyTaxonomyKinds.Topic && !t.IsDeleted && t.Parents!.Any(p => candidateKeys.Contains(p.ParentKey!)))
-                    .Include(t => t.Parents).OrderBy(t => t.ListOrder).ThenBy(t => t.Id).ToListAsync();
 
                 List<(int Subject, Data.Dto.Provider.Ai.ChatCompletionRequestDto Request, HashSet<int> Ids)> calls = [];
                 List<string> errors = [];
                 foreach (var subject in candidateSubjects)
                 {
-                    var key = subject.ToString(CultureInfo.InvariantCulture);
-                    var topics = candidateTopics.Where(t => t.Parents!.Any(p => p.ParentKey == key) && IsSeason(t) == sourceSeason).ToList();
+                    var topics = (await NativeTaxonomySource.RowsAsync(uow, LegacyTaxonomyKinds.Topic, subject.ToString(CultureInfo.InvariantCulture)))
+                        .Where(t => t.IsUnit == source.IsUnit).ToList();
                     if (topics.Count == 0)
                     {
                         continue;
@@ -306,7 +286,7 @@ namespace GamaEdtech.Application.Service
                     var prompt = SuggestPrompt
                         .Replace("{sourceBoardTitle}", paths.GetValueOrDefault(sourceSubject)?.Board?.Title ?? string.Empty, StringComparison.Ordinal)
                         .Replace("{sourceLessonTitle}", paths.GetValueOrDefault(sourceSubject)?.Subject.Title ?? string.Empty, StringComparison.Ordinal)
-                        .Replace("{sourceTopicTitle}", Clean(source.Title), StringComparison.Ordinal)
+                        .Replace("{sourceTopicTitle}", Clean(source.Name), StringComparison.Ordinal)
                         .Replace("{candidateBoardTitle}", paths.GetValueOrDefault(subject)?.Board?.Title ?? string.Empty, StringComparison.Ordinal)
                         .Replace("{candidateLessonTitle}", paths.GetValueOrDefault(subject)?.Subject.Title ?? string.Empty, StringComparison.Ordinal)
                         .Replace("{candidateTopicsList}", list.ToString(), StringComparison.Ordinal);
@@ -428,8 +408,7 @@ namespace GamaEdtech.Application.Service
         {
             var paths = await PathsAsync(uow, [.. matches.SelectMany(t => new[] { t.GamaSubjectId, t.ExternalSubjectId })]);
             List<int> topicIds = [.. matches.SelectMany(t => new[] { t.GamaTopicId, t.ExternalTopicId }).Distinct()];
-            var topics = await uow.GetRepository<LegacyTaxonomyItem, int>().GetManyQueryable(t => topicIds.Contains(t.Id))
-                .Select(t => new { t.Id, t.Title }).ToDictionaryAsync(t => t.Id, t => t.Title);
+            var topics = (await TopicsAsync(uow, topicIds)).ToDictionary(t => t.Key, t => t.Value.Name);
             var tutorials = await FirstTutorialsAsync(uow, [.. matches.Select(t => t.GamaTopicId).Distinct()]);
             List<long> reviewerIds = [.. matches.Select(t => t.ReviewedByUserId).OfType<long>().Distinct()];
             var reviewers = await uow.GetRepository<ApplicationUser>().GetManyQueryable(t => reviewerIds.Contains(t.Id))
@@ -466,47 +445,36 @@ namespace GamaEdtech.Application.Service
 
         private sealed record SubjectPath(TopicPathItemDto? Board, TopicPathItemDto? Grade, TopicPathItemDto Subject);
 
-        /// <summary>gama-api's <c>getCurriculumPath</c> for each subject: its board and grade among its ancestors.</summary>
+        /// <summary>Each subject's board, grade and own title, from the curriculum by old id.</summary>
         private static async Task<Dictionary<int, SubjectPath>> PathsAsync(IUnitOfWork uow, IEnumerable<int> subjectIds)
         {
-            List<long> ids = [.. subjectIds.Distinct().Select(t => (long)t)];
-            var ancestors = await TopicMatching.AncestorsAsync(uow, ids);
-            List<int> all = [.. ids.Select(t => (int)t).Concat(ancestors.Values.SelectMany(t => t).Select(t => (int)t)).Distinct()];
-            var items = await uow.GetRepository<LegacyTaxonomyItem, int>().GetManyQueryable(t => all.Contains(t.Id))
-                .Select(t => new { t.Id, t.Kind, t.Title }).ToDictionaryAsync(t => t.Id);
+            List<int?> ids = [.. subjectIds.Distinct().Select(t => (int?)t)];
+            var rows = await (from s in uow.GetRepository<CurriculumSyllabus, int>().GetManyQueryable(t => ids.Contains(t.LegacyId))
+                              join q in uow.GetRepository<CurriculumQualification, int>().GetManyQueryable() on s.QualificationId equals q.Id
+                              join b in uow.GetRepository<CurriculumBoard, int>().GetManyQueryable() on q.BoardId equals b.Id
+                              select new { Id = s.LegacyId!.Value, s.Name, s.Code, Grade = q.LegacyId, GradeName = q.Name, Board = b.LegacyId, BoardName = b.Name }).ToListAsync();
             Dictionary<int, SubjectPath> paths = [];
-            foreach (var id in ids.Select(t => (int)t))
+            foreach (var row in rows)
             {
-                TopicPathItemDto? Of(short kind) => ancestors.GetValueOrDefault(id)?.Select(t => items.GetValueOrDefault((int)t)).FirstOrDefault(t => t?.Kind == kind) is { } item
-                    ? new() { Id = item.Id, Title = item.Title }
-                    : null;
-                paths[id] = new(Of(LegacyTaxonomyKinds.Board), Of(LegacyTaxonomyKinds.Grade), new() { Id = id, Title = items.GetValueOrDefault(id)?.Title });
+                paths[row.Id] = new(
+                    row.Board is int board ? new() { Id = board, Title = row.BoardName } : null,
+                    row.Grade is int grade ? new() { Id = grade, Title = row.GradeName } : null,
+                    new() { Id = row.Id, Title = CurriculumLookup.SubjectTitle(row.Name, row.Code) });
             }
 
             return paths;
         }
 
-        /// <summary>Each topic's subject: the first of its parents that is a subject (a topic's parent is its subject).</summary>
-        private static async Task<Dictionary<int, int>> SubjectsOfAsync(IUnitOfWork uow, List<int> topicIds)
-        {
-            var items = uow.GetRepository<LegacyTaxonomyItem, int>();
-            var topics = await items.GetManyQueryable(t => topicIds.Contains(t.Id) && t.Kind == LegacyTaxonomyKinds.Topic && !t.IsDeleted)
-                .Select(t => new { t.Id, t.Parent }).ToListAsync();
-            var parents = topics.ToDictionary(t => t.Id, t => (t.Parent ?? string.Empty)
-                .Split(['+', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Select(p => int.TryParse(p, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0).Where(p => p > 0).ToList());
-            List<int> parentIds = [.. parents.Values.SelectMany(t => t).Distinct()];
-            var subjects = (await items.GetManyQueryable(t => parentIds.Contains(t.Id) && t.Kind == LegacyTaxonomyKinds.Subject).Select(t => t.Id).ToListAsync()).ToHashSet();
-            Dictionary<int, int> result = [];
-            foreach (var (topic, list) in parents)
-            {
-                if (list.FirstOrDefault(subjects.Contains) is int subject and > 0)
-                {
-                    result[topic] = subject;
-                }
-            }
+        private sealed record TopicRow(string? Name, int Subject, bool IsUnit);
 
-            return result;
+        /// <summary>Each topic (by old id) the curriculum has: its name, its subject's old id, and whether it is a unit.</summary>
+        private static async Task<Dictionary<int, TopicRow>> TopicsAsync(IUnitOfWork uow, List<int> topicIds)
+        {
+            List<int?> ids = [.. topicIds.Select(t => (int?)t)];
+            var rows = await (from t in uow.GetRepository<CurriculumTopic, int>().GetManyQueryable(t => ids.Contains(t.LegacyId))
+                              join s in uow.GetRepository<CurriculumSyllabus, int>().GetManyQueryable(t => t.LegacyId != null) on t.SyllabusId equals s.Id
+                              select new { Id = t.LegacyId!.Value, t.Name, Subject = s.LegacyId!.Value, Unit = t.ParentTopicId == null && t.IsUnit }).ToListAsync();
+            return rows.GroupBy(t => t.Id).ToDictionary(t => t.Key, t => new TopicRow(t.First().Name, t.First().Subject, t.First().Unit));
         }
 
         /// <summary>gama-api's <c>getFirstByTopics</c>: each topic's first published tutorial by its order.</summary>
@@ -518,19 +486,16 @@ namespace GamaEdtech.Application.Service
                 return result;
             }
 
-            var rows = await uow.GetRepository<Tutorial>().GetManyQueryable(t => t.Status == TutorialStatus.Confirmed)
-                .Where(TopicMatching.TopicIn<Tutorial>(nameof(Tutorial.CoreTopicIds), [.. topicIds.Select(t => t.ToString(CultureInfo.InvariantCulture))]))
-                .OrderBy(t => t.TopicOrder).ThenBy(t => t.Id).Select(t => new { t.Id, t.Title, t.CoreTopicIds }).ToListAsync();
-            HashSet<int> wanted = [.. topicIds];
+            // Through the tutorials' topic rows: each topic (old id), its published tutorials, first by topic order.
+            List<int?> wanted = [.. topicIds.Select(t => (int?)t)];
+            var rows = await (from c in uow.GetRepository<CurriculumContentTopic>().GetManyQueryable(t => t.ContentKind == CurriculumContentKind.Tutorial)
+                              join topic in uow.GetRepository<CurriculumTopic, int>().GetManyQueryable(t => wanted.Contains(t.LegacyId)) on c.TopicId equals topic.Id
+                              join t in uow.GetRepository<Tutorial>().GetManyQueryable(t => t.Status == TutorialStatus.Confirmed) on c.ContentId equals t.Id
+                              orderby t.TopicOrder, t.Id
+                              select new { t.Id, t.Title, Topic = topic.LegacyId!.Value }).ToListAsync();
             foreach (var row in rows)
             {
-                foreach (var part in (row.CoreTopicIds ?? string.Empty).Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                {
-                    if (int.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out var topic) && wanted.Contains(topic))
-                    {
-                        _ = result.TryAdd(topic, new() { Id = row.Id, Title = row.Title });
-                    }
-                }
+                _ = result.TryAdd(row.Topic, new() { Id = row.Id, Title = row.Title });
             }
 
             return result;
@@ -538,9 +503,6 @@ namespace GamaEdtech.Application.Service
 
         private static async Task<long> NextIdAsync(IUnitOfWork uow) =>
             (await uow.GetRepository<TopicMatch>().GetManyQueryable(t => true).MaxAsync(t => (long?)t.Id) ?? 0) + 1;
-
-        // A season (a chapter or unit header) only matches another season, a topic only another topic.
-        private static bool IsSeason(LegacyTaxonomyItem item) => (bool?)NativeTaxonomySource.ListItem(item)["season"] ?? false;
 
         private static string Clean(string? title) => (title ?? string.Empty).Replace("**", string.Empty, StringComparison.Ordinal).Trim();
 

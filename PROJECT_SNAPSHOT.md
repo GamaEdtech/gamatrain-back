@@ -105,6 +105,74 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **Multimedia and Q&A removed (2026-12-05).** Both ran only on gama-api; the website dropped their pages (old links 301 to
+  the search). Here: `DownloadContentType.Multimedia` is gone, `games/spends` refuses `ContentType.Multimedia`, new content
+  reports of multimedia or Q&A are refused (old ones stay readable), and the support AI's handbook no longer mentions them.
+  The stored enum values (`ContentType.Multimedia`, `FeatureCodes.MultimediaDownload`, `TransactionType.DownloadMultimedia`,
+  `ReportedContentType.Multimedia`/`Question`) stay for existing rows. Plans may still list the `MultimediaDownload`
+  feature: taking it off is an admin plan change. See `docs/business/content-delivery.md`.
+- **Curriculum slugs keep their old URLs (2026-12-04).** A board's, level's or subject's slug that changes is kept in
+  `CurriculumSlugHistories` by the save hook; the public lists give `previousSlugs` and `landing/...` finds a page by an
+  old slug, so the website can 301 old URLs to the new ones. Made so long board slugs can move to their short names'
+  (`bise-barishal`). See `docs/business/curriculum.md`, "Slugs".
+- **2026-12-04: search lists in the sitemap.** The website's search moved to readable URLs
+  (`/search/paper/cambridge/igcse/0625-physics/2024-may-june`; every old `/search?type=...&section=...` URL redirects with a
+  301). `SearchSiteMapHandler` lists each type's board, level and subject list with content of its own, and each subject's
+  past papers per year and session, so Google finds them. Session names (`SearchSessionSlugs`) must match the website's.
+  See `docs/architecture/cross-cutting-concerns.md`, "Sitemap".
+- **Linked lists read stored rows (2026-12-04).** What a topic's exact links bring into the past paper, study material,
+  exam and tutorial lists is stored in `CurriculumContentPlacements` (kept by the save hook, checked by a daily job), and a
+  list is its own rows `UNION ALL` the linked rows. Before, every request worked the links out into hundreds of topic ids
+  and an `OR` of `EXISTS` per group: Cambridge's past papers count averaged 75 s on production (up to 289 s), so the board
+  was set to `Own` as a stopgap. Measured on production with the new query shape: about 0.5 s cold for Cambridge's whole
+  board. The board index of `PastPapers` now carries the list's sort keys. See `docs/business/curriculum.md`, "Linked lists".
+- **Old lookup lists and columns dropped (2026-12-03).** Route 1, phase 6 (migration `DropLookupLists`): the lookup lists
+  (`LegacyTaxonomy*`), the content's old id columns (`Core*` board/grade/subject/course/topics/paper type/exam type,
+  `Variant`, a file's `CoreTypeId`, `CurriculumLinkDate`), the copy's review list, the native `Boards`/`SchoolBoards`
+  (schools use `SchoolQualifications` only, by old id) and the empty `Grades`/`Subjects`/`Topics`/`Questions` tables are
+  gone, with their services, `boards`/`grades`/`subjects`/`topics`/`questions` endpoints, `admin/types`, the curriculum
+  copy and its check, and `CurriculumMirror`. Everything dropped was copied to `Backup_*_20261203` tables first. A
+  curriculum row made in the admin gets its old id from the `CurriculumLegacyIds` sequence (never reused). Old ids live
+  only at the API edge. Tests seed the curriculum directly (`CurriculumTestData`, `CurriculumFixture`).
+- **Saves give old ids as input, not columns (2026-12-03).** Every save (admin exams/questions/tutorials, the exam builder
+  and MCP, teacher papers and files, pending edits) sets `PlaceInput`/`TopicsInput`/`TypeInput`; the context writes the
+  curriculum keys. The `Core*` columns are no longer written or read. Route 1, phase 5b part 3 (phase 6 dropped them).
+- **Exam builder and MCP on curriculum keys (2026-12-03).** The question bank, question and exam forms, MCP paper search
+  and the last readers (SEO file labels, download pricing, detection counts, topic matching) read the curriculum keys; only
+  saves still use the old columns. Route 1, phase 5b part 2b.
+- **Admin and teacher lists on curriculum keys (2026-12-03).** The admin exam, question and tutorial lists (filters,
+  names, forms) and the teacher's/admin's paper list read content's curriculum keys. Route 1, phase 5b part 2b.
+- **Landing pages, exam results and dashboard on curriculum keys (2026-12-03).** The curriculum filter panel counts,
+  landing papers, paper SEO, lesson tree, exam results and dashboard suggestions read content's curriculum keys. Route 1,
+  phase 5b part 2b.
+- **Pages print from curriculum keys (2026-12-02).** Paper, tutorial and exam pages, search items, questions and related
+  content print their old ids from the curriculum keys (`CurriculumLegacyIds`), topics in saved order. Route 1, phase 5b
+  part 2a.
+- **Search filters on curriculum keys (2026-12-02).** Paper, tutorial and exam searches filter on the curriculum keys and
+  `CurriculumContentTopics`, with the request's old ids translated once; no more text matching on topic fields (board-wide
+  tutorial/exam searches took over 90 s on the sandbox that way). Route 1, phase 5b part 1.
+- **Content's curriculum keys are foreign keys, written on save (2026-12-02).** Papers, tutorials, exams, exam questions
+  and extra files get their curriculum keys and topics on every save (`CurriculumKeys` in the database context), with
+  foreign keys so a curriculum row in use can't be deleted; the 15-minute `LinkCurriculumContent` job is retired. It had
+  left thousands of keys stale on production, recomputed by the migration. Route 1, phase 5a.
+- **Admin checks, detection and pricing from the curriculum (2026-12-02).** Exam/tutorial admin validation and names,
+  the teacher paper save, paper detection and file pricing read only the curriculum; tutorials' `TopicOrder` renumbered
+  to curriculum places. Route 1, phase 4.
+- **Topic links only from the curriculum (2026-12-02).** Paper, exam and tutorial searches always follow
+  `CurriculumTopicLinks`; topic matching (admin and the matcher bot) reads the curriculum and writes only its links;
+  `LegacyTaxonomyRelations` is no longer used. Route 1, phase 3.
+- **Website lists from the curriculum (2026-12-02).** `Search/types` (boards, grades, subjects, topics, classifications,
+  exam types, extra file types, variants), the tutorial lesson tree and the dashboard's subjects read the curriculum by old
+  id; a board's resource types are a new link table (`CurriculumBoardResourceTypes`); "nv" papers have no variant. Route 1,
+  phase 2; released with the other phases after a sandbox check. See `docs/architecture/legacy-migration.md`.
+- **Page titles from the curriculum, second attempt (2026-12-02).** After the content was moved off deleted topics and the
+  last unplaced content got curriculum rows, paper, exam and tutorial pages and download pricing read titles, pictures and
+  topics from the curriculum (`CurriculumLookup`) again; units by `IsUnit`. Part of the move off the lookup lists, released
+  together with the later phases after a sandbox check.
+- **Content moved off deleted old-edition topics (2026-12-02).** 646 topics deleted on gama-api with old textbook editions
+  were still on 418 tutorials, 73 exams, 37 papers and 368 questions; the migration `RetagContentOffDeletedTopics` moves them
+  to today's curriculum topics by an approved mapping, or to the subject alone where the new edition has no equivalent.
+  This unblocks reading page titles from the curriculum.
 - **Unplaced content is linked to the curriculum again (2026-12-02).** `LinkCurriculumContent` only revisited changed rows, so
   content linked before its subject existed in the curriculum stayed unplaced (and was stored as 0, not null). It now
   retries unplaced rows once a day and stores null. See `docs/business/curriculum.md`, "The write switch".
@@ -120,9 +188,8 @@ be treated as "someone already fixed this."
   `SyncLegacyTaxonomy`, `SyncCoreBoards`), the `CopyCurriculum` job and button, and the acceptance of gama-api JWTs as bearer tokens.
   Services call their native source directly, and every admin screen writes here (no more `notNative`). A search of a
   type only gama-api had (multimedia, Q&A) answers no rows; downloads serve past papers only. Kept on purpose: the lookup
-  lists (`LegacyTaxonomy*`, still what content stores ids of, written by `CurriculumMirror`), the daily purchase link
-  (`LinkPastPaperPurchases`) and the `CoreId` columns. Next: move content onto the curriculum's own rows and drop the
-  lookup tables. See `docs/architecture/legacy-migration.md`.
+  lists (`LegacyTaxonomy*`, then what content stored ids of; dropped 2026-12-03), the daily purchase link
+  (`LinkPastPaperPurchases`) and the `CoreId` columns. See `docs/architecture/legacy-migration.md`.
 
 - **Past paper form fills itself from the PDF (2026-11-25).** An uploaded PDF's first pages are read (PdfPig): its printed
   headings say what file it is (mark scheme, insert, confidential instructions, transcript, pre-release material), and
@@ -150,6 +217,9 @@ be treated as "someone already fixed this."
   plan switch, never stacked with a recovery offer). Plans and upgrade suggestions show `campaignPrice`, and the site
   shows the theme from anonymous `GET campaigns/current`. Recovery emails are held while a campaign gives at least as much.
   Table `Campaigns`, `Payments.CampaignId`. See `docs/business/campaigns.md`.
+- **Bookmarks moved here (2026-12-05).** The paper/exam bookmark button posted to gama-api's add-only `bookmarks`. Now
+  `api/v1/bookmarks` (signed in, the caller's own): save (published items only, once per item), remove, saved state and a
+  "My bookmarks" list. Table `Bookmarks`; old bookmarks not copied. See `docs/business/support-and-social.md`, "Bookmarks".
 - **"Report a problem" moved here (2026-11-23).** It posted to gama-api's `reports`, which goes with gama-api. Now
   `POST reports` (signed in; one open report per person and item) and `admin/reports` (delegable) to resolve or dismiss,
   with a Needs attention queue. Table `ContentReports`. Since 2026-11-26 the reporter is emailed the outcome (fixed or
