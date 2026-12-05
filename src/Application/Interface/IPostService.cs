@@ -16,7 +16,11 @@
         /// The public list's order when the request asks for none: by last update, the later of the publish date and the
         /// last change (an edit, confirm/reject or feature; the creation date for a post never changed), newest first.
         /// </param>
-        Task<ResultData<ListDataSource<PostsDto>>> GetPostsAsync(ListRequestDto<Post>? requestDto = null, bool latestUpdateFirst = false);
+        /// <param name="podcastRequestsFirst">
+        /// The podcast bot's order (admin list with hasPodcast=false) when the request asks for none: posts whose podcast an
+        /// edit dropped (<c>PodcastRequestDate</c>) first, oldest request first, then newest first.
+        /// </param>
+        Task<ResultData<ListDataSource<PostsDto>>> GetPostsAsync(ListRequestDto<Post>? requestDto = null, bool latestUpdateFirst = false, bool podcastRequestsFirst = false);
         Task<ResultData<IReadOnlyList<KeyValuePair<long, string?>>>> GetPostsTitleAsync([NotNull] ISpecification<Post> specification);
         Task<ResultData<PostDto>> GetPostAsync([NotNull] ISpecification<Post> specification);
         Task<ResultData<PostEditDto>> GetPostForEditAsync([NotNull] ISpecification<Post> specification);

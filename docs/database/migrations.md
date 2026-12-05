@@ -3,6 +3,7 @@
 ## Inventory
 
 - **140 migrations** (counted 2026-10-08) in `src/Infrastructure/Infrastructure/Migrations/` (one `<Timestamp>_<Name>.cs` + one matching `<Timestamp>_<Name>.Designer.cs` per migration, plus one shared `ApplicationDBContextModelSnapshot.cs`).
+- `20261205073842_AddPostPodcastRequestDate` — adds nullable `Posts.PodcastRequestDate` (`datetimeoffset`): set when an edit of the text dropped the podcast, read by the podcast bot's list order. No data change.
 - `20261205065456_AddBookmarks` — creates `Bookmarks` (identity id; unique `UserId`+`ContentType`+`ContentId`; index `UserId`+`CreationDate`; FK `UserId` Cascade). No data change: gama-api's bookmarks are not copied.
 - `20261204114647_AddCurriculumSlugHistory` — creates the empty `CurriculumSlugHistories` (see `docs/business/curriculum.md`, "Slugs"); the save hook fills it when a slug changes.
 - `20261204064911_AddCurriculumContentPlacements` — creates `CurriculumContentPlacements` (see `docs/business/curriculum.md`, "Linked lists") and fills it from the exact `CurriculumTopicLinks` and `CurriculumContentTopics` in one statement (about 3,900 rows, 0.1 s on production, checked read-only 2026-12-04). Rebuilds `IX_PastPapers_CurriculumBoardId_CurriculumQualificationId_Status_IsDeleted` to include what a paper list reads of every matching paper (`IsPaper`, `CurriculumSyllabusId`, the sort keys), so a whole board's list never reads the papers table.

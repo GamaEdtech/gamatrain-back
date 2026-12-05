@@ -53,6 +53,8 @@ The `src/Test` project (`GamaEdtech.Test.csproj`) contains 2 test classes across
 - `src/Test/Application/BookmarkServiceTests.cs` — bookmarks (2026-12-05): only a published paper or exam can be saved,
   saving twice keeps one row, the list is the caller's own, newest first, with titles only while the item is published,
   removing answers whether there was one, and the website's route names (`papers`, `exams`) are read. In-memory database.
+- `src/Test/Application/PostPodcastRulesTests.cs` — when an edit drops a post's podcast (2026-12-05): a new title, summary
+  or body does; the same text, a field the edit doesn't send, or a post stored before sanitizing re-saved cleaned doesn't. Pure.
 - `src/Test/TestBase.cs` — shared base class.
 
 These are **integration-style tests that require a live SQL Server database**, not isolated unit tests, despite the "UnitTest" naming:

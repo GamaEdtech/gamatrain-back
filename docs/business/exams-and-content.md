@@ -1111,6 +1111,16 @@ no second, unpublished "contribution" copy.
   see their own posts of every status via `posts/mine`; admins see all via
   `admin/posts` (since 2026-11-10 its `hasPodcast=false` filter lists posts with
   no podcast file, which the podcast bot pages through instead of loading every post).
+- **A podcast follows the post's text** (since 2026-12-05). An edit (owner's or
+  admin's) that changes the title, summary or body drops the podcast (the file is
+  deleted after the save) and stamps `PodcastRequestDate`, unless the same request
+  uploads a new podcast. Both sides are compared sanitized, so re-saving unchanged
+  text, or a post stored before sanitizing, drops nothing; tags, image, slug or dates
+  never do. With `hasPodcast=false` and no client sort, `admin/posts` lists the stamped
+  posts first (oldest request first), then the rest newest first, and returns
+  `podcastRequestDate`, so the podcast bot remakes them before new posts, with a new
+  script. Uploading a podcast clears the stamp; an admin's plain "remove podcast"
+  doesn't stamp.
 - **Comments**: a comment is `Review` until approved. `PostComments` stays unique
   per `(user, post)`, so a `Rejected` comment is resubmitted **in place** (text
   replaced, back to `Review`); a `Confirmed` or pending one blocks a new

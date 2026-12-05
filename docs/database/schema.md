@@ -40,7 +40,7 @@ Legend: **PK** = primary key. FK `NoAction`/`Cascade` reflects the actual `ON DE
 
 | Entity (file) | Table | Purpose | Key fields | FK relationships |
 |---|---|---|---|---|
-| `Post` (`Post.cs`) | `Posts` | Post (article) | `Id` (PK), `Slug` (unique), `Title`, `Summary`, `Body`, `ImageId`, `PodcastId`, `LikeCount`/`DislikeCount`, `PublishDate`, `VisibilityType` (smart enum), `ViewCount`, `Status` (smart enum, default `Confirmed`; index), `RejectionComment` | `CreationUserId`/`LastModifyUserId` → `ApplicationUsers`. `IContentLocalizeable`. |
+| `Post` (`Post.cs`) | `Posts` | Post (article) | `Id` (PK), `Slug` (unique), `Title`, `Summary`, `Body`, `ImageId`, `PodcastId`, `PodcastRequestDate` (nullable: when a text edit dropped the podcast, since 2026-12-05), `LikeCount`/`DislikeCount`, `PublishDate`, `VisibilityType` (smart enum), `ViewCount`, `Status` (smart enum, default `Confirmed`; index), `RejectionComment` | `CreationUserId`/`LastModifyUserId` → `ApplicationUsers`. `IContentLocalizeable`. |
 | `PostComment` (`PostComment.cs`) | `PostComments` | Comment on a post | `Id` (PK), `PostId`, `Comment`, `LikeCount`/`DislikeCount`, `Status` (same enum), `RejectionComment` | `PostId` → `Posts` (NoAction). Unique `(CreationUserId, PostId)` — one comment per user per post. |
 | `PostTag` (`PostTag.cs`) | `PostTags` | Post↔Tag join | `Id` (PK), `PostId`, `TagId` | `PostId` → `Posts` (**Cascade**), `TagId` → `Tags` (**Cascade**). Unique `(PostId, TagId)`. |
 | `Tag` (`Tag.cs`) | `Tags` | Shared tag vocabulary, reused by posts, schools, and school images | `Id` (PK), `Name`, `TagType` (smart enum — discriminates post tags vs. school-amenity tags vs. image tags, etc.), `Icon` | Unique `(TagType, Name)`. `IContentLocalizeable`. |

@@ -48,6 +48,13 @@ namespace GamaEdtech.Domain.Entity
         [StringLength(100)]
         public string? PodcastId { get; set; }
 
+        /// <summary>
+        /// When an edit changed the post's text and so dropped its podcast (since 2026-12-05): the podcast bot makes these
+        /// first. Cleared when a podcast is uploaded. See docs/business/exams-and-content.md, "Posts".
+        /// </summary>
+        [Column(nameof(PodcastRequestDate), DataType.DateTimeOffset)]
+        public DateTimeOffset? PodcastRequestDate { get; set; }
+
         [Column(nameof(LikeCount), DataType.Int)]
         [Required]
         public int LikeCount { get; set; }
