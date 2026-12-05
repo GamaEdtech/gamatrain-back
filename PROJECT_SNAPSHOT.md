@@ -105,6 +105,12 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **Multimedia and Q&A removed (2026-12-05).** Both ran only on gama-api; the website dropped their pages (old links 301 to
+  the search). Here: `DownloadContentType.Multimedia` is gone, `games/spends` refuses `ContentType.Multimedia`, new content
+  reports of multimedia or Q&A are refused (old ones stay readable), and the support AI's handbook no longer mentions them.
+  The stored enum values (`ContentType.Multimedia`, `FeatureCodes.MultimediaDownload`, `TransactionType.DownloadMultimedia`,
+  `ReportedContentType.Multimedia`/`Question`) stay for existing rows. Plans may still list the `MultimediaDownload`
+  feature: taking it off is an admin plan change. See `docs/business/content-delivery.md`.
 - **Curriculum slugs keep their old URLs (2026-12-04).** A board's, level's or subject's slug that changes is kept in
   `CurriculumSlugHistories` by the save hook; the public lists give `previousSlugs` and `landing/...` finds a page by an
   old slug, so the website can 301 old URLs to the new ones. Made so long board slugs can move to their short names'

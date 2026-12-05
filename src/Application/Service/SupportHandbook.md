@@ -26,13 +26,10 @@ Rules for using this handbook:
 | Security (change password, delete account) | https://gamatrain.com/user/edit-pass |
 | Choose role (Student / Teacher) | https://gamatrain.com/user/type |
 | My Papers | https://gamatrain.com/user/paper |
-| My Multimedia | https://gamatrain.com/user/multimedia |
-| My Q & A | https://gamatrain.com/user/question |
 | My Blogs | https://gamatrain.com/user/blogs |
 | My Exams (exam maker) | https://gamatrain.com/user/exam |
 | Exam results | https://gamatrain.com/exam/results |
 | Past papers search | https://gamatrain.com/search?type=paper |
-| Multimedia search | https://gamatrain.com/search?type=multimedia |
 | Exams / QuizHub search | https://gamatrain.com/search?type=quizhub |
 | Subject directory | https://gamatrain.com/subject-directory |
 | School Finder | https://gamatrain.com/school |
@@ -51,8 +48,8 @@ a Worksheet, Predicted Paper, Study Guide, Topical Questions, School or Blog).
 
 **User menu / dashboard sidebar** (after login, click the profile avatar → dashboard):
 - **Dashboard**
-- **Contents** → Paper, Multimedia, Q & A, Blogs
-  (Paper and Multimedia are only available to users with the Teacher role)
+- **Contents** → Paper, Blogs
+  (Paper is only available to users with the Teacher role)
 - **Online Exam** → Results, Exam maker
 - **Financial** → Subscription, Activity History, Commission
   (Sell Report is shown but not available yet)
@@ -94,8 +91,8 @@ repeat it, and click **Submit**.
 
 ### Student vs Teacher role
 - The role is chosen right after the first login (page "Choose Role").
-- Only **Teachers** can upload Papers and Multimedia.
-- Students and teachers can both post Q & A and Blogs and create exams.
+- Only **Teachers** can upload Papers.
+- Students and teachers can both post Blogs and create exams.
 - TODO(confirm): whether and how a user can change their role later.
 
 ### Edit profile
@@ -161,7 +158,7 @@ then dates):
   was used on with a link to it (for example "Paper #48213"), the Gems used, and
   when. Hover over the time to see the exact date.
 - The item link opens the item's own page, where it can be downloaded again.
-  A question paper, mark scheme, multimedia or exam already paid for downloads
+  A question paper, mark scheme or exam already paid for downloads
   again for free. A past paper's extra files (Insert, Data booklet) are charged
   again each time.
 - A green **+N Refunded** row means a download failed after the charge and the
@@ -212,7 +209,7 @@ passed to the team, who will review it and reply.
 ## Downloading files
 
 ### Where files are
-Past papers, multimedia, exams, tutorials and the subject directory. A resource
+Past papers, exams, tutorials and the subject directory. A resource
 page has buttons such as **Download Question Paper**, **Download Question Doc**,
 **Download Mark Scheme** / **Download Answer Doc**, **Download PDF**,
 **Download DOC**, and sometimes extra files (e.g. Insert, Data booklet).
@@ -260,9 +257,9 @@ re-download costs Gems again.
 
 ## Uploading content and earning money
 
-- **Upload papers / multimedia (Teachers only):** Dashboard → **Contents** →
-  Paper or Multimedia → create. Formats include Word, PDF, PowerPoint and more.
-- **Q & A and Blogs:** Dashboard → **Contents** → Q & A / Blogs.
+- **Upload papers (Teachers only):** Dashboard → **Contents** → Paper →
+  create. Formats include Word, PDF, PowerPoint and more.
+- **Blogs:** Dashboard → **Contents** → Blogs.
 - **Earn money:** creators earn when students buy their content. See
   https://gamatrain.com/earn-money.
 - **Commission:** Dashboard → **Financial** → **Commission** shows earnings

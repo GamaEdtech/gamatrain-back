@@ -49,7 +49,8 @@ full vocabulary of why points move: `EasterEgg`, `CorrectTestTimeSubmission`,
 `CorrectExamSubmission`, `IncorrectTestTimeSubmission`,
 `IncorrectExamSubmission`, `Payment` (top-up), `AdminIncreaseBalance` /
 `AdminDecreaseBalance`, `SuccessfulContribution` / `DeleteContribution`
-(reversal), `DownloadTest` / `DownloadPastPaper` / `DownloadMultimedia` / `DownloadExam` (spends), `AnalyzeExam`
+(reversal), `DownloadTest` / `DownloadPastPaper` / `DownloadMultimedia` (old rows only: multimedia was removed in
+2026-12 and `games/spends` refuses it) / `DownloadExam` (spends), `AnalyzeExam`
 (an AI exam analysis, 2026-10-26). Contribution
 rewards/reversals are issued by `ContributionService.ConfirmContributionAsync`
 and its deletion path — see `docs/business/schools-directory.md`. Posts/comments
