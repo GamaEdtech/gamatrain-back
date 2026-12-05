@@ -224,6 +224,41 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.ToTable("ApplicationSettings");
                 });
 
+            modelBuilder.Entity("GamaEdtech.Domain.Entity.Bookmark", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("Id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("ContentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("ContentId");
+
+                    b.Property<byte>("ContentType")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("ContentType");
+
+                    b.Property<DateTimeOffset>("CreationDate")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("CreationDate");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("UserId");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "CreationDate");
+
+                    b.HasIndex("UserId", "ContentType", "ContentId")
+                        .IsUnique();
+
+                    b.ToTable("Bookmarks");
+                });
+
             modelBuilder.Entity("GamaEdtech.Domain.Entity.Campaign", b =>
                 {
                     b.Property<long>("Id")
@@ -3967,6 +4002,10 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("varchar")
                         .HasColumnName("PodcastId");
 
+                    b.Property<DateTimeOffset?>("PodcastRequestDate")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("PodcastRequestDate");
+
                     b.Property<DateTimeOffset>("PublishDate")
                         .HasColumnType("datetimeoffset")
                         .HasColumnName("PublishDate");
@@ -5823,6 +5862,17 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.Navigation("CreationUser");
 
                     b.Navigation("LastModifyUser");
+                });
+
+            modelBuilder.Entity("GamaEdtech.Domain.Entity.Bookmark", b =>
+                {
+                    b.HasOne("GamaEdtech.Domain.Entity.Identity.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.CheckoutRecoveryOffer", b =>

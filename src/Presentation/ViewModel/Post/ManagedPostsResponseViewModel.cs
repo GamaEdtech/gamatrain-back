@@ -31,5 +31,8 @@
         public VisibilityType VisibilityType { get; set; }
 
         public bool IsFeatured { get; set; }
+
+        /// <summary>When an edit changed the text and dropped the podcast (the podcast bot redoes these first); null otherwise.</summary>
+        public DateTimeOffset? PodcastRequestDate { get; set; }
     }
 }

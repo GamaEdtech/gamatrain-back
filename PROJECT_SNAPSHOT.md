@@ -105,6 +105,12 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **Multimedia and Q&A removed (2026-12-05).** Both ran only on gama-api; the website dropped their pages (old links 301 to
+  the search). Here: `DownloadContentType.Multimedia` is gone, `games/spends` refuses `ContentType.Multimedia`, new content
+  reports of multimedia or Q&A are refused (old ones stay readable), and the support AI's handbook no longer mentions them.
+  The stored enum values (`ContentType.Multimedia`, `FeatureCodes.MultimediaDownload`, `TransactionType.DownloadMultimedia`,
+  `ReportedContentType.Multimedia`/`Question`) stay for existing rows. Plans may still list the `MultimediaDownload`
+  feature: taking it off is an admin plan change. See `docs/business/content-delivery.md`.
 - **Curriculum slugs keep their old URLs (2026-12-04).** A board's, level's or subject's slug that changes is kept in
   `CurriculumSlugHistories` by the save hook; the public lists give `previousSlugs` and `landing/...` finds a page by an
   old slug, so the website can 301 old URLs to the new ones. Made so long board slugs can move to their short names'
@@ -211,6 +217,9 @@ be treated as "someone already fixed this."
   plan switch, never stacked with a recovery offer). Plans and upgrade suggestions show `campaignPrice`, and the site
   shows the theme from anonymous `GET campaigns/current`. Recovery emails are held while a campaign gives at least as much.
   Table `Campaigns`, `Payments.CampaignId`. See `docs/business/campaigns.md`.
+- **Bookmarks moved here (2026-12-05).** The paper/exam bookmark button posted to gama-api's add-only `bookmarks`. Now
+  `api/v1/bookmarks` (signed in, the caller's own): save (published items only, once per item), remove, saved state and a
+  "My bookmarks" list. Table `Bookmarks`; old bookmarks not copied. See `docs/business/support-and-social.md`, "Bookmarks".
 - **"Report a problem" moved here (2026-11-23).** It posted to gama-api's `reports`, which goes with gama-api. Now
   `POST reports` (signed in; one open report per person and item) and `admin/reports` (delegable) to resolve or dismiss,
   with a Needs attention queue. Table `ContentReports`. Since 2026-11-26 the reporter is emailed the outcome (fixed or

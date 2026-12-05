@@ -91,7 +91,7 @@ string is parsed internally instead) — when `CoreId`, `id` is resolved against
 | POST | `status` | Bulk-check whether the current user follows each of a list of users (by `Id` or `CoreId`, one `idType` per request) — for "Follow"/"Following" button state, avoids duplicate follow requests | User | `ConnectionStatusRequestViewModel` (body) | `IEnumerable<ConnectionStatusResponseViewModel>` |
 
 ### DownloadsController
-`src/Presentation/Api/Controllers/DownloadsController.cs` — per-action `[Permission(policy: null)]` (User). Resolves downloadable content from external sources (gama-api's legacy PastPaper/Multimedia/Exam content today) and combines the source lookup, the downloader's charge, and the content owner's commission accrual into one call — see `docs/business/content-delivery.md`. Commission reporting itself lives on `CommissionsController`, not here.
+`src/Presentation/Api/Controllers/DownloadsController.cs` — per-action `[Permission(policy: null)]` (User). Resolves downloadable content (past paper files; `Exam` is refused, multimedia was removed in 2026-12) and combines the source lookup, the downloader's charge, and the content owner's commission accrual into one call — see `docs/business/content-delivery.md`. Commission reporting itself lives on `CommissionsController`, not here.
 
 | Verb | Route | Purpose | Auth | Request model | Response model |
 |---|---|---|---|---|---|
@@ -230,7 +230,17 @@ string is parsed internally instead) — when `CoreId`, `id` is resolved against
 
 | Verb | Route | Purpose | Auth | Request model | Response model |
 |---|---|---|---|---|---|
-| POST | `` | Report a problem with a paper, exam, exam question, tutorial, multimedia file or Q&A; one open report per user and item (`alreadyReported`) | User | `CreateContentReportRequestViewModel` (body: `contentType`, `contentId`, `reportType` 1-20, `message` 25-500) | `long` |
+| POST | `` | Report a problem with a paper, exam, exam question or tutorial (multimedia and Q&A, removed in 2026-12, are refused: `contentType`); one open report per user and item (`alreadyReported`) | User | `CreateContentReportRequestViewModel` (body: `contentType`, `contentId`, `reportType` 1-20, `message` 25-500) | `long` |
+
+### BookmarksController
+`src/Presentation/Api/Controllers/BookmarksController.cs` — route `api/v1/bookmarks`, signed-in users, always the caller's own (since 2026-12-05; gama-api's `bookmarks` before). `{type}` is `paper`/`papers` or `exam`/`exams` (else `type` error). See `docs/business/support-and-social.md`, "Bookmarks".
+
+| Verb | Route | Purpose | Auth | Request model | Response model |
+|---|---|---|---|---|---|
+| GET | `` | The caller's bookmarks, newest first; `title` null for an item no longer published | User | `BookmarkListRequestViewModel` (query: `type` optional, `page`, `pageSize` 1-100, default 20) | `BookmarkListDto` (`total`, `items[]`: `contentType` Paper/Exam, `contentId`, `title`, `creationDate`) |
+| GET | `{type}/{id}` | Whether the caller saved the item | User | — | `BookmarkStateViewModel` (`bookmarked`) |
+| PUT | `{type}/{id}` | Save a published paper or exam (`notFound` otherwise); saving again changes nothing | User | — | `bool` |
+| DELETE | `{type}/{id}` | Remove the caller's bookmark; answers whether there was one | User | — | `bool` |
 
 ### LanguagesController
 `src/Presentation/Api/Controllers/LanguagesController.cs` — class-level `[Permission(policy: null)]` + `[AllowAnonymous]` (whole controller anonymous)
@@ -538,7 +548,7 @@ See `docs/business/tutorials.md`, "Topic matching".
 
 | Verb | Route | Purpose | Request model | Response model |
 |---|---|---|---|---|
-| GET | `` | List posts of every status (filter by status/title/date/email/username/featured; since 2026-11-10 `hasPodcast` — `false` = posts without a podcast file, `true` = with one) | `AdminPostsRequestViewModel` (query) | `ListDataSource<ManagedPostsResponseViewModel>` |
+| GET | `` | List posts of every status (filter by status/title/date/email/username/featured; since 2026-11-10 `hasPodcast` — `false` = posts without a podcast file, `true` = with one; with `false` and no sort, posts whose podcast a text edit dropped come first, oldest first, then newest first; each item carries `podcastRequestDate`, see `docs/business/exams-and-content.md`, "Posts") | `AdminPostsRequestViewModel` (query) | `ListDataSource<ManagedPostsResponseViewModel>` |
 | GET | `{postId:long}` | Get one post for editing/review, any status, incl. every localized value | route: `postId` | `PostEditResponseViewModel` |
 | PATCH | `{postId:long}/confirm` | Approve a post in `Review` or `Rejected` (points are awarded only from `Review`; emails the author) | route: `postId` | `bool` |
 | PATCH | `{postId:long}/reject` | Reject a post in `Review` or `Confirmed` (unpublishes it) with a comment (max 300 chars) | `RejectRequestViewModel` (body) + route `postId` | `bool` |

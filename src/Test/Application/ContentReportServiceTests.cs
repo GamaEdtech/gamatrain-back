@@ -103,6 +103,15 @@ namespace GamaEdtech.Test.Application
             Assert.Equal(ReportedContentType.Paper, ReportedContentType.FromLegacyName("test"));
             Assert.Equal(ReportedContentType.ExamQuestion, ReportedContentType.FromLegacyName("examTest"));
             Assert.Null(ReportedContentType.FromLegacyName("nope"));
+
+            // Multimedia and Q&A were removed: their old reports stay readable, a new one is refused.
+            Assert.False(ReportedContentType.Paper.IsRemoved);
+            foreach (var removed in new[] { ReportedContentType.Multimedia, ReportedContentType.Question })
+            {
+                Assert.True(removed.IsRemoved);
+                var refused = await service.CreateAsync(new() { UserId = 1, ContentType = removed, ContentId = 7, ReportType = 1, Message = message });
+                Assert.Equal(OperationResult.NotValid, refused.OperationResult);
+            }
         }
 
         [Fact]

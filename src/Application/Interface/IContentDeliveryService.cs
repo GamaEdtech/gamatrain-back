@@ -12,15 +12,11 @@ namespace GamaEdtech.Application.Interface
     public interface IContentDeliveryService
     {
         /// <summary>
-        /// Resolves a gama-api download URL for PastPaper/Multimedia/Exam content (ContentType
-        /// selects which gama-api endpoint - any other value, notably the historical
-        /// ContentType.Test, is rejected as unsupported). If gama-api reports a price for this
-        /// download (only PastPaper does) and it's not yet paid, charges the downloader
-        /// (quota-then-points, same as GameService.SpendPointsAsync) and, only if that charge
-        /// succeeds, accrues a commission to the content's owner (resolved from gama-api's CoreId,
-        /// only reported for PastPaper). Multimedia/Exam downloads never charge or accrue
-        /// commission, since gama-api reports neither a price nor an owner for those. Always
-        /// returns the URL once gama-api's own lookup succeeds and any required charge succeeds.
+        /// Resolves a past paper file's download URL (an Exam request is refused: its files were
+        /// gama-api's, which is gone; multimedia was removed in 2026-12). If the file has a price and
+        /// isn't paid yet, charges the downloader (quota-then-points, same as
+        /// GameService.SpendPointsAsync) and, only if that charge succeeds, accrues a commission to the
+        /// paper's owner. Returns the URL once the lookup and any required charge succeed.
         /// </summary>
         Task<ResultData<DownloadContentResponseDto>> DownloadContentAsync([NotNull] DownloadContentRequestDto requestDto);
 
