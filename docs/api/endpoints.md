@@ -232,6 +232,16 @@ string is parsed internally instead) — when `CoreId`, `id` is resolved against
 |---|---|---|---|---|---|
 | POST | `` | Report a problem with a paper, exam, exam question or tutorial (multimedia and Q&A, removed in 2026-12, are refused: `contentType`); one open report per user and item (`alreadyReported`) | User | `CreateContentReportRequestViewModel` (body: `contentType`, `contentId`, `reportType` 1-20, `message` 25-500) | `long` |
 
+### BookmarksController
+`src/Presentation/Api/Controllers/BookmarksController.cs` — route `api/v1/bookmarks`, signed-in users, always the caller's own (since 2026-12-05; gama-api's `bookmarks` before). `{type}` is `paper`/`papers` or `exam`/`exams` (else `type` error). See `docs/business/support-and-social.md`, "Bookmarks".
+
+| Verb | Route | Purpose | Auth | Request model | Response model |
+|---|---|---|---|---|---|
+| GET | `` | The caller's bookmarks, newest first; `title` null for an item no longer published | User | `BookmarkListRequestViewModel` (query: `type` optional, `page`, `pageSize` 1-100, default 20) | `BookmarkListDto` (`total`, `items[]`: `contentType` Paper/Exam, `contentId`, `title`, `creationDate`) |
+| GET | `{type}/{id}` | Whether the caller saved the item | User | — | `BookmarkStateViewModel` (`bookmarked`) |
+| PUT | `{type}/{id}` | Save a published paper or exam (`notFound` otherwise); saving again changes nothing | User | — | `bool` |
+| DELETE | `{type}/{id}` | Remove the caller's bookmark; answers whether there was one | User | — | `bool` |
+
 ### LanguagesController
 `src/Presentation/Api/Controllers/LanguagesController.cs` — class-level `[Permission(policy: null)]` + `[AllowAnonymous]` (whole controller anonymous)
 
