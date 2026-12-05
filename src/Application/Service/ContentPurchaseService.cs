@@ -70,11 +70,11 @@ namespace GamaEdtech.Application.Service
             }
         }
 
-        public async Task CompletePurchaseAsync([NotNull] ContentPurchaseRequestDto requestDto, [NotNull] ContentChargeResponseDto charge)
+        public async Task<bool> CompletePurchaseAsync([NotNull] ContentPurchaseRequestDto requestDto, [NotNull] ContentChargeResponseDto charge)
         {
             if (charge.Spend?.PaidBy is not SpendSource paidBy)
             {
-                return;
+                return false;
             }
 
             try
@@ -91,11 +91,13 @@ namespace GamaEdtech.Application.Service
                     CreationDate = DateTimeOffset.UtcNow,
                 });
                 _ = await uow.SaveChangesAsync();
+                return true;
             }
             catch (DbUpdateException exc)
             {
                 Logger.Value.LogException(exc);
                 await RefundAsync(requestDto, charge);
+                return false;
             }
         }
 

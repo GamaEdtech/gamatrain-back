@@ -123,7 +123,7 @@ namespace GamaEdtech.Application.Service
                     return new(OperationResult.Failed) { Errors = [new() { Message = Localizer.Value["GeneralError"] },] };
                 }
 
-                await contentPurchaseService.Value.CompletePurchaseAsync(purchase, charge);
+                _ = await contentPurchaseService.Value.CompletePurchaseAsync(purchase, charge);
                 return new(OperationResult.Succeeded)
                 {
                     Data = new()

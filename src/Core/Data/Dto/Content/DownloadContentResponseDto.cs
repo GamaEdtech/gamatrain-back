@@ -1,5 +1,8 @@
 namespace GamaEdtech.Data.Dto.Content
 {
+    using System.Text.Json.Serialization;
+
+    using GamaEdtech.Data.Dto.DownloadReport;
     using GamaEdtech.Data.Dto.Subscription;
     using GamaEdtech.Domain.Enumeration;
 
@@ -12,6 +15,12 @@ namespace GamaEdtech.Data.Dto.Content
         /// <summary>Whether the downloader was charged for this download (false if gama-api already reported it as paid).</summary>
         public bool Spent { get; set; }
         public SpendSource? PaidBy { get; set; }
+
+        [JsonIgnore]
+        public PaperDownloadDetailsDto? ReportDetails { get; set; }
+
+        [JsonIgnore]
+        public long GemsPaid { get; set; }
 
         /// <summary>Why quota wasn't consumed - null when <see cref="Spent"/>. See <see cref="ConsumeQuotaResponseDto.Reason"/>.</summary>
         public QuotaFailureReason? Reason { get; set; }

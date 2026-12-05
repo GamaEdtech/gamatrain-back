@@ -21,7 +21,7 @@ namespace GamaEdtech.Application.Service
 
     /// <inheritdoc cref="IPastPaperDownloadService"/>
     public sealed class PastPaperDownloadService(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor,
-        Lazy<ILogger<PastPaperDownloadService>> logger, Lazy<IFileService> fileService)
+        Lazy<ILogger<PastPaperDownloadService>> logger, Lazy<IFileService> fileService, Lazy<IDownloadReportService> downloadReports)
         : ServiceBase<PastPaperDownloadService>(unitOfWorkProvider, httpContextAccessor, logger), IPastPaperDownloadService
     {
         public async Task<ResultData<PastPaperDownloadDto>> GetFileAsync(long userId, long paperId, long fileId)
@@ -53,6 +53,8 @@ namespace GamaEdtech.Application.Service
 
                 var kind = file.Kind;
                 var variant = Variant(file);
+                var downloadName = DownloadName(paper.Id, kind, file.Path);
+                var extraFileTypeId = kind == PastPaperFileKind.Extra ? file.CoreTypeId : null;
                 return new(OperationResult.Succeeded)
                 {
                     Data = new()
@@ -62,7 +64,9 @@ namespace GamaEdtech.Application.Service
                         Points = await PriceAsync(uow, paper, file),
                         Privileged = privileged,
                         Path = file.Path,
-                        DownloadName = DownloadName(paper.Id, kind, file.Path),
+                        DownloadName = downloadName,
+                        ReportDetails = privileged ? null : new(paper.Id, file.Id, paper.Title, paper.CorePaperTypeId,
+                            kind, extraFileTypeId, downloadName),
                         OwnerUserId = paper.OwnerUserId,
                     },
                 };
@@ -74,7 +78,7 @@ namespace GamaEdtech.Application.Service
             }
         }
 
-        public async Task<ResultData<Uri>> GetLinkAsync(PastPaperDownloadDto file)
+        public async Task<ResultData<Uri>> GetLinkAsync(PastPaperDownloadDto file, bool recordAsFree = false)
         {
             ArgumentNullException.ThrowIfNull(file);
             try
@@ -88,6 +92,10 @@ namespace GamaEdtech.Application.Service
                 if (!file.Privileged)
                 {
                     await CountDownloadAsync(file.PaperId);
+                    if (recordAsFree && file.ReportDetails is { } reportDetails)
+                    {
+                        await downloadReports.Value.RecordAsync(reportDetails, gemsPaid: 0);
+                    }
                 }
 
                 return new(OperationResult.Succeeded) { Data = url };
