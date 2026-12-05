@@ -2679,6 +2679,71 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.ToTable("Features");
                 });
 
+            modelBuilder.Entity("GamaEdtech.Domain.Entity.FileDownloadEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("Id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Classification")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar")
+                        .HasColumnName("Classification");
+
+                    b.Property<int?>("ClassificationId")
+                        .HasColumnType("int")
+                        .HasColumnName("ClassificationId");
+
+                    b.Property<DateTimeOffset>("CreationDate")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("CreationDate");
+
+                    b.Property<long>("FileId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("FileId");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar")
+                        .HasColumnName("FileName");
+
+                    b.Property<string>("FileType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar")
+                        .HasColumnName("FileType");
+
+                    b.Property<string>("FileTypeName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar")
+                        .HasColumnName("FileTypeName");
+
+                    b.Property<long>("GemsPaid")
+                        .HasColumnType("bigint")
+                        .HasColumnName("GemsPaid");
+
+                    b.Property<long>("PaperId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("PaperId");
+
+                    b.Property<string>("PaperTitle")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar")
+                        .HasColumnName("PaperTitle");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreationDate", "Id");
+
+                    b.ToTable("FileDownloadEvents");
+                });
+
             modelBuilder.Entity("GamaEdtech.Domain.Entity.Identity.ApplicationRole", b =>
                 {
                     b.Property<long>("Id")

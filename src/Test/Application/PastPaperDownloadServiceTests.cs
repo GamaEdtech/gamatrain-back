@@ -63,7 +63,9 @@ namespace GamaEdtech.Test.Application
                 new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>),
                 new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
                 new(() => NullLogger<PastPaperDownloadService>.Instance),
-                new(() => SignedLinksFake.Create(links)));
+                new(() => SignedLinksFake.Create(links)),
+                new(() => new DownloadReportService(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>),
+                    new(() => NullLogger<DownloadReportService>.Instance))));
             Seed();
         }
 
@@ -134,6 +136,29 @@ namespace GamaEdtech.Test.Application
             Assert.Equal(OperationResult.Succeeded, link.OperationResult);
             var request = Assert.Single(links);
             Assert.Equal(("2026/09/38/q.pdf", ContainerType.PastPaper, "45830_qp_Gamatrain.com.pdf"), (request.FileId, request.ContainerType, request.DownloadName));
+        }
+
+        [Theory]
+        [InlineData(Buyer, true, true)]
+        [InlineData(Buyer, false, false)]
+        [InlineData(Admin, true, false)]
+        public async Task AFreeLinkOutsideThePurchaseFlowIsReportedOnlyForACustomer(long userId, bool recordAsFree, bool counted)
+        {
+            var file = (await service.GetFileAsync(userId, 45830, 4)).Data!;
+
+            var result = await service.GetLinkAsync(file, recordAsFree);
+
+            Assert.Equal(OperationResult.Succeeded, result.OperationResult);
+            var events = await context.Set<FileDownloadEvent>().ToListAsync();
+            if (counted)
+            {
+                var recorded = Assert.Single(events);
+                Assert.Equal((45830L, 4L, 0L), (recorded.PaperId, recorded.FileId, recorded.GemsPaid));
+            }
+            else
+            {
+                Assert.Empty(events);
+            }
         }
 
         [Fact]

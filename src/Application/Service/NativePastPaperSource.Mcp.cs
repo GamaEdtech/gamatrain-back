@@ -172,7 +172,7 @@ namespace GamaEdtech.Application.Service
 
                 // The MCP only reads files it can have for free; a paid file is bought on the website.
                 return free
-                    ? await pastPaperDownloadService.Value.GetLinkAsync(file.Data)
+                    ? await pastPaperDownloadService.Value.GetLinkAsync(file.Data, recordAsFree: true)
                     : new(OperationResult.Failed) { Errors = [new() { Message = "This file must be bought on Gamatrain first.", Reference = "notPaid" }] };
             }
             catch (Exception exc)

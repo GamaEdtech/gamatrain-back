@@ -265,7 +265,18 @@ namespace GamaEdtech.Application.Service
                 return delivered;
             }
 
-            await contentPurchaseService.Value.CompletePurchaseAsync(purchase, charge.Data);
+            if (!await contentPurchaseService.Value.CompletePurchaseAsync(purchase, charge.Data))
+            {
+                delivered.Data!.Spent = false;
+                delivered.Data.PaidBy = null;
+                return delivered;
+            }
+
+            if (charge.Data.Spend.PaidBy == SpendSource.Points)
+            {
+                delivered.Data!.GemsPaid = charge.Data.Points;
+            }
+
             if (file.Data.OwnerUserId is long owner && owner != requestDto.UserId)
             {
                 await AccrueCommissionAsync(requestDto, owner, file.Data.Points, ContentSource.Native);
@@ -278,7 +289,17 @@ namespace GamaEdtech.Application.Service
         {
             var link = await pastPaperDownloadService.Value.GetLinkAsync(file);
             return link.OperationResult is OperationResult.Succeeded && link.Data is not null
-                ? new(OperationResult.Succeeded) { Data = new() { Url = link.Data.ToString(), Name = file.DownloadName, Spent = paidBy is not null, PaidBy = paidBy } }
+                ? new(OperationResult.Succeeded)
+                {
+                    Data = new()
+                    {
+                        Url = link.Data.ToString(),
+                        Name = file.DownloadName,
+                        Spent = paidBy is not null,
+                        PaidBy = paidBy,
+                        ReportDetails = file.ReportDetails,
+                    },
+                }
                 : new(OperationResult.Failed) { Errors = link.Errors };
         }
 

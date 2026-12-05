@@ -66,9 +66,25 @@ namespace GamaEdtech.Test.Application
 
             Assert.Equal(OperationResult.Succeeded, result.OperationResult);
             Assert.Equal(("https://private.test/q.pdf", "45830_qp_Gamatrain.com.pdf", true), (result.Data!.Url, result.Data.Name, result.Data.Spent));
+            Assert.Equal(190L, result.Data.GemsPaid);
             Assert.Equal(["charge:Question:190", "link", "complete"], calls);
             var commission = Assert.Single(context.Set<ContentOwnerCommission>());
             Assert.Equal((Owner, Downloader, ContentSource.Native, 190L), (commission.OwnerUserId, commission.DownloaderUserId, commission.Source, commission.Points));
+        }
+
+        [Fact]
+        public async Task ARefundedDuplicateIsDeliveredWithoutAPaidDownloadOrCommission()
+        {
+            var service = Service(File(points: 190), purchaseRecorded: false);
+
+            var result = await service.DownloadContentAsync(Request(1));
+
+            Assert.Equal(OperationResult.Succeeded, result.OperationResult);
+            Assert.NotNull(result.Data!.Url);
+            Assert.False(result.Data.Spent);
+            Assert.Null(result.Data.PaidBy);
+            Assert.Equal(0L, result.Data.GemsPaid);
+            Assert.Empty(context.Set<ContentOwnerCommission>());
         }
 
         [Fact]
@@ -133,7 +149,7 @@ namespace GamaEdtech.Test.Application
             OwnerUserId = Owner,
         };
 
-        private ContentDeliveryService Service(PastPaperDownloadDto file, bool chargeWorks = true, bool linkWorks = true) => new(
+        private ContentDeliveryService Service(PastPaperDownloadDto file, bool chargeWorks = true, bool linkWorks = true, bool purchaseRecorded = true) => new(
             new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>),
             new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
             new(() => null!),
@@ -176,7 +192,7 @@ namespace GamaEdtech.Test.Application
                 ["CompletePurchaseAsync"] = _ =>
                 {
                     calls.Add("complete");
-                    return Task.CompletedTask;
+                    return Task.FromResult(purchaseRecorded);
                 },
                 ["RefundAsync"] = _ =>
                 {

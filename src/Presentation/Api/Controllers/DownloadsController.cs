@@ -14,6 +14,8 @@ namespace GamaEdtech.Presentation.Api.Controllers
     using Microsoft.AspNetCore.Mvc;
     using Microsoft.Extensions.Logging;
 
+    using static GamaEdtech.Common.Core.Constants;
+
     /// <summary>
     /// Resolves downloadable content (past paper files; exam files and the removed multimedia are
     /// refused). Combines the source lookup, the downloader's charge
@@ -24,7 +26,8 @@ namespace GamaEdtech.Presentation.Api.Controllers
     [Route("api/v{version:apiVersion}/[controller]")]
     [ApiController]
     [ApiVersion("1.0")]
-    public class DownloadsController(Lazy<ILogger<DownloadsController>> logger, Lazy<IContentDeliveryService> contentDeliveryService)
+    public class DownloadsController(Lazy<ILogger<DownloadsController>> logger, Lazy<IContentDeliveryService> contentDeliveryService,
+        Lazy<IDownloadReportService> downloadReports)
         : ApiControllerBase<DownloadsController>(logger)
     {
         [HttpPost, Produces(typeof(ApiResponse<DownloadContentResponseViewModel>))]
@@ -40,6 +43,11 @@ namespace GamaEdtech.Presentation.Api.Controllers
                     ContentType = request.ContentType!,
                     FileId = request.FileId,
                 });
+
+                if (result.OperationResult is OperationResult.Succeeded && result.Data is { ReportDetails: { } file })
+                {
+                    await downloadReports.Value.RecordAsync(file, result.Data.GemsPaid);
+                }
 
                 return Ok<DownloadContentResponseViewModel>(new(result.Errors)
                 {
