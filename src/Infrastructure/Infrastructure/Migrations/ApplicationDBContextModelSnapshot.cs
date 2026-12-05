@@ -4002,6 +4002,10 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("varchar")
                         .HasColumnName("PodcastId");
 
+                    b.Property<DateTimeOffset?>("PodcastRequestDate")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("PodcastRequestDate");
+
                     b.Property<DateTimeOffset>("PublishDate")
                         .HasColumnType("datetimeoffset")
                         .HasColumnName("PublishDate");

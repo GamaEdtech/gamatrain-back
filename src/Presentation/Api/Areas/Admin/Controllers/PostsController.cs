@@ -89,7 +89,7 @@
                 {
                     PagingDto = request.PagingDto,
                     Specification = AllOf(specifications),
-                });
+                }, podcastRequestsFirst: request.HasPodcast == false);
                 return Ok<ListDataSource<ManagedPostsResponseViewModel>>(new(result.Errors)
                 {
                     Data = result.Data.List is null ? new() : new()
@@ -107,6 +107,7 @@
                             PublishDate = t.PublishDate,
                             VisibilityType = t.VisibilityType,
                             IsFeatured = t.IsFeatured,
+                            PodcastRequestDate = t.PodcastRequestDate,
                         }),
                         TotalRecordsCount = result.Data.TotalRecordsCount,
                     }

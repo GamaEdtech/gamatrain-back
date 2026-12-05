@@ -97,7 +97,7 @@
             }
         }
 
-        public async Task<ResultData<ListDataSource<PostsDto>>> GetPostsAsync(ListRequestDto<Post>? requestDto = null, bool latestUpdateFirst = false)
+        public async Task<ResultData<ListDataSource<PostsDto>>> GetPostsAsync(ListRequestDto<Post>? requestDto = null, bool latestUpdateFirst = false, bool podcastRequestsFirst = false)
         {
             try
             {
@@ -109,6 +109,12 @@
                     // last change (scheduled, or confirmed later) counts from its publish date.
                     query = query.OrderByDescending(t => (t.LastModifyDate ?? t.CreationDate) > t.PublishDate ? (t.LastModifyDate ?? t.CreationDate) : t.PublishDate)
                         .ThenByDescending(t => t.Id);
+                }
+                else if (podcastRequestsFirst)
+                {
+                    // The podcast bot's queue: posts whose podcast an edit dropped come first, oldest request first, then the
+                    // usual newest first. Kept by FilterListAsync unless the request carries its own SortFilter.
+                    query = query.OrderByDescending(t => t.PodcastRequestDate != null).ThenBy(t => t.PodcastRequestDate).ThenByDescending(t => t.Id);
                 }
 
                 var lst = await query.FilterListAsync(requestDto?.PagingDto);
@@ -129,6 +135,7 @@
                     t.CreationDate,
                     LastUpdateDate = (t.LastModifyDate ?? t.CreationDate) > t.PublishDate ? (t.LastModifyDate ?? t.CreationDate) : t.PublishDate,
                     t.IsFeatured,
+                    t.PodcastRequestDate,
                 }).ToListAsync();
 
                 var ids = posts.Select(t => t.Id);
@@ -158,6 +165,7 @@
                         CreationDate = posts[i].CreationDate,
                         LastUpdateDate = posts[i].LastUpdateDate,
                         IsFeatured = posts[i].IsFeatured,
+                        PodcastRequestDate = posts[i].PodcastRequestDate,
                     });
                 }
 
@@ -458,9 +466,21 @@
                         replacedFileIds.Add(post.ImageId);
                     }
 
-                    if (requestDto.RemovePodcast || podcastId is not null)
+                    // The podcast reads the post's text: an edit that changes it leaves the podcast saying something else, so it
+                    // is dropped and the podcast bot is asked for a new one first, unless this same request brings the new one.
+                    var dropPodcast = podcastId is null && post.PodcastId is not null && PodcastTextChanged(post, requestDto);
+                    if (requestDto.RemovePodcast || podcastId is not null || dropPodcast)
                     {
                         replacedFileIds.Add(post.PodcastId);
+                    }
+
+                    if (podcastId is not null)
+                    {
+                        post.PodcastRequestDate = null;
+                    }
+                    else if (dropPodcast)
+                    {
+                        post.PodcastRequestDate = DateTimeOffset.UtcNow;
                     }
 
                     post.Slug = requestDto.Slug ?? post.Slug;
@@ -468,7 +488,7 @@
                     post.Summary = requestDto.Summary ?? post.Summary;
                     post.Body = requestDto.Body ?? post.Body;
                     post.ImageId = imageId ?? post.ImageId;
-                    post.PodcastId = requestDto.RemovePodcast ? null : (podcastId ?? post.PodcastId);
+                    post.PodcastId = requestDto.RemovePodcast || dropPodcast ? null : (podcastId ?? post.PodcastId);
                     post.PublishDate = requestDto.PublishDate ?? post.PublishDate;
                     post.VisibilityType = requestDto.VisibilityType ?? post.VisibilityType;
                     post.Keywords = requestDto.Keywords ?? post.Keywords;
@@ -1332,5 +1352,14 @@ WHERE {where} (
             var slug = value.Slugify()?.Trim('-', '.', '_');
             return string.IsNullOrEmpty(slug) ? null : slug;
         }
+
+        /// <summary>
+        /// Whether an edit changes the text a podcast reads (title, summary or body). Both sides are compared cleaned, so a
+        /// post saved before sanitizing, or a field the edit doesn't send (null), never counts as changed. Internal for the tests.
+        /// </summary>
+        internal static bool PodcastTextChanged([NotNull] Post post, [NotNull] ManagePostRequestDto requestDto) =>
+            (requestDto.Title is not null && requestDto.Title != post.Title.SanitizePlainText())
+            || (requestDto.Summary is not null && requestDto.Summary != post.Summary.SanitizePlainText())
+            || (requestDto.Body is not null && requestDto.Body != post.Body.SanitizeHtml());
     }
 }
