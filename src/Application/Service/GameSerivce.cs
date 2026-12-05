@@ -131,6 +131,13 @@ namespace GamaEdtech.Application.Service
         {
             try
             {
+                // Multimedia was removed with gama-api (2026-12): nothing of it is sold any more. Its mapping stays for refunds of
+                // old charges.
+                if (requestDto.ContentType == ContentType.Multimedia)
+                {
+                    return new(OperationResult.NotValid) { Errors = [new() { Message = "This content can't be bought." }] };
+                }
+
                 var (featureCode, transactionType) = MapContentType(requestDto.ContentType);
                 var quotaResult = await subscriptionQuotaService.Value.ConsumeQuotaAsync(new() { UserId = requestDto.UserId, FeatureCode = featureCode, Amount = requestDto.QuotaAmount, IdentifierId = requestDto.IdentifierId });
                 if (quotaResult.OperationResult is not OperationResult.Succeeded)

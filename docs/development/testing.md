@@ -48,6 +48,8 @@ The `src/Test` project (`GamaEdtech.Test.csproj`) contains 2 test classes across
   photo or name adds nothing, 60-79 is Advanced) and the progress rules: quests match the score and add up to 100, the
   next level, the school's next review goal, and the practice streak (today or yesterday keeps it, a gap ends it, the
   best run, future days ignored). Pure, no database.
+- `src/Test/Application/GameServiceTests.cs` — `games/spends` refuses `ContentType.Multimedia` (removed in 2026-12) before
+  any quota or wallet work; every dependency throws if touched. Pure, no database.
 - `src/Test/TestBase.cs` — shared base class.
 
 These are **integration-style tests that require a live SQL Server database**, not isolated unit tests, despite the "UnitTest" naming:

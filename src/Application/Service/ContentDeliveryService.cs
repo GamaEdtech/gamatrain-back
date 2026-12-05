@@ -182,7 +182,7 @@ namespace GamaEdtech.Application.Service
                     return await DownloadOwnPaperAsync(requestDto, fileId);
                 }
 
-                // Multimedia and exam files were served by gama-api, which is gone; only past paper files are delivered here.
+                // Exam files were served by gama-api, which is gone; only past paper files are delivered here.
                 return new(OperationResult.NotValid) { Errors = [new() { Message = "This content can't be downloaded." }] };
             }
             catch (Exception exc)
@@ -282,13 +282,12 @@ namespace GamaEdtech.Application.Service
                 : new(OperationResult.Failed) { Errors = link.Errors };
         }
 
-        // Hardcoded, provably-correct mapping - DownloadContentType is this feature's own 3-member
+        // Hardcoded, provably-correct mapping - DownloadContentType is this feature's own small
         // enum, ContentType is the broader, unrelated enum
         // GameService.SpendPointsAsync/ContentOwnerCommission use (which also has a Test member,
         // relevant only to the unrelated games/spends endpoint).
         private static ContentType MapContentType(DownloadContentType downloadContentType) => downloadContentType switch
         {
-            _ when downloadContentType == DownloadContentType.Multimedia => ContentType.Multimedia,
             _ when downloadContentType == DownloadContentType.Exam => ContentType.Exam,
             _ => ContentType.PastPaper,
         };
