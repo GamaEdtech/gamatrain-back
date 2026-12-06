@@ -46,6 +46,13 @@ namespace GamaEdtech.Data.Dto.ExamReview
 
         /// <summary>Until when its author can change it (30 minutes after posting); only on the caller's own review.</summary>
         public DateTimeOffset? EditableUntil { get; set; }
+
+        /// <summary>Only on a save: set when the comment sent wasn't stored (the rating was): <c>notReal</c> (junk, a keyboard
+        /// mash, unrelated) or <c>notAllowed</c> (abusive).</summary>
+        public string? CommentRemovedReason { get; set; }
+
+        /// <summary>Only on a save, with <see cref="CommentRemovedReason"/>: a sentence to show the author.</summary>
+        public string? CommentHint { get; set; }
     }
 
     public sealed class SaveExamReviewRequestDto
