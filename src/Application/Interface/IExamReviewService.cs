@@ -19,12 +19,18 @@ namespace GamaEdtech.Application.Interface
 
         /// <summary>Creates or changes the caller's review, public at once. Only for someone who finished the (public) exam:
         /// <c>notParticipated</c> otherwise. It can be changed for 30 minutes after it was posted (<c>editWindowClosed</c>
-        /// after that); there is no delete. One an admin hid stays hidden.</summary>
+        /// after that); there is no delete. One an admin hid stays hidden. A fake or abusive comment (a keyboard
+        /// mash by <see cref="Common.Security.JunkText"/>, else the AI's verdict) is dropped: the rating is saved as if no comment
+        /// was given, and the answer says why (<c>CommentRemovedReason</c>, <c>CommentHint</c>).</summary>
         Task<ResultData<ExamReviewItemDto>> SaveReviewAsync([NotNull] SaveExamReviewRequestDto requestDto);
 
         Task<ResultData<ExamReviewAdminListDto>> GetAdminReviewsAsync([NotNull] ExamReviewAdminListRequestDto requestDto);
 
         /// <summary>Shows (confirm) or hides a review (an admin's moderation); hiding keeps its note for the author.</summary>
         Task<ResultData<bool>> ModerateAsync(long id, bool confirm, string? rejectionComment);
+
+        /// <summary>An admin's change to a review's comment (empty removes it; the rating and status stay), behind the caller's
+        /// step-up authenticator code. Points follow the comment, as for its author's own edit.</summary>
+        Task<ResultData<bool>> EditCommentAsync(long id, string? comment, long adminUserId, string? twoFactorCode);
     }
 }

@@ -130,6 +130,8 @@ namespace GamaEdtech.Presentation.Api.Controllers
             RejectionComment = item.RejectionComment,
             Date = item.Date,
             EditableUntil = item.EditableUntil,
+            CommentRemovedReason = item.CommentRemovedReason,
+            CommentHint = item.CommentHint,
         };
 
         private static ExamPageResponseViewModel ToViewModel(ExamPageDto page)
