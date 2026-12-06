@@ -53,6 +53,12 @@ namespace GamaEdtech.Presentation.ViewModel.ExamReview
 
         /// <summary>Until when the caller can change their own review (30 minutes after posting).</summary>
         public DateTimeOffset? EditableUntil { get; set; }
+
+        /// <summary>Only in a save's answer: the comment sent wasn't stored (the rating was), <c>notReal</c> or <c>notAllowed</c>.
+        /// The page keeps the text in the box and shows <see cref="CommentHint"/> so its author can write a real one.</summary>
+        public string? CommentRemovedReason { get; set; }
+
+        public string? CommentHint { get; set; }
     }
 
     /// <summary>An admin's decision on a review.</summary>
@@ -63,5 +69,15 @@ namespace GamaEdtech.Presentation.ViewModel.ExamReview
 
         /// <summary>Why it was hidden, for its author (at most 300 characters).</summary>
         public string? RejectionComment { get; set; }
+    }
+
+    /// <summary>An admin's new text for a review's comment.</summary>
+    public sealed class ExamReviewCommentEditRequestViewModel
+    {
+        /// <summary>The new comment (plain text, at most 1000 characters); empty removes it.</summary>
+        public string? Comment { get; set; }
+
+        /// <summary>The caller's current authenticator code (step-up).</summary>
+        public string? TwoFactorCode { get; set; }
     }
 }

@@ -1282,6 +1282,19 @@ People who took an exam rate it and may say why: `ExamReviewService`, table `Exa
   (`TransactionType.DeleteContribution`); showing it again or adding a comment back pays again at the current setting.
   `AwardedPoints` is a concurrency token, so two saves at once can't both pay (the loser gets `conflict`). Reviews posted
   before this were not paid. A failed point move is logged and leaves the review saved.
+- **Fake or abusive comments** (since 2026-12-06): a comment that isn't a real review is not stored, but the rating is.
+  First a free check (`JunkText`: no Latin word that looks like a word, e.g. "Hgfdghc", "asdasd", "...."; other scripts
+  are never judged), then the AI (`IAiService`, one word: OK / JUNK / ABUSIVE; the comment is sent as data, without the
+  author's name). A dropped comment is treated as no comment (so it earns no points), and the save answers
+  `commentRemovedReason` (`notReal` or `notAllowed`) with a `commentHint` sentence; the page keeps the text in the box and
+  shows the hint, so its author can write a real one within the edit window. If the AI fails, takes over 4 seconds or
+  answers anything else, the comment is kept after the free check alone (an admin can still hide it): a review is never
+  refused or held up because a provider is down. An unchanged comment on an edit is
+  not checked again.
+- **Admin edit of a comment** (since 2026-12-06): `PUT admin/exams/reviews/{id}/comment` with `comment` (empty removes it)
+  and `twoFactorCode`, the caller's current authenticator code (step-up, `ITwoFactorService.VerifyCodeAsync`). The rating
+  and status stay; points follow the comment as for its author's own edit. Not filtered, and logged with the admin's id.
+  The controller is delegable, so a delegate can do it only with an authenticator of their own.
 
 ## Exam participation (admin, 2026-11-18)
 
