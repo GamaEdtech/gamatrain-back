@@ -2,11 +2,12 @@ namespace GamaEdtech.Application.Interface
 {
     using GamaEdtech.Common.DataAnnotation;
     using GamaEdtech.Data.Dto.DownloadReport;
+    using GamaEdtech.Domain.Enumeration;
 
     [Injectable]
     public interface IDownloadReportService
     {
-        Task RecordAsync(PaperDownloadDetailsDto file, long gemsPaid);
+        Task RecordAsync(PaperDownloadDetailsDto file, DownloadPaymentSource paymentSource, long gemsPaid = 0);
 
         Task<DownloadReportFiltersDto> GetFiltersAsync(CancellationToken cancellationToken);
 

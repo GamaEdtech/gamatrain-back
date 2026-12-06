@@ -6,6 +6,7 @@ namespace GamaEdtech.Domain.Entity
     using GamaEdtech.Common.DataAccess.Entities;
     using GamaEdtech.Common.DataAnnotation;
     using GamaEdtech.Common.DataAnnotation.Schema;
+    using GamaEdtech.Domain.Enumeration;
 
     using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -27,6 +28,9 @@ namespace GamaEdtech.Domain.Entity
         [Required, StringLength(512)]
         public string PaperTitle { get; set; } = string.Empty;
 
+        [Column(nameof(BoardId), DataType.Int)]
+        public int? BoardId { get; set; }
+
         [Column(nameof(ClassificationId), DataType.Int)]
         public int? ClassificationId { get; set; }
 
@@ -46,6 +50,9 @@ namespace GamaEdtech.Domain.Entity
         [Required, StringLength(512)]
         public string FileName { get; set; } = string.Empty;
 
+        [Column(nameof(PaymentSource), DataType.Byte)]
+        public DownloadPaymentSource PaymentSource { get; set; }
+
         [Column(nameof(GemsPaid), DataType.Long)]
         public long GemsPaid { get; set; }
 
@@ -53,6 +60,9 @@ namespace GamaEdtech.Domain.Entity
         public DateTimeOffset CreationDate { get; set; }
 
         public void Configure([NotNull] EntityTypeBuilder<FileDownloadEvent> builder) =>
-            _ = builder.HasIndex(t => new { t.CreationDate, t.Id });
+            _ = builder.HasIndex(t => new { t.CreationDate, t.Id }).HasAnnotation("SqlServer:Include", new[]
+            {
+                nameof(PaperId), nameof(BoardId), nameof(ClassificationId), nameof(FileType), nameof(FileTypeName), nameof(PaymentSource), nameof(GemsPaid),
+            });
     }
 }

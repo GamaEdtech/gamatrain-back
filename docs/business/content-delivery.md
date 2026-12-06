@@ -258,6 +258,12 @@ path and the `catch` block. `GetContentPriceStatusResponseDto.LegacyAuthRejected
 call, before its existing `OperationResult`/`Data is null` guard, and returns `LegacyAuthRejected =
 true` straight away - nothing has been charged yet at this point, so unlike the two `GetDownloadUrlAsync`-triggered checks in this same method, no refund is needed here.
 
+## Download reporting
+
+The delivery service records a successful customer link once. It uses the final charge source after the purchase is saved, or records free or owned delivery through the same path used by exam import. A failed link is refunded and creates no event. If a link succeeds but the purchase is not saved, no Gems are reported for that event. The service records owned if ownership can be confirmed and unknown otherwise. Reporting failures are logged and the issued link is returned.
+
+Each link request counts independently, without deduplication. `FileDownloadEvents` is the source for the [admin report](../api/endpoints.md#downloadreportscontroller--admin-only). It measures link issuance and payment source. Filter choices come from the curriculum catalog, and the report retains previous event labels in the results.
+
 ## Commission accrual
 
 > Since 2026-10-21 the same ledger also holds **teacher invite earnings** (`Reason = ReferralSubscription`): a share of

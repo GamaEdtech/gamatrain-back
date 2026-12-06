@@ -152,28 +152,9 @@ namespace GamaEdtech.Application.Service
         {
             try
             {
-                if (requestDto.FileId is not long fileId)
-                {
-                    return new(OperationResult.NotValid) { Errors = [new() { Message = "The file's id is required." }] };
-                }
-
-                var file = await pastPaperDownloadService.Value.GetFileAsync(requestDto.UserId, requestDto.PaperId, fileId);
-                if (file.OperationResult is not OperationResult.Succeeded || file.Data is null)
-                {
-                    return new(file.OperationResult) { Errors = file.Errors };
-                }
-
-                var free = file.Data.Privileged || file.Data.Points == 0;
-                if (!free && requestDto.UserId > 0)
-                {
-                    var bought = await contentPurchaseService.Value.GetPurchasedVariantsAsync(requestDto.UserId, PurchasableContentType.PastPaper, requestDto.PaperId);
-                    free = bought.Data?.Contains(file.Data.Variant) == true;
-                }
-
-                // The MCP only reads files it can have for free; a paid file is bought on the website.
-                return free
-                    ? await pastPaperDownloadService.Value.GetLinkAsync(file.Data, recordAsFree: true)
-                    : new(OperationResult.Failed) { Errors = [new() { Message = "This file must be bought on Gamatrain first.", Reference = "notPaid" }] };
+                return requestDto.FileId is long fileId
+                    ? await contentDeliveryService.Value.GetAvailablePaperLinkAsync(requestDto.UserId, requestDto.PaperId, fileId)
+                    : new(OperationResult.NotValid) { Errors = [new() { Message = "The file's id is required." }] };
             }
             catch (Exception exc)
             {

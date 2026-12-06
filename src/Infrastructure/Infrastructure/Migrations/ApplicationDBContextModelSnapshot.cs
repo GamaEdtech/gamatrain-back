@@ -2688,6 +2688,10 @@ namespace GamaEdtech.Infrastructure.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
 
+                    b.Property<int?>("BoardId")
+                        .HasColumnType("int")
+                        .HasColumnName("BoardId");
+
                     b.Property<string>("Classification")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar")
@@ -2737,9 +2741,16 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("nvarchar")
                         .HasColumnName("PaperTitle");
 
+                    b.Property<byte>("PaymentSource")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("PaymentSource");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CreationDate", "Id");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("CreationDate", "Id"),
+                        new[] { "PaperId", "BoardId", "ClassificationId", "FileType", "FileTypeName", "PaymentSource", "GemsPaid" });
 
                     b.ToTable("FileDownloadEvents");
                 });

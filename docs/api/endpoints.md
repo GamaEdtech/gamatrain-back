@@ -476,6 +476,19 @@ Every paper, in gama-api's old shape. See `docs/business/past-papers.md`, "Admin
 | PUT | `{id:long}/score` | Referee score 0-5 | `PastPaperScoreRequestViewModel` | `JsonObject` (`id`, `ref_score`) |
 | PUT | `{id:long}/price-multiplier` | The paper's own price multiplier (0 or more; 0 = question paper, Word file and mark scheme free, extra files keep their type's price) | `PastPaperPriceMultiplierRequestViewModel` | `JsonObject` (`id`, `price_multiplier`) |
 
+### DownloadReportsController — Admin-only
+
+Route `api/v1/admin/download-reports`. The frontend calls it through its `/api/v2/admin` proxy.
+
+| Verb | Route | Purpose | Request model | Response model |
+|---|---|---|---|---|
+| GET | `filters` | Curriculum boards, classifications with their board IDs, file types and today's UTC date | none | `DownloadReportFiltersDto` |
+| GET | `` | Totals, file-type breakdown and a page of matching download events | `DownloadReportRequestViewModel` (query) | `DownloadReportDto` |
+| GET | `papers` | Totals and a page grouped by paper ID with download count and Gems paid | `DownloadReportRequestViewModel` (query) | `DownloadPaperReportDto` |
+| GET | `papers/{paperId}/events` | Page of matching events for one paper | `paperId` (route), `DownloadReportRequestViewModel` (query) | `DownloadPaperEventsDto` |
+
+Accepts `from` and `to` as inclusive UTC dates (`YYYY-MM-DD`), up to 366 days. One date selects that day and omitting both selects today. Optional filters are `boardId`, `classificationId` (0 means unclassified), `fileType` and `paid`. `paid=true` matches Gems and subscription quota. `paid=false` matches free files. Omit `paid` for all events, including owned files and older events with an unknown payment source. Event rows return `paymentSource`. Pagination uses `page` and `pageSize` (10, 20 or 50).
+
 ### TutorialsController — Admin-only
 `src/Presentation/Api/Areas/Admin/Controllers/TutorialsController.cs` — route `api/v1/admin/tutorials`, `[DelegablePermission]`
 (since 2026-11-17). The tutorials. Images in the content are uploaded through `EditorImages`. See

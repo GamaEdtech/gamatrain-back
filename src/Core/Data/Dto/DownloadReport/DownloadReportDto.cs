@@ -1,9 +1,11 @@
 namespace GamaEdtech.Data.Dto.DownloadReport
 {
+    using System.Text.Json.Serialization;
+
     using GamaEdtech.Domain.Enumeration;
 
     public sealed record PaperDownloadDetailsDto(long PaperId, long FileId, string? PaperTitle, PastPaperFileKind Kind, string FileName,
-        int? CurriculumPaperId, int? CurriculumResourceTypeId, int? CurriculumDocumentTypeId);
+        int? CurriculumBoardId, int? CurriculumPaperId, int? CurriculumResourceTypeId, int? CurriculumDocumentTypeId);
 
     public sealed record DownloadReportQueryDto(DateTimeOffset From, DateTimeOffset ToExclusive, int? ClassificationId,
         string? FileType, bool? Paid, int Page, int PageSize, int? BoardId = null);
@@ -31,8 +33,9 @@ namespace GamaEdtech.Data.Dto.DownloadReport
     public sealed record DownloadFileTypeTotalsDto(string FileType, string Name, long Total, long Paid, long GemsPaid);
 
     public sealed record DownloadReportRowDto(long Id, long PaperId, long FileId, string PaperTitle, int? ClassificationId,
-        string? Classification, string FileType, string FileTypeName, string FileName, long GemsPaid, DateTimeOffset DownloadedAt)
+        string? Classification, string FileType, string FileTypeName, string FileName, long GemsPaid, DateTimeOffset DownloadedAt,
+        [property: JsonConverter(typeof(JsonStringEnumConverter<DownloadPaymentSource>))] DownloadPaymentSource PaymentSource)
     {
-        public bool Paid => GemsPaid > 0;
+        public bool Paid => PaymentSource is DownloadPaymentSource.Points or DownloadPaymentSource.SubscriptionQuota;
     }
 }

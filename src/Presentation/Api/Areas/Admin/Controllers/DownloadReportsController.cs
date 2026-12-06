@@ -57,6 +57,10 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
             {
                 return Ok<T>(new(new Error { Message = "The end date is out of range." }));
             }
+            if (end.DayNumber - start.DayNumber >= 366)
+            {
+                return Ok<T>(new(new Error { Message = "Choose a range of 366 days or fewer." }));
+            }
             if (request.PageSize is not (10 or 20 or 50))
             {
                 return Ok<T>(new(new Error { Message = "Choose 10, 20, or 50 rows per page." }));

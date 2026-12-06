@@ -37,6 +37,7 @@ namespace GamaEdtech.Test.Application
         private readonly ServiceProvider serviceProvider;
         private readonly TestApplicationDBContext context;
         private readonly List<string> calls = [];
+        private readonly List<(DownloadPaymentSource Source, long Gems)> reported = [];
 
         public NativePaperDownloadTests()
         {
@@ -66,8 +67,8 @@ namespace GamaEdtech.Test.Application
 
             Assert.Equal(OperationResult.Succeeded, result.OperationResult);
             Assert.Equal(("https://private.test/q.pdf", "45830_qp_Gamatrain.com.pdf", true), (result.Data!.Url, result.Data.Name, result.Data.Spent));
-            Assert.Equal(190L, result.Data.GemsPaid);
-            Assert.Equal(["charge:Question:190", "link", "complete"], calls);
+            Assert.Equal((DownloadPaymentSource.Points, 190L), Assert.Single(reported));
+            Assert.Equal(["charge:Question:190", "link", "complete", "report"], calls);
             var commission = Assert.Single(context.Set<ContentOwnerCommission>());
             Assert.Equal((Owner, Downloader, ContentSource.Native, 190L), (commission.OwnerUserId, commission.DownloaderUserId, commission.Source, commission.Points));
         }
@@ -75,7 +76,7 @@ namespace GamaEdtech.Test.Application
         [Fact]
         public async Task ARefundedDuplicateIsDeliveredWithoutAPaidDownloadOrCommission()
         {
-            var service = Service(File(points: 190), purchaseRecorded: false);
+            var service = Service(File(points: 190), purchaseRecorded: false, alreadyOwned: true);
 
             var result = await service.DownloadContentAsync(Request(1));
 
@@ -83,7 +84,7 @@ namespace GamaEdtech.Test.Application
             Assert.NotNull(result.Data!.Url);
             Assert.False(result.Data.Spent);
             Assert.Null(result.Data.PaidBy);
-            Assert.Equal(0L, result.Data.GemsPaid);
+            Assert.Equal((DownloadPaymentSource.Owned, 0L), Assert.Single(reported));
             Assert.Empty(context.Set<ContentOwnerCommission>());
         }
 
@@ -96,6 +97,7 @@ namespace GamaEdtech.Test.Application
 
             Assert.Equal(OperationResult.Failed, result.OperationResult);
             Assert.Equal(["charge:Question:190", "link", "refund"], calls);
+            Assert.Empty(reported);
             Assert.Empty(context.Set<ContentOwnerCommission>());
         }
 
@@ -109,6 +111,7 @@ namespace GamaEdtech.Test.Application
             Assert.Equal(OperationResult.Failed, result.OperationResult);
             Assert.Equal(QuotaFailureReason.QuotaExhausted, result.Data!.Reason);
             Assert.Equal(["charge:Question:190"], calls);
+            Assert.Empty(reported);
         }
 
         [Theory]
@@ -121,7 +124,40 @@ namespace GamaEdtech.Test.Application
             var result = await service.DownloadContentAsync(Request(1));
 
             Assert.False(result.Data!.Spent);
-            Assert.Equal(["link"], calls);
+            Assert.Equal(privileged ? ["link"] : ["link", "report"], calls);
+        }
+
+        [Fact]
+        public async Task QuotaDownloadsAreReportedWithoutGems()
+        {
+            var service = Service(File(points: 190), spendSource: SpendSource.SubscriptionQuota);
+
+            var result = await service.DownloadContentAsync(Request(1));
+
+            Assert.Equal(SpendSource.SubscriptionQuota, result.Data!.PaidBy);
+            Assert.Equal((DownloadPaymentSource.SubscriptionQuota, 0L), Assert.Single(reported));
+        }
+
+        [Theory]
+        [InlineData(0, false, DownloadPaymentSource.Free)]
+        [InlineData(190, true, DownloadPaymentSource.Owned)]
+        [InlineData(190, false, DownloadPaymentSource.Unknown)]
+        public async Task ExamImportOnlyLinksAndReportsFreeOrOwnedFiles(int points, bool alreadyOwned, DownloadPaymentSource expected)
+        {
+            var service = Service(File(points), alreadyOwned: alreadyOwned);
+            var result = await service.GetAvailablePaperLinkAsync(Downloader, 45830, 1);
+
+            if (expected == DownloadPaymentSource.Unknown)
+            {
+                Assert.Equal("notPaid", Assert.Single(result.Errors!).Reference);
+                Assert.Empty(calls);
+                Assert.Empty(reported);
+                return;
+            }
+
+            Assert.Equal(OperationResult.Succeeded, result.OperationResult);
+            Assert.Equal(["link", "report"], calls);
+            Assert.Equal((expected, 0L), Assert.Single(reported));
         }
 
         public void Dispose()
@@ -147,9 +183,11 @@ namespace GamaEdtech.Test.Application
             Path = "q.pdf",
             DownloadName = "45830_qp_Gamatrain.com.pdf",
             OwnerUserId = Owner,
+            ReportDetails = new(45830, 1, "Paper", PastPaperFileKind.Question, "q.pdf", null, null, null, null),
         };
 
-        private ContentDeliveryService Service(PastPaperDownloadDto file, bool chargeWorks = true, bool linkWorks = true, bool purchaseRecorded = true) => new(
+        private ContentDeliveryService Service(PastPaperDownloadDto file, bool chargeWorks = true, bool linkWorks = true, bool purchaseRecorded = true,
+            bool alreadyOwned = false, SpendSource? spendSource = null) => new(
             new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>),
             new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
             new(() => null!),
@@ -182,7 +220,7 @@ namespace GamaEdtech.Test.Application
                     return Task.FromResult(chargeWorks
                         ? new ResultData<ContentChargeResponseDto>(OperationResult.Succeeded)
                         {
-                            Data = new() { Points = purchase.Points, Spend = new() { Spent = true, PaidBy = SpendSource.Points } },
+                            Data = new() { Points = purchase.Points, Spend = new() { Spent = true, PaidBy = spendSource ?? SpendSource.Points } },
                         }
                         : new ResultData<ContentChargeResponseDto>(OperationResult.Failed)
                         {
@@ -194,9 +232,22 @@ namespace GamaEdtech.Test.Application
                     calls.Add("complete");
                     return Task.FromResult(purchaseRecorded);
                 },
+                ["GetPurchasedVariantsAsync"] = _ => Task.FromResult(new ResultData<IReadOnlyCollection<string>>(OperationResult.Succeeded)
+                {
+                    Data = alreadyOwned ? [file.Variant] : [],
+                }),
                 ["RefundAsync"] = _ =>
                 {
                     calls.Add("refund");
+                    return Task.CompletedTask;
+                },
+            })),
+            new(() => Fake.Create<IDownloadReportService>(new()
+            {
+                ["RecordAsync"] = args =>
+                {
+                    calls.Add("report");
+                    reported.Add(((DownloadPaymentSource)args[1]!, (long)args[2]!));
                     return Task.CompletedTask;
                 },
             })));

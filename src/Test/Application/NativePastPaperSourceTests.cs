@@ -74,6 +74,7 @@ namespace GamaEdtech.Test.Application
                 new(ExamSourceFake.Create),
                 new(() => new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider()),
                 new(() => null!),
+                new(() => null!),
                 new(() => null!));
             Seed();
         }

@@ -20,6 +20,9 @@ namespace GamaEdtech.Application.Interface
         /// </summary>
         Task<ResultData<DownloadContentResponseDto>> DownloadContentAsync([NotNull] DownloadContentRequestDto requestDto);
 
+        /// <summary>Issues a link for an available or previously purchased file without charging. Used by the exam import.</summary>
+        Task<ResultData<Uri>> GetAvailablePaperLinkAsync(long userId, long paperId, long fileId);
+
         /// <summary>Which of a past paper's files the user already owns, so the paper page can show them as owned before a
         /// click. Per user: never cached.</summary>
         Task<ResultData<GetPaperOwnershipResponseDto>> GetPaperOwnershipAsync(long userId, long paperId);

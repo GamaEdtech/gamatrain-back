@@ -21,7 +21,7 @@ namespace GamaEdtech.Application.Service
 
     /// <inheritdoc cref="IPastPaperDownloadService"/>
     public sealed class PastPaperDownloadService(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor,
-        Lazy<ILogger<PastPaperDownloadService>> logger, Lazy<IFileService> fileService, Lazy<IDownloadReportService> downloadReports)
+        Lazy<ILogger<PastPaperDownloadService>> logger, Lazy<IFileService> fileService)
         : ServiceBase<PastPaperDownloadService>(unitOfWorkProvider, httpContextAccessor, logger), IPastPaperDownloadService
     {
         public async Task<ResultData<PastPaperDownloadDto>> GetFileAsync(long userId, long paperId, long fileId)
@@ -65,7 +65,7 @@ namespace GamaEdtech.Application.Service
                         Path = file.Path,
                         DownloadName = downloadName,
                         ReportDetails = privileged ? null : new(paper.Id, file.Id, paper.Title, kind, downloadName,
-                            paper.CurriculumPaperId, paper.CurriculumResourceTypeId, file.CurriculumDocumentTypeId),
+                            paper.CurriculumBoardId, paper.CurriculumPaperId, paper.CurriculumResourceTypeId, file.CurriculumDocumentTypeId),
                         OwnerUserId = paper.OwnerUserId,
                     },
                 };
@@ -77,7 +77,7 @@ namespace GamaEdtech.Application.Service
             }
         }
 
-        public async Task<ResultData<Uri>> GetLinkAsync(PastPaperDownloadDto file, bool recordAsFree = false)
+        public async Task<ResultData<Uri>> GetLinkAsync(PastPaperDownloadDto file)
         {
             ArgumentNullException.ThrowIfNull(file);
             try
@@ -91,10 +91,6 @@ namespace GamaEdtech.Application.Service
                 if (!file.Privileged)
                 {
                     await CountDownloadAsync(file.PaperId);
-                    if (recordAsFree && file.ReportDetails is { } reportDetails)
-                    {
-                        await downloadReports.Value.RecordAsync(reportDetails, gemsPaid: 0);
-                    }
                 }
 
                 return new(OperationResult.Succeeded) { Data = url };
