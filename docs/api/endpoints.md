@@ -312,6 +312,25 @@ Also served: `GET /.well-known/oauth-protected-resource/mcp` (RFC 9728 protected
 | PUT | `settings` | Turn the caller's own weekly report on or off | User | query: `subscribed` | `bool` |
 | GET | `unsubscribe` | One-click unsubscribe, the link every report carries; the token is the credential (Data Protection, purpose `WeeklyReportUnsubscribe`), never expires. Stops only the report, not nudges | Anonymous | query: `userId`, `token` | `bool` |
 
+### PracticeController
+`src/Presentation/Api/Controllers/PracticeController.cs` — route `api/v1/practice` (2026-12-07). The daily practice game on the
+exam question bank; see `docs/business/practice-game.md`. Not linked from the website yet. Answers are checked here: a round's
+questions never carry their answer.
+
+| Verb | Route | Purpose | Auth | Request model | Response model |
+|---|---|---|---|---|---|
+| GET | `me` | The caller's XP, level, streak, freezes, today's progress, last 7 days, badges, theme, goal, reminders and last selection; an empty profile for someone who never played (no row is made) | User | none | `PracticeProfileDto` |
+| GET | `catalog` | What can be played, with playable-question counts: boards; with `boardId` its qualifications; with both its syllabi | User | query: `boardId`, `qualificationId` | `IReadOnlyList<PracticeCatalogItemDto>` |
+| POST | `rounds` | Start a round of up to 10 questions (review + fresh, bosses last), without answers. `NotFound` when the level has no playable question | User | `PracticeRoundRequestViewModel` (body): `boardId`, `qualificationId`, `syllabusId`, `timeZone` (IANA id) | `PracticeRoundDto` |
+| POST | `rounds/{id}/answers` | Answer one question: right or wrong, the right option, the explanation, XP, combo, level, today's progress and streak. `NotValid` for a closed/foreign round, a question not in it or a choice outside 1-4; `Duplicate` for a second answer | User | `PracticeAnswerRequestViewModel` (body): `questionId`, `choice` (1-4), `seconds` | `PracticeAnswerResultDto` |
+| POST | `rounds/{id}/finish` | End the round: summary, perfect-round bonus, new badges. A second call changes nothing | User | none | `PracticeRoundSummaryDto` |
+| GET | `themes` | Every theme, whether it is unlocked, owned, included in the caller's plan and equipped | User | none | `IReadOnlyList<PracticeThemeDto>` |
+| POST | `themes/{code}/purchase` | Buy a premium theme once through `IContentPurchaseService` (quota, then points); owned costs nothing. A refused charge returns its errors | User | none | `PracticeThemeDto` |
+| PUT | `themes/{code}/equip` | Wear an unlocked theme | User | none | `bool` |
+| PUT | `settings` | Reminder opt-in, daily goal (5/10/15) and time zone; only what is sent changes | User | `PracticeSettingsRequestViewModel` (body): `reminders`, `goalMinutes`, `timeZone` | `PracticeProfileDto` |
+| GET | `leaderboard` | This week's top 20 by XP (first name + last initial) and the caller's rank | User | none | `PracticeLeaderboardDto` |
+| GET | `unsubscribe` | The reminder email's stop link; the token is the credential (purpose `PracticeReminderUnsubscribe`), never expires | Anonymous | query: `userId`, `token` | `bool` |
+
 ### PastPapersController
 `src/Presentation/Api/Controllers/PastPapersController.cs` — per-action `[Permission(policy: null)]` (User). A teacher's own
 past papers, answered in gama-api's old shape (`data` as gama-api sent it). Per user, so `Cache-Control: private,no-store`. See
@@ -687,6 +706,17 @@ See `docs/business/tutorials.md`, "Topic matching".
 | GET | `status` | Whether this server may send it (`enabledOnServer`, the `WeeklyReport:Enabled` config) and whether an admin paused it (`paused`) | none | `WeeklyReportStatusResponseViewModel` |
 | PUT | `status` | Pause or resume the weekly report for everyone, from the next run; no deploy | query: `paused` | `bool` |
 | GET | `preview` | One user's email for a week (default last week) exactly as the job would send it, whether it would be sent and why not (`notSentReason`) | `WeeklyReportPreviewRequestViewModel` (query: `userId`, `weekOf`) | `WeeklyReportPreviewResponseViewModel` |
+
+### PracticeController — Admin-only
+`src/Presentation/Api/Areas/Admin/Controllers/PracticeController.cs` — route `api/v1/admin/practice` (2026-12-07). Admin role, not
+delegable. See `docs/business/practice-game.md`, "Admin statistics".
+
+| Verb | Route | Purpose | Request model | Response model |
+|---|---|---|---|---|
+| GET | `stats` | Players, activity per day, retention, streaks, reminders, themes, subjects and hardest questions over the window | query: `days` (7-90, default 30) | `PracticeStatsDto` |
+| GET | `reminders/status` | Whether this server may send reminders (`PracticeReminders:Enabled`) and whether an admin paused them | none | `PracticeReminderStatusDto` |
+| PUT | `reminders/status` | Pause or resume the reminder email for everyone, from the next hourly run | query: `paused` | `bool` |
+| GET | `reminders/preview` | The reminder a player would get today, built as the job would (`kind` empty when none is due today); sends nothing | query: `userId` | `PracticeReminderEmailDto` |
 
 ### PaymentsController — Admin-only
 `src/Presentation/Api/Areas/Admin/Controllers/PaymentsController.cs` — route `api/v1/admin/payments`

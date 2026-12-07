@@ -53,6 +53,9 @@ namespace GamaEdtech.Domain.Enumeration
         [Display]
         public static readonly TransactionType AnalyzeExam = new(nameof(AnalyzeExam), 15);
 
+        [Display]
+        public static readonly TransactionType BuyPracticeTheme = new(nameof(BuyPracticeTheme), 16);
+
         public TransactionType()
         {
         }

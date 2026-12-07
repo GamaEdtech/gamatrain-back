@@ -259,6 +259,7 @@ namespace GamaEdtech.Application.Service
             _ when contentType == ContentType.Multimedia => (FeatureCodes.MultimediaDownload, TransactionType.DownloadMultimedia),
             _ when contentType == ContentType.Exam => (FeatureCodes.ExamDownload, TransactionType.DownloadExam),
             _ when contentType == ContentType.ExamAnalysis => (FeatureCodes.ExamAnalysis, TransactionType.AnalyzeExam),
+            _ when contentType == ContentType.PracticeTheme => (FeatureCodes.PracticeTheme, TransactionType.BuyPracticeTheme),
             _ => (FeatureCodes.TestDownload, TransactionType.DownloadTest),
         };
 

@@ -58,6 +58,12 @@ namespace GamaEdtech.Data.Dto.ApplicationSettings
         /// general settings form, so saving other settings can't change it. See docs/business/notifications.md, "Weekly report".
         /// </summary>
         public bool? WeeklyReportPaused { get; set; }
+
+        /// <summary>
+        /// True while an admin has paused the practice reminder email for everyone; null means it runs. Written only through
+        /// <c>admin/practice/reminders/status</c>, never by the general settings form. See docs/business/practice-game.md.
+        /// </summary>
+        public bool? PracticeRemindersPaused { get; set; }
         public const long DefaultExamAnalysisPoints = 100;
 
         // Checkout recovery offer (2026-10-19): the first-payment discount and how many days the emailed link stays

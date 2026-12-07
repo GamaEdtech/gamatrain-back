@@ -51,6 +51,10 @@ If `ASPNETCORE_ENVIRONMENT` is unset, `Host.cs:41` falls back to `"Production"` 
   `appsettings.Production.json` sets it to `true`, so sandbox/staging never email real users), `MaxSendsPerRun` (default
   500 per hourly run), `TestRecipients` (user ids; when set, the job sends only to them, for QA on sandbox with `Enabled`
   on), `SiteUrl` (the frontend origin the email links to). See `docs/business/notifications.md`, "Weekly report".
+- `PracticeReminders` (2026-12-07) — the practice game's evening reminder: `Enabled` (**false** in the tracked file and in
+  code, like `WeeklyReport`: only production's own settings turn it on), `MaxSendsPerRun` (default 500 per hourly run),
+  `TestRecipients` (user ids; when set, only they get it), `SiteUrl` (the frontend origin the email links to). Uses
+  `Notifications:UnsubscribeBaseUrl` for the stop link. See `docs/business/practice-game.md`, "Reminder email".
 - `ContentReports` (2026-11-26) — `SiteUrl`: the frontend origin the "your report was closed" email links to. Optional;
   without it the production site. Not in the tracked file. See `docs/business/support-and-social.md`, "Content reports".
 - `UserActivity` (2026-11-15) — `RetentionDays` (default 365): how long reads and podcast listens are kept before the daily

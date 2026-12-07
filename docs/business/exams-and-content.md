@@ -1366,6 +1366,10 @@ Past paper files bought on gama-api are copied in as `PurchasableContentType.Pas
 (2026-11-15, see `docs/business/past-papers.md`, "Purchases made on gama-api"); nothing reads them until past papers move
 off the proxy.
 
+Premium practice-game themes are `PurchasableContentType.PracticeTheme` rows (`ContentId` = the theme's fixed id, empty
+`Variant`), charged with spend `ContentType.PracticeTheme` (feature `PracticeTheme`, then points); see
+`docs/business/practice-game.md`, "Themes".
+
 ## Paid exam analysis (2026-10-25)
 
 `POST exams/{id}/analysis` (on `ExamsController`, next to the export) generates a one-time AI analysis for the authenticated student's completed exam. The
