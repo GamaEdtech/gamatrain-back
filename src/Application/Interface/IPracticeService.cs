@@ -72,7 +72,7 @@ namespace GamaEdtech.Application.Interface
         Task<ResultData<PracticeScenarioListDto>> GetScenariosAsync(Status? status, int? syllabusId, bool feedback, int page, int size);
 
         /// <summary>GAMA-board questions that could get a scenario and have none (never a boss), for a writer.</summary>
-        Task<ResultData<IReadOnlyList<PracticeScenarioCandidateDto>>> GetScenarioCandidatesAsync(int? syllabusId, int take);
+        Task<ResultData<IReadOnlyList<PracticeScenarioCandidateDto>>> GetScenarioCandidatesAsync(int? syllabusId, long? afterId, int take);
 
         /// <summary>Creates or rewrites a question's scenario; it waits for review unless <c>Confirm</c> is set.</summary>
         Task<ResultData<bool>> SaveScenarioAsync(PracticeScenarioSaveRequestDto requestDto);

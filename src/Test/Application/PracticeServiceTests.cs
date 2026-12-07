@@ -413,8 +413,10 @@ namespace GamaEdtech.Test.Application
         {
             var service = Service();
             _ = await service.SaveScenarioAsync(new() { UserId = Ben, QuestionId = 1, Mission = "Open the door.", Target = "door", Item = "key", Confirm = false });
-            var candidates = (await service.GetScenarioCandidatesAsync(null, 50)).Data!;
+            var candidates = (await service.GetScenarioCandidatesAsync(null, null, 50)).Data!;
             Assert.Equal(11, candidates.Count);
+            var after = (await service.GetScenarioCandidatesAsync(null, candidates[4].QuestionId, 50)).Data!;
+            Assert.Equal(candidates.Skip(5).Select(t => t.QuestionId), after.Select(t => t.QuestionId));
             Assert.DoesNotContain(candidates, t => t.QuestionId is 1 or 60);
             Assert.Equal(4, candidates[0].Options.Count);
 

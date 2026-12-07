@@ -111,6 +111,12 @@ live list). For each one the reviewer can:
   `Low`/`Normal`/`High`, smart enum `PracticeScenarioPriority`). The status doesn't change: it keeps playing. An empty
   comment clears it.
 
+The AI writer runs outside this backend, as a service account with the `PracticeScenarios` endpoint grants, and only
+through this API. It writes for a question only when its options are short things (an option over 60 characters is a
+statement, not something to carry, and "which statement is correct" / "how many of the following" questions are left
+out), skips what it can't honestly tell as a story, and never asks about a skipped question again: skipped questions
+just stay answer blocks. Because they never get a scenario, it pages through `candidates` with `afterId`.
+
 Commented scenarios form the **rewrite queue** (`GET ?feedback=true`): highest priority first, then the oldest comment.
 The writer reads it before the candidates and rewrites each one from its comment; saving the rewrite (`PUT`) clears the
 comment, so it leaves the queue. A comment can be left on any scenario, a taken-off one included, so a rejected story can

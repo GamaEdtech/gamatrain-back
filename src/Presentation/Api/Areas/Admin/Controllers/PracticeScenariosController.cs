@@ -34,10 +34,11 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
         public Task<IActionResult<PracticeScenarioListDto>> GetList([FromQuery] string? status, [FromQuery] int? syllabusId, [FromQuery] bool feedback = false, [FromQuery] int page = 1, [FromQuery] int size = 20)
             => RunAsync(() => practiceService.Value.GetScenariosAsync(status.TryGetFromNameOrValue<Status, byte>(out var parsed) ? parsed : null, syllabusId, feedback, page, size));
 
-        /// <summary>GAMA-board questions without a scenario that could get one (never a boss), oldest first, without their answers.</summary>
+        /// <summary>GAMA-board questions without a scenario that could get one (never a boss), oldest first, without their answers.
+        /// <c>afterId</c> starts after that question id, so a writer that skips questions can page on.</summary>
         [HttpGet("candidates"), Produces<ApiResponse<IReadOnlyList<PracticeScenarioCandidateDto>>>()]
-        public Task<IActionResult<IReadOnlyList<PracticeScenarioCandidateDto>>> GetCandidates([FromQuery] int? syllabusId, [FromQuery] int take = 20)
-            => RunAsync(() => practiceService.Value.GetScenarioCandidatesAsync(syllabusId, take));
+        public Task<IActionResult<IReadOnlyList<PracticeScenarioCandidateDto>>> GetCandidates([FromQuery] int? syllabusId, [FromQuery] long? afterId, [FromQuery] int take = 20)
+            => RunAsync(() => practiceService.Value.GetScenarioCandidatesAsync(syllabusId, afterId, take));
 
         /// <summary>Creates or rewrites a question's scenario. Played at once unless <c>confirm</c> is false (then it waits for
         /// review). A rewrite clears the reviewer's comment.</summary>

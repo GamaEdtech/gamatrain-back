@@ -86,7 +86,7 @@ namespace GamaEdtech.Application.Service
             }
         }
 
-        public async Task<ResultData<IReadOnlyList<PracticeScenarioCandidateDto>>> GetScenarioCandidatesAsync(int? syllabusId, int take)
+        public async Task<ResultData<IReadOnlyList<PracticeScenarioCandidateDto>>> GetScenarioCandidatesAsync(int? syllabusId, long? afterId, int take)
         {
             try
             {
@@ -102,6 +102,12 @@ namespace GamaEdtech.Application.Service
                 if (syllabusId is int subject)
                 {
                     query = query.Where(t => t.CurriculumSyllabusId == subject);
+                }
+
+                // A cursor, for a writer that skips questions: they never get a scenario, so without it they'd fill every page.
+                if (afterId is long after)
+                {
+                    query = query.Where(t => t.Id > after);
                 }
 
                 // A boss question plays as a card whatever it has, so it never needs a scenario. The rule is in code, so a few
