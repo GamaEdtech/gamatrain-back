@@ -105,6 +105,12 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **Practice game (2026-12-07).** A daily 5-minute practice game on the exam question bank (`api/v1/practice`): rounds of 10
+  playable questions (review of past mistakes + fresh, boss questions last), answers checked on the server, game XP and
+  levels separate from points, daily goal + streak with freezes, badges, weekly leaderboard, themes (premium ones are
+  pay-once content through `IContentPurchaseService`, free with any active plan), an opt-in evening reminder email
+  (**off unless `PracticeReminders:Enabled`**) and admin statistics (`api/v1/admin/practice/stats`). Five new tables
+  (migration `AddPracticeGame`). The frontend page isn't linked from anywhere yet. See `docs/business/practice-game.md`.
 - **Multimedia and Q&A removed (2026-12-05).** Both ran only on gama-api; the website dropped their pages (old links 301 to
   the search). Here: `DownloadContentType.Multimedia` is gone, `games/spends` refuses `ContentType.Multimedia`, new content
   reports of multimedia or Q&A are refused (old ones stay readable), and the support AI's handbook no longer mentions them.

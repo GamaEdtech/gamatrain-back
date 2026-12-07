@@ -270,7 +270,7 @@ Non-negotiable build hygiene: `TreatWarningsAsErrors` + full analyzer set is on 
 - **To give a non-admin one admin job, grant endpoint permissions, don't add a role.** (Since 2026-11-09.)
   `admin/identities/{userId}/permissions` stores `"Permission"` claims, one per endpoint, checked by
   `PermissionAuthorization.IsAuthorized`, and a claim only opens an endpoint marked `[DelegablePermission]` (today the
-  Admin `PostsController`, `LocationsController`, `PastPapersController`, `TutorialsController`, `TopicMatchesController`, `ExamsController` and `ExamQuestionsController`). Never mark an endpoint that manages users, roles, tokens, passwords, 2FA, money or settings
+  Admin `PostsController`, `LocationsController`, `PastPapersController`, `TutorialsController`, `TopicMatchesController`, `ExamsController`, `ExamQuestionsController` and `PracticeScenariosController`). Never mark an endpoint that manages users, roles, tokens, passwords, 2FA, money or settings
   delegable: the permissions endpoint can set roles and the token endpoints sign in as anyone, so one such grant is a
   full takeover. Bearer-token sessions get them only through `IdentityService.BuildUserClaimsAsync`,
   so a new token/claims path must load them too, or grants silently do nothing (they did until 2026-11-09). The admin
@@ -359,6 +359,13 @@ Non-negotiable build hygiene: `TreatWarningsAsErrors` + full analyzer set is on 
   Don't go back to resolving links into id lists and `OR`ed `EXISTS` in a list query: that took 75 s per count on production.
   Write links and content topics through the context: one written with raw SQL or `ExecuteUpdate` is missing from lists
   until the nightly job. See `docs/business/curriculum.md`, "Linked lists".
+
+- **The practice game checks answers on the server, and its theme ids are permanent.** (Since 2026-12-07; see
+  `docs/business/practice-game.md`.) A round's questions never carry `TrueAnswer`/`AnswerFull`; the client sends only a
+  choice and seconds, never XP or a score, and each question is answered once per round (unique index). Game XP is not
+  points: never let it be spent or bought. `PracticeRules.Themes` ids are what a theme purchase records
+  (`ContentPurchases.ContentId`): never renumber or reuse one. The reminder email is opt-in per player and
+  `PracticeReminders:Enabled` defaults to false, like `WeeklyReport:Enabled`; don't flip that default.
 
 ## Living documentation — this is a hard requirement, not a suggestion
 
