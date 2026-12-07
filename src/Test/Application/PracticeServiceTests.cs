@@ -8,6 +8,7 @@ namespace GamaEdtech.Test.Application
     using GamaEdtech.Common.DataAccess.Repositories;
     using GamaEdtech.Common.DataAccess.UnitOfWork;
     using GamaEdtech.Data.Dto.Email;
+    using GamaEdtech.Data.Dto.Practice;
     using GamaEdtech.Data.Dto.File;
     using GamaEdtech.Domain.Entity;
     using GamaEdtech.Domain.Entity.Curriculum;
@@ -367,6 +368,53 @@ namespace GamaEdtech.Test.Application
             });
             _ = await context.SaveChangesAsync();
             context.ChangeTracker.Clear();
+        }
+
+        [Fact]
+        public async Task AScenarioPlaysOnlyOnceConfirmed()
+        {
+            var service = Service();
+            var save = new PracticeScenarioSaveRequestDto { UserId = Ben, QuestionId = 1, Mission = "The reactor overheats! Which coolant?", Target = "reactor", Item = "canister", Success = "Stable." };
+            Assert.True((await service.SaveScenarioAsync(save)).Data);
+            context.ChangeTracker.Clear(); // a request of its own, as on the server
+
+            // Waiting for review: the question still plays as blocks.
+            var round = (await service.StartRoundAsync(new() { UserId = Ana, SyllabusId = 100 })).Data!;
+            Assert.All(round.Questions, t => Assert.Null(t.Scenario));
+
+            var reviewed = await service.ReviewScenarioAsync(1, approve: true, Ben);
+            Assert.True(reviewed.Data, string.Join(";", reviewed.Errors?.Select(e => e.Message) ?? []));
+            var next = (await service.StartRoundAsync(new() { UserId = Ben, SyllabusId = 100 })).Data!;
+            var played = Assert.Single(next.Questions, t => t.Scenario is not null);
+            Assert.Equal(1, played.Id);
+            Assert.Equal("reactor", played.Scenario!.Target);
+            Assert.Equal("canister", played.Scenario.Item);
+        }
+
+        [Fact]
+        public async Task AScenarioNeedsAKnownTargetAndItem()
+        {
+            var service = Service();
+            var bad = await service.SaveScenarioAsync(new() { UserId = Ben, QuestionId = 1, Mission = "Go!", Target = "spaceship", Item = "canister" });
+            Assert.Equal(OperationResult.NotValid, bad.OperationResult);
+
+            var missing = await service.SaveScenarioAsync(new() { UserId = Ben, QuestionId = 999, Mission = "Go!", Target = "door", Item = "key" });
+            Assert.Equal(OperationResult.NotFound, missing.OperationResult);
+        }
+
+        [Fact]
+        public async Task CandidatesAreGamaQuestionsWithoutAScenario()
+        {
+            var service = Service();
+            _ = await service.SaveScenarioAsync(new() { UserId = Ben, QuestionId = 1, Mission = "Open the door.", Target = "door", Item = "key" });
+            var candidates = (await service.GetScenarioCandidatesAsync(null, 50)).Data!;
+            Assert.Equal(11, candidates.Count);
+            Assert.DoesNotContain(candidates, t => t.QuestionId is 1 or 60);
+            Assert.Equal(4, candidates[0].Options.Count);
+
+            var review = (await service.GetScenariosAsync(Status.Review, null, 1, 20)).Data!;
+            Assert.Equal(1, review.Total);
+            Assert.Equal("Review", review.Items[0].Status);
         }
 
         private PracticeService Service()

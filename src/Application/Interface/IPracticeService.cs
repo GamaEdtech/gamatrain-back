@@ -5,6 +5,7 @@ namespace GamaEdtech.Application.Interface
     using GamaEdtech.Common.Data;
     using GamaEdtech.Common.DataAnnotation;
     using GamaEdtech.Data.Dto.Practice;
+    using GamaEdtech.Domain.Enumeration;
 
     /// <summary>
     /// The practice game: rounds of published four-choice questions from the question bank, answers checked here, XP,
@@ -65,5 +66,19 @@ namespace GamaEdtech.Application.Interface
 
         /// <summary>The admin's numbers for the last <paramref name="days"/> days (7 to 90).</summary>
         Task<ResultData<PracticeStatsDto>> GetStatsAsync(int days);
+
+        /// <summary>Scenarios for review, newest first, optionally by status and subject.</summary>
+        Task<ResultData<PracticeScenarioListDto>> GetScenariosAsync(Status? status, int? syllabusId, int page, int size);
+
+        /// <summary>GAMA-board questions that could get a scenario and have none (never a boss), for a writer.</summary>
+        Task<ResultData<IReadOnlyList<PracticeScenarioCandidateDto>>> GetScenarioCandidatesAsync(int? syllabusId, int take);
+
+        /// <summary>Creates or rewrites a question's scenario; it waits for review unless <c>Confirm</c> is set.</summary>
+        Task<ResultData<bool>> SaveScenarioAsync(PracticeScenarioSaveRequestDto requestDto);
+
+        /// <summary>Confirms (played from the next round) or rejects a scenario.</summary>
+        Task<ResultData<bool>> ReviewScenarioAsync(long questionId, bool approve, long userId);
+
+        Task<ResultData<bool>> DeleteScenarioAsync(long questionId);
     }
 }

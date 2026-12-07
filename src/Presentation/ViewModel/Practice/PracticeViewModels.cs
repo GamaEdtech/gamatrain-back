@@ -43,4 +43,27 @@ namespace GamaEdtech.Presentation.ViewModel.Practice
         [StringLength(64)]
         public string? TimeZone { get; set; }
     }
+
+    /// <summary><c>PUT admin/practicescenarios/{questionId}</c>: a question's mission. Plain text; target and item from the
+    /// game's lists.</summary>
+    public sealed class PracticeScenarioSaveViewModel
+    {
+        [Required]
+        [StringLength(400)]
+        public string? Mission { get; set; }
+
+        [Required]
+        [StringLength(20)]
+        public string? Target { get; set; }
+
+        [Required]
+        [StringLength(20)]
+        public string? Item { get; set; }
+
+        [StringLength(200)]
+        public string? Success { get; set; }
+
+        /// <summary>Save it confirmed (played at once) instead of for review.</summary>
+        public bool Confirm { get; set; }
+    }
 }

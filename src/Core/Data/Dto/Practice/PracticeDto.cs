@@ -155,6 +155,10 @@ namespace GamaEdtech.Data.Dto.Practice
         /// <summary>One the player got wrong before, back for another try.</summary>
         public bool IsReview { get; set; }
 
+        /// <summary>The question told as a mission, when it has a confirmed scenario and isn't a boss; otherwise null and
+        /// the question plays as answer blocks.</summary>
+        public PracticeScenarioDto? Scenario { get; set; }
+
         public string? SyllabusTitle { get; set; }
     }
 
@@ -335,5 +339,78 @@ namespace GamaEdtech.Data.Dto.Practice
         public bool EnabledOnServer { get; set; }
 
         public bool Paused { get; set; }
+    }
+
+    /// <summary>A question's mission, as the game plays it.</summary>
+    public sealed class PracticeScenarioDto
+    {
+        public string Mission { get; set; } = string.Empty;
+
+        public string Target { get; set; } = string.Empty;
+
+        public string Item { get; set; } = string.Empty;
+
+        public string? Success { get; set; }
+    }
+
+    /// <summary>A scenario as the review list shows it, with its question.</summary>
+    public sealed class PracticeScenarioAdminDto
+    {
+        public long QuestionId { get; set; }
+
+        public string? QuestionText { get; set; }
+
+        public IReadOnlyList<string?> Options { get; set; } = [];
+
+        public string? SyllabusTitle { get; set; }
+
+        public string Status { get; set; } = string.Empty;
+
+        public string Mission { get; set; } = string.Empty;
+
+        public string Target { get; set; } = string.Empty;
+
+        public string Item { get; set; } = string.Empty;
+
+        public string? Success { get; set; }
+
+        public DateTimeOffset CreationDate { get; set; }
+    }
+
+    public sealed class PracticeScenarioListDto
+    {
+        public IReadOnlyList<PracticeScenarioAdminDto> Items { get; set; } = [];
+
+        public int Total { get; set; }
+    }
+
+    /// <summary>A question that can get a scenario and has none: what a writer needs, never the answer.</summary>
+    public sealed class PracticeScenarioCandidateDto
+    {
+        public long QuestionId { get; set; }
+
+        public string? Text { get; set; }
+
+        public IReadOnlyList<string?> Options { get; set; } = [];
+
+        public string? SyllabusTitle { get; set; }
+    }
+
+    public sealed class PracticeScenarioSaveRequestDto
+    {
+        public required long UserId { get; set; }
+
+        public required long QuestionId { get; set; }
+
+        public string? Mission { get; set; }
+
+        public string? Target { get; set; }
+
+        public string? Item { get; set; }
+
+        public string? Success { get; set; }
+
+        /// <summary>Save as confirmed (played at once) instead of waiting for review.</summary>
+        public bool Confirm { get; set; }
     }
 }

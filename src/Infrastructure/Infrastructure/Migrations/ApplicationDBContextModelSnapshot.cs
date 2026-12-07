@@ -4481,6 +4481,74 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.ToTable("PracticeRounds");
                 });
 
+            modelBuilder.Entity("GamaEdtech.Domain.Entity.PracticeScenario", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("Id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("CreationDate")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("CreationDate");
+
+                    b.Property<long>("CreationUserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("CreationUserId");
+
+                    b.Property<string>("Item")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar")
+                        .HasColumnName("Item");
+
+                    b.Property<string>("Mission")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar")
+                        .HasColumnName("Mission");
+
+                    b.Property<long>("QuestionId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("QuestionId");
+
+                    b.Property<DateTimeOffset?>("ReviewDate")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("ReviewDate");
+
+                    b.Property<long?>("ReviewUserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("ReviewUserId");
+
+                    b.Property<byte>("Status")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("Status");
+
+                    b.Property<string>("Success")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar")
+                        .HasColumnName("Success");
+
+                    b.Property<string>("Target")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar")
+                        .HasColumnName("Target");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreationUserId");
+
+                    b.HasIndex("QuestionId")
+                        .IsUnique();
+
+                    b.HasIndex("Status", "CreationDate");
+
+                    b.ToTable("PracticeScenarios");
+                });
+
             modelBuilder.Entity("GamaEdtech.Domain.Entity.Reaction", b =>
                 {
                     b.Property<long>("Id")
@@ -7145,6 +7213,23 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("GamaEdtech.Domain.Entity.PracticeScenario", b =>
+                {
+                    b.HasOne("GamaEdtech.Domain.Entity.Identity.ApplicationUser", "CreationUser")
+                        .WithMany()
+                        .HasForeignKey("CreationUserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("GamaEdtech.Domain.Entity.ExamQuestion", null)
+                        .WithMany()
+                        .HasForeignKey("QuestionId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("CreationUser");
                 });
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.Reaction", b =>

@@ -89,4 +89,19 @@
   <data name="NotAPracticePlayer" xml:space="preserve">
     <value>This user has not played the practice game yet.</value>
   </data>
+  <data name="PracticeScenarioMissionInvalid" xml:space="preserve">
+    <value>Write the mission in 1 to 400 characters.</value>
+  </data>
+  <data name="PracticeScenarioKindInvalid" xml:space="preserve">
+    <value>Choose a target and an item from the game's lists.</value>
+  </data>
+  <data name="PracticeScenarioSuccessTooLong" xml:space="preserve">
+    <value>The success line can be at most 200 characters.</value>
+  </data>
+  <data name="PracticeScenarioNotFound" xml:space="preserve">
+    <value>This question has no scenario.</value>
+  </data>
+  <data name="PracticeQuestionNotFound" xml:space="preserve">
+    <value>This question can't be played in the game.</value>
+  </data>
 </root>

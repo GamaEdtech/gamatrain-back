@@ -1,0 +1,210 @@
+namespace GamaEdtech.Application.Service
+{
+    using System;
+    using System.Diagnostics.CodeAnalysis;
+
+    using GamaEdtech.Common.Core;
+    using GamaEdtech.Common.Data;
+    using GamaEdtech.Common.DataAccess.UnitOfWork;
+    using GamaEdtech.Data.Dto.Practice;
+    using GamaEdtech.Domain.Entity;
+    using GamaEdtech.Domain.Enumeration;
+
+    using Microsoft.EntityFrameworkCore;
+
+    using static GamaEdtech.Common.Core.Constants;
+
+    /// <summary>
+    /// Scenarios: a question told as a mission. Written by people or by the AI writer (which saves them for review), played
+    /// only once confirmed, and never needed: a question without one plays as answer blocks. See
+    /// docs/business/practice-game.md, "Scenarios".
+    /// </summary>
+    public sealed partial class PracticeService
+    {
+        private const int MaxScenarioPage = 100;
+
+        public async Task<ResultData<PracticeScenarioListDto>> GetScenariosAsync(Status? status, int? syllabusId, int page, int size)
+        {
+            try
+            {
+                size = Math.Clamp(size, 1, MaxScenarioPage);
+                page = Math.Max(page, 1);
+                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+                var query = from scenario in uow.GetRepository<PracticeScenario>().GetManyQueryable()
+                            join question in uow.GetRepository<ExamQuestion>().GetManyQueryable() on scenario.QuestionId equals question.Id
+                            select new { scenario, question };
+                if (status is not null)
+                {
+                    query = query.Where(t => t.scenario.Status == status);
+                }
+
+                if (syllabusId is int subject)
+                {
+                    query = query.Where(t => t.question.CurriculumSyllabusId == subject);
+                }
+
+                var total = await query.CountAsync();
+                var rows = await query.OrderByDescending(t => t.scenario.CreationDate).ThenByDescending(t => t.scenario.Id)
+                    .Skip((page - 1) * size).Take(size).ToListAsync();
+                var titles = await TitlesAsync(uow, rows.Select(t => t.question.CurriculumSyllabusId));
+                return new(OperationResult.Succeeded)
+                {
+                    Data = new()
+                    {
+                        Total = total,
+                        Items = [.. rows.Select(t => new PracticeScenarioAdminDto
+                        {
+                            QuestionId = t.question.Id,
+                            QuestionText = ExamQuestionText.SplitTitle(t.question.Question).Question,
+                            Options = [t.question.AnswerA, t.question.AnswerB, t.question.AnswerC, t.question.AnswerD],
+                            SyllabusTitle = t.question.CurriculumSyllabusId is int s ? titles.GetValueOrDefault(s) : null,
+                            Status = t.scenario.Status.Name,
+                            Mission = t.scenario.Mission,
+                            Target = t.scenario.Target,
+                            Item = t.scenario.Item,
+                            Success = t.scenario.Success,
+                            CreationDate = t.scenario.CreationDate,
+                        })],
+                    },
+                };
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message },] };
+            }
+        }
+
+        public async Task<ResultData<IReadOnlyList<PracticeScenarioCandidateDto>>> GetScenarioCandidatesAsync(int? syllabusId, int take)
+        {
+            try
+            {
+                take = Math.Clamp(take, 1, MaxScenarioPage);
+                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+                if (await GamaBoardIdAsync(uow) is not int boardId)
+                {
+                    return new(OperationResult.Succeeded) { Data = [] };
+                }
+
+                var scenarios = uow.GetRepository<PracticeScenario>().GetManyQueryable().Select(t => t.QuestionId);
+                var query = Playable(uow).Where(t => t.CurriculumBoardId == boardId && !scenarios.Contains(t.Id));
+                if (syllabusId is int subject)
+                {
+                    query = query.Where(t => t.CurriculumSyllabusId == subject);
+                }
+
+                // A boss question plays as a card whatever it has, so it never needs a scenario. The rule is in code, so a few
+                // more rows are read than asked for.
+                var rows = await query.OrderBy(t => t.Id).Take(take * 3).ToListAsync();
+                var picked = rows.Where(t => !IsBoss(t)).Take(take).ToList();
+                var titles = await TitlesAsync(uow, picked.Select(t => t.CurriculumSyllabusId));
+                return new(OperationResult.Succeeded)
+                {
+                    Data = [.. picked.Select(t => new PracticeScenarioCandidateDto
+                    {
+                        QuestionId = t.Id,
+                        Text = PracticeRules.PlainText(ExamQuestionText.SplitTitle(t.Question).Question),
+                        Options = [.. new[] { t.AnswerA, t.AnswerB, t.AnswerC, t.AnswerD }.Select(o => PracticeRules.PlainText(o))],
+                        SyllabusTitle = t.CurriculumSyllabusId is int s ? titles.GetValueOrDefault(s) : null,
+                    })],
+                };
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message },] };
+            }
+        }
+
+        public async Task<ResultData<bool>> SaveScenarioAsync([NotNull] PracticeScenarioSaveRequestDto requestDto)
+        {
+            try
+            {
+                if (PracticeRules.ScenarioError(requestDto.Mission, requestDto.Target, requestDto.Item, requestDto.Success) is { } error)
+                {
+                    return new(OperationResult.NotValid) { Errors = [new() { Message = Localizer.Value[error] },] };
+                }
+
+                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+                if (!await Playable(uow).AnyAsync(t => t.Id == requestDto.QuestionId))
+                {
+                    return new(OperationResult.NotFound) { Errors = [new() { Message = Localizer.Value["PracticeQuestionNotFound"] },] };
+                }
+
+                var now = DateTimeOffset.UtcNow;
+                var repository = uow.GetRepository<PracticeScenario>();
+                var scenario = await repository.GetManyQueryable(t => t.QuestionId == requestDto.QuestionId).FirstOrDefaultAsync();
+                if (scenario is null)
+                {
+                    scenario = new PracticeScenario { QuestionId = requestDto.QuestionId, CreationUserId = requestDto.UserId, CreationDate = now };
+                    repository.Add(scenario);
+                }
+
+                scenario.Mission = requestDto.Mission!.Trim();
+                scenario.Target = requestDto.Target!;
+                scenario.Item = requestDto.Item!;
+                scenario.Success = string.IsNullOrWhiteSpace(requestDto.Success) ? null : requestDto.Success.Trim();
+
+                // A rewrite goes back to review unless the writer confirms it.
+                scenario.Status = requestDto.Confirm ? Status.Confirmed : Status.Review;
+                scenario.ReviewUserId = requestDto.Confirm ? requestDto.UserId : null;
+                scenario.ReviewDate = requestDto.Confirm ? now : null;
+                _ = await uow.SaveChangesAsync();
+                return new(OperationResult.Succeeded) { Data = true };
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message },] };
+            }
+        }
+
+        public async Task<ResultData<bool>> ReviewScenarioAsync(long questionId, bool approve, long userId)
+        {
+            try
+            {
+                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+                var repository = uow.GetRepository<PracticeScenario>();
+                var scenario = await repository.GetManyQueryable(t => t.QuestionId == questionId).FirstOrDefaultAsync();
+                if (scenario is null)
+                {
+                    return new(OperationResult.NotFound) { Errors = [new() { Message = Localizer.Value["PracticeScenarioNotFound"] },] };
+                }
+
+                scenario.Status = approve ? Status.Confirmed : Status.Rejected;
+                scenario.ReviewUserId = userId;
+                scenario.ReviewDate = DateTimeOffset.UtcNow;
+                _ = repository.Update(scenario);
+                _ = await uow.SaveChangesAsync();
+                return new(OperationResult.Succeeded) { Data = true };
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message },] };
+            }
+        }
+
+        public async Task<ResultData<bool>> DeleteScenarioAsync(long questionId)
+        {
+            try
+            {
+                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+                var deleted = await uow.GetRepository<PracticeScenario>().GetManyQueryable(t => t.QuestionId == questionId).ExecuteDeleteAsync();
+                return deleted == 0
+                    ? new(OperationResult.NotFound) { Errors = [new() { Message = Localizer.Value["PracticeScenarioNotFound"] },] }
+                    : new(OperationResult.Succeeded) { Data = true };
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message },] };
+            }
+        }
+
+        /// <summary>The confirmed scenarios of a round's questions.</summary>
+        private static async Task<Dictionary<long, PracticeScenarioDto>> ConfirmedScenariosAsync(IUnitOfWork uow, IReadOnlyCollection<long> questionIds)
+            => await uow.GetRepository<PracticeScenario>().GetManyQueryable(t => questionIds.Contains(t.QuestionId) && t.Status == Status.Confirmed)
+                .ToDictionaryAsync(t => t.QuestionId, t => new PracticeScenarioDto { Mission = t.Mission, Target = t.Target, Item = t.Item, Success = t.Success });
+    }
+}

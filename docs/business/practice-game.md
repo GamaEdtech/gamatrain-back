@@ -82,6 +82,26 @@ an owned theme is never charged again. **Any active plan opens every premium the
 (`includedInPlan`), so the themes add a reason to subscribe without taking anything from subscribers. The ids are what
 a purchase records: never renumber or reuse one.
 
+## Scenarios
+
+(Since 2026-12-07.) A question can be told as a **mission**: one `PracticeScenarios` row per question holds a short story
+(`Mission`, plain text, up to 400 characters), what the robot fixes or opens (`Target`: `reactor`, `door`, `rocket`,
+`portal`, `bridge`, `cauldron`), what the four options turn into (`Item`: `canister`, `key`, `crystal`, `gear`, `potion`,
+`battery`) and a line for the right answer (`Success`). The game draws every target and item itself, so only those codes
+are allowed (`PracticeRules.ScenarioTargets`/`ScenarioItems`); a new one needs its drawing in the frontend first.
+
+The question itself never changes: the option texts are printed on the items, the original question is shown under the
+mission, and the answer is checked exactly like any other. A scenario is **optional and never blocks a question**:
+
+- a question with a `Confirmed` scenario plays as a mission;
+- one without (or with one in `Review`/`Rejected`) plays as answer blocks;
+- a boss question plays as a boss card whatever it has, because its options don't fit on an item.
+
+Nothing runs per play: scenarios are written once, ahead of time. The admin API (`admin/practicescenarios`, delegable to
+a content writer or reviewer) lists the GAMA-board questions that could get one (`candidates`: no scenario yet, no boss,
+never the answer), saves one (`PUT {questionId}`, waiting in `Review` unless `confirm` is set) and confirms or rejects it.
+An AI writer can work through the candidates and save its scenarios for review; a person decides what is played.
+
 ## Leaderboard
 
 `GET practice/leaderboard`: this week's (Monday 00:00 UTC) top 20 by XP earned, and the caller's rank. Players are

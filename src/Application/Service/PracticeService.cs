@@ -108,7 +108,8 @@ namespace GamaEdtech.Application.Service
 
                 var questions = await uow.GetRepository<ExamQuestion>().GetManyQueryable(t => picked.Contains(t.Id)).ToListAsync();
                 var subjects = await TitlesAsync(uow, questions.Select(t => t.CurriculumSyllabusId));
-                var served = questions.Select(t => ToQuestion(t, review.Contains(t.Id), subjects)).ToList();
+                var scenarios = await ConfirmedScenariosAsync(uow, picked);
+                var served = questions.Select(t => ToQuestion(t, review.Contains(t.Id), subjects, scenarios.GetValueOrDefault(t.Id))).ToList();
 
                 // Quick questions first, review ones mixed in, the boss questions last: the round ends on its big moment.
                 var ordered = served.Where(t => !t.IsBoss).OrderBy(_ => Guid.NewGuid()).Concat(served.Where(t => t.IsBoss)).ToList();
@@ -441,8 +442,9 @@ namespace GamaEdtech.Application.Service
             return ([.. review, .. fresh], [.. review]);
         }
 
-        private PracticeQuestionDto ToQuestion(ExamQuestion question, bool review, IReadOnlyDictionary<int, string?> subjects)
+        private PracticeQuestionDto ToQuestion(ExamQuestion question, bool review, IReadOnlyDictionary<int, string?> subjects, PracticeScenarioDto? scenario)
         {
+            var boss = IsBoss(question);
             var (title, text) = ExamQuestionText.SplitTitle(question.Question);
             var options = new (string? Text, string? File)[] { (question.AnswerA, question.FileA), (question.AnswerB, question.FileB), (question.AnswerC, question.FileC), (question.AnswerD, question.FileD) };
             return new()
@@ -451,8 +453,11 @@ namespace GamaEdtech.Application.Service
                 Title = string.IsNullOrWhiteSpace(title) ? null : title,
                 Text = text,
                 Image = ImageUrl(question.QuestionFile),
-                IsBoss = IsBoss(question),
+                IsBoss = boss,
                 IsReview = review,
+
+                // A boss plays as a card: its options don't fit on a scenario's items.
+                Scenario = boss ? null : scenario,
                 SyllabusTitle = question.CurriculumSyllabusId is int subject ? subjects.GetValueOrDefault(subject) : null,
                 Options = [.. options.Select((t, i) => new PracticeOptionDto { Number = i + 1, Text = t.Text, Image = ImageUrl(t.File) })],
             };

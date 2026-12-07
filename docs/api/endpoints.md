@@ -718,6 +718,18 @@ delegable. See `docs/business/practice-game.md`, "Admin statistics".
 | PUT | `reminders/status` | Pause or resume the reminder email for everyone, from the next hourly run | query: `paused` | `bool` |
 | GET | `reminders/preview` | The reminder a player would get today, built as the job would (`kind` empty when none is due today); sends nothing | query: `userId` | `PracticeReminderEmailDto` |
 
+### PracticeScenariosController — Admin, delegable
+`src/Presentation/Api/Areas/Admin/Controllers/PracticeScenariosController.cs` — route `api/v1/admin/practicescenarios`
+(2026-12-07). Admin role, `[DelegablePermission]` (content work). See `docs/business/practice-game.md`, "Scenarios".
+
+| Verb | Route | Purpose | Request model | Response model |
+|---|---|---|---|---|
+| GET | `` | Scenarios with their question, newest first | query: `status` (`Review`/`Confirmed`/`Rejected`, name or value), `syllabusId`, `page`, `size` (max 100) | `PracticeScenarioListDto` |
+| GET | `candidates` | GAMA-board playable questions without a scenario, never a boss, oldest first, without their answer | query: `syllabusId`, `take` (max 100) | `IReadOnlyList<PracticeScenarioCandidateDto>` |
+| PUT | `{questionId}` | Create or rewrite a question's scenario; waits in `Review` unless `confirm`. `NotValid` for an unknown target/item or too-long text, `NotFound` for a question the game can't play | `PracticeScenarioSaveViewModel` (body): `mission`, `target`, `item`, `success`, `confirm` | `bool` |
+| PATCH | `{questionId}/review` | Confirm (played from the next round) or reject | query: `approve` | `bool` |
+| DELETE | `{questionId}` | Remove a question's scenario | none | `bool` |
+
 ### PaymentsController — Admin-only
 `src/Presentation/Api/Areas/Admin/Controllers/PaymentsController.cs` — route `api/v1/admin/payments`
 
