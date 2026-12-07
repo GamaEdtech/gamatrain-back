@@ -724,10 +724,11 @@ delegable. See `docs/business/practice-game.md`, "Admin statistics".
 
 | Verb | Route | Purpose | Request model | Response model |
 |---|---|---|---|---|
-| GET | `` | Scenarios with their question, newest first | query: `status` (`Review`/`Confirmed`/`Rejected`, name or value), `syllabusId`, `page`, `size` (max 100) | `PracticeScenarioListDto` |
+| GET | `` | Scenarios with their question (and rewrite comment), newest first; with `feedback=true` the rewrite queue instead: commented ones, highest priority then oldest comment first | query: `status` (`Review`/`Confirmed`/`Rejected`, name or value), `syllabusId`, `feedback`, `page`, `size` (max 100) | `PracticeScenarioListDto` |
 | GET | `candidates` | GAMA-board playable questions without a scenario, never a boss, oldest first, without their answer | query: `syllabusId`, `take` (max 100) | `IReadOnlyList<PracticeScenarioCandidateDto>` |
-| PUT | `{questionId}` | Create or rewrite a question's scenario; waits in `Review` unless `confirm`. `NotValid` for an unknown target/item or too-long text, `NotFound` for a question the game can't play | `PracticeScenarioSaveViewModel` (body): `mission`, `target`, `item`, `success`, `confirm` | `bool` |
+| PUT | `{questionId}` | Create or rewrite a question's scenario; live (`Confirmed`) unless `confirm: false` (then `Review`). Clears the rewrite comment. `NotValid` for an unknown target/item or too-long text, `NotFound` for a question the game can't play | `PracticeScenarioSaveViewModel` (body): `mission`, `target`, `item`, `success`, `confirm` | `bool` |
 | PATCH | `{questionId}/review` | Confirm (played from the next round) or reject | query: `approve` | `bool` |
+| PATCH | `{questionId}/feedback` | Leave a rewrite comment with a priority without changing the status (it keeps playing); an empty comment clears it. `NotValid` over 500 characters | `PracticeScenarioFeedbackViewModel` (body): `comment`, `priority` (`Low`/`Normal`/`High`, name or value; `Normal` if left out) | `bool` |
 | DELETE | `{questionId}` | Remove a question's scenario | none | `bool` |
 
 ### PaymentsController — Admin-only

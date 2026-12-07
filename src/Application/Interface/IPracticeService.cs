@@ -67,8 +67,9 @@ namespace GamaEdtech.Application.Interface
         /// <summary>The admin's numbers for the last <paramref name="days"/> days (7 to 90).</summary>
         Task<ResultData<PracticeStatsDto>> GetStatsAsync(int days);
 
-        /// <summary>Scenarios for review, newest first, optionally by status and subject.</summary>
-        Task<ResultData<PracticeScenarioListDto>> GetScenariosAsync(Status? status, int? syllabusId, int page, int size);
+        /// <summary>Scenarios for review, newest first, optionally by status and subject; with <paramref name="feedback"/>, the
+        /// rewrite queue (commented ones, highest priority first).</summary>
+        Task<ResultData<PracticeScenarioListDto>> GetScenariosAsync(Status? status, int? syllabusId, bool feedback, int page, int size);
 
         /// <summary>GAMA-board questions that could get a scenario and have none (never a boss), for a writer.</summary>
         Task<ResultData<IReadOnlyList<PracticeScenarioCandidateDto>>> GetScenarioCandidatesAsync(int? syllabusId, int take);
@@ -78,6 +79,9 @@ namespace GamaEdtech.Application.Interface
 
         /// <summary>Confirms (played from the next round) or rejects a scenario.</summary>
         Task<ResultData<bool>> ReviewScenarioAsync(long questionId, bool approve, long userId);
+
+        /// <summary>Sets (or, with an empty comment, clears) a rewrite comment; the scenario keeps its status.</summary>
+        Task<ResultData<bool>> CommentScenarioAsync(long questionId, string? comment, PracticeScenarioPriority priority, long userId);
 
         Task<ResultData<bool>> DeleteScenarioAsync(long questionId);
     }

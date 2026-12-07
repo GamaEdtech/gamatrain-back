@@ -22,8 +22,9 @@ namespace GamaEdtech.Application.Service
     public sealed partial class PracticeService
     {
         private const int MaxScenarioPage = 100;
+        private const int MaxFeedbackLength = 500;
 
-        public async Task<ResultData<PracticeScenarioListDto>> GetScenariosAsync(Status? status, int? syllabusId, int page, int size)
+        public async Task<ResultData<PracticeScenarioListDto>> GetScenariosAsync(Status? status, int? syllabusId, bool feedback, int page, int size)
         {
             try
             {
@@ -43,9 +44,16 @@ namespace GamaEdtech.Application.Service
                     query = query.Where(t => t.question.CurriculumSyllabusId == subject);
                 }
 
+                if (feedback)
+                {
+                    query = query.Where(t => t.scenario.Feedback != null);
+                }
+
                 var total = await query.CountAsync();
-                var rows = await query.OrderByDescending(t => t.scenario.CreationDate).ThenByDescending(t => t.scenario.Id)
-                    .Skip((page - 1) * size).Take(size).ToListAsync();
+                var ordered = feedback
+                    ? query.OrderByDescending(t => t.scenario.FeedbackPriority).ThenBy(t => t.scenario.FeedbackDate).ThenBy(t => t.scenario.Id)
+                    : query.OrderByDescending(t => t.scenario.CreationDate).ThenByDescending(t => t.scenario.Id);
+                var rows = await ordered.Skip((page - 1) * size).Take(size).ToListAsync();
                 var titles = await TitlesAsync(uow, rows.Select(t => t.question.CurriculumSyllabusId));
                 return new(OperationResult.Succeeded)
                 {
@@ -63,6 +71,9 @@ namespace GamaEdtech.Application.Service
                             Target = t.scenario.Target,
                             Item = t.scenario.Item,
                             Success = t.scenario.Success,
+                            Feedback = t.scenario.Feedback,
+                            FeedbackPriority = t.scenario.FeedbackPriority?.Name,
+                            FeedbackDate = t.scenario.FeedbackDate,
                             CreationDate = t.scenario.CreationDate,
                         })],
                     },
@@ -134,6 +145,7 @@ namespace GamaEdtech.Application.Service
                 var now = DateTimeOffset.UtcNow;
                 var repository = uow.GetRepository<PracticeScenario>();
                 var scenario = await repository.GetManyQueryable(t => t.QuestionId == requestDto.QuestionId).FirstOrDefaultAsync();
+                var isNew = scenario is null;
                 if (scenario is null)
                 {
                     scenario = new PracticeScenario { QuestionId = requestDto.QuestionId, CreationUserId = requestDto.UserId, CreationDate = now };
@@ -145,10 +157,20 @@ namespace GamaEdtech.Application.Service
                 scenario.Item = requestDto.Item!;
                 scenario.Success = string.IsNullOrWhiteSpace(requestDto.Success) ? null : requestDto.Success.Trim();
 
-                // A rewrite goes back to review unless the writer confirms it.
+                // A rewrite answers the reviewer's comment, and plays at once unless the writer asks for review.
+                scenario.Feedback = null;
+                scenario.FeedbackPriority = null;
+                scenario.FeedbackUserId = null;
+                scenario.FeedbackDate = null;
                 scenario.Status = requestDto.Confirm ? Status.Confirmed : Status.Review;
                 scenario.ReviewUserId = requestDto.Confirm ? requestDto.UserId : null;
                 scenario.ReviewDate = requestDto.Confirm ? now : null;
+                if (!isNew)
+                {
+                    // Read untracked: mark the rewrite as changed, or it is never saved.
+                    _ = repository.Update(scenario);
+                }
+
                 _ = await uow.SaveChangesAsync();
                 return new(OperationResult.Succeeded) { Data = true };
             }
@@ -174,6 +196,40 @@ namespace GamaEdtech.Application.Service
                 scenario.Status = approve ? Status.Confirmed : Status.Rejected;
                 scenario.ReviewUserId = userId;
                 scenario.ReviewDate = DateTimeOffset.UtcNow;
+                _ = repository.Update(scenario);
+                _ = await uow.SaveChangesAsync();
+                return new(OperationResult.Succeeded) { Data = true };
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message },] };
+            }
+        }
+
+        public async Task<ResultData<bool>> CommentScenarioAsync(long questionId, string? comment, [NotNull] PracticeScenarioPriority priority, long userId)
+        {
+            try
+            {
+                comment = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim();
+                if (comment?.Length > MaxFeedbackLength)
+                {
+                    return new(OperationResult.NotValid) { Errors = [new() { Message = Localizer.Value["PracticeScenarioFeedbackTooLong"] },] };
+                }
+
+                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+                var repository = uow.GetRepository<PracticeScenario>();
+                var scenario = await repository.GetManyQueryable(t => t.QuestionId == questionId).FirstOrDefaultAsync();
+                if (scenario is null)
+                {
+                    return new(OperationResult.NotFound) { Errors = [new() { Message = Localizer.Value["PracticeScenarioNotFound"] },] };
+                }
+
+                // The status is left alone: a commented scenario keeps playing until it is rewritten or rejected.
+                scenario.Feedback = comment;
+                scenario.FeedbackPriority = comment is null ? null : priority;
+                scenario.FeedbackUserId = comment is null ? null : userId;
+                scenario.FeedbackDate = comment is null ? null : DateTimeOffset.UtcNow;
                 _ = repository.Update(scenario);
                 _ = await uow.SaveChangesAsync();
                 return new(OperationResult.Succeeded) { Data = true };

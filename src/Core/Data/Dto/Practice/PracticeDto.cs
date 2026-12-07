@@ -376,6 +376,14 @@ namespace GamaEdtech.Data.Dto.Practice
 
         public string Item { get; set; } = string.Empty;
 
+        /// <summary>A reviewer's rewrite comment, if any (the scenario still plays).</summary>
+        public string? Feedback { get; set; }
+
+        /// <summary>Low, Normal or High; set with <see cref="Feedback"/>.</summary>
+        public string? FeedbackPriority { get; set; }
+
+        public DateTimeOffset? FeedbackDate { get; set; }
+
         public string? Success { get; set; }
 
         public DateTimeOffset CreationDate { get; set; }
@@ -414,7 +422,7 @@ namespace GamaEdtech.Data.Dto.Practice
 
         public string? Success { get; set; }
 
-        /// <summary>Save as confirmed (played at once) instead of waiting for review.</summary>
-        public bool Confirm { get; set; }
+        /// <summary>Save as confirmed (played at once); false leaves it waiting for review.</summary>
+        public bool Confirm { get; set; } = true;
     }
 }

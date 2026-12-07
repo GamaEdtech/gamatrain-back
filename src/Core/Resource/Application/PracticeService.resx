@@ -104,4 +104,7 @@
   <data name="PracticeQuestionNotFound" xml:space="preserve">
     <value>This question can't be played in the game.</value>
   </data>
+  <data name="PracticeScenarioFeedbackTooLong" xml:space="preserve">
+    <value>The comment can be at most 500 characters.</value>
+  </data>
 </root>

@@ -95,13 +95,26 @@ The question itself never changes: the option texts are printed on the items, th
 mission, and the answer is checked exactly like any other. A scenario is **optional and never blocks a question**:
 
 - a question with a `Confirmed` scenario plays as a mission;
-- one without (or with one in `Review`/`Rejected`) plays as answer blocks;
+- one without (or with one in `Review`/`Rejected`) plays as answer blocks (`Rejected` is "taken off the game");
 - a boss question plays as a boss card whatever it has, because its options don't fit on an item.
 
 Nothing runs per play: scenarios are written once, ahead of time. The admin API (`admin/practicescenarios`, delegable to
 a content writer or reviewer) lists the GAMA-board questions that could get one (`candidates`: no scenario yet, no boss,
-never the answer), saves one (`PUT {questionId}`, waiting in `Review` unless `confirm` is set) and confirms or rejects it.
-An AI writer can work through the candidates and save its scenarios for review; a person decides what is played.
+never the answer), saves one (`PUT {questionId}`) and confirms or rejects it.
+
+**Live first, reviewed after.** A save is `Confirmed` (played from the next round) unless it sends `confirm: false`, so the
+AI writer's scenarios go live at once and a reviewer works on what students already see (the admin page opens on the
+live list). For each one the reviewer can:
+
+- **take it off the game** (`review?approve=false` → `Rejected`; the question plays as answer blocks again), or put it back;
+- **leave a comment without taking it off** (`PATCH {questionId}/feedback`: `comment` up to 500 characters and a priority,
+  `Low`/`Normal`/`High`, smart enum `PracticeScenarioPriority`). The status doesn't change: it keeps playing. An empty
+  comment clears it.
+
+Commented scenarios form the **rewrite queue** (`GET ?feedback=true`): highest priority first, then the oldest comment.
+The writer reads it before the candidates and rewrites each one from its comment; saving the rewrite (`PUT`) clears the
+comment, so it leaves the queue. A comment can be left on any scenario, a taken-off one included, so a rejected story can
+be rewritten instead of deleted. The admin page is `/admin/practice/scenarios` (not linked from the menu yet).
 
 ## Leaderboard
 

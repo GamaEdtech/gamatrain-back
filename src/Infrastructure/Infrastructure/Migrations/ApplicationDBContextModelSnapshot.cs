@@ -4498,6 +4498,23 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("CreationUserId");
 
+                    b.Property<string>("Feedback")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar")
+                        .HasColumnName("Feedback");
+
+                    b.Property<DateTimeOffset?>("FeedbackDate")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("FeedbackDate");
+
+                    b.Property<byte?>("FeedbackPriority")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("FeedbackPriority");
+
+                    b.Property<long?>("FeedbackUserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("FeedbackUserId");
+
                     b.Property<string>("Item")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -4543,6 +4560,9 @@ namespace GamaEdtech.Infrastructure.Migrations
 
                     b.HasIndex("QuestionId")
                         .IsUnique();
+
+                    b.HasIndex("FeedbackPriority", "FeedbackDate")
+                        .HasFilter("[Feedback] IS NOT NULL");
 
                     b.HasIndex("Status", "CreationDate");
 

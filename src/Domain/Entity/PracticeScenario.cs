@@ -31,7 +31,8 @@ namespace GamaEdtech.Domain.Entity
         [Required]
         public long QuestionId { get; set; }
 
-        /// <summary>Only <see cref="Status.Confirmed"/> is played; an AI-written one waits in <see cref="Status.Review"/>.</summary>
+        /// <summary>Only <see cref="Status.Confirmed"/> is played. The AI writer saves confirmed (live at once); a reviewer
+        /// can reject one, or leave <see cref="Feedback"/> and keep it playing.</summary>
         [Column(nameof(Status), DataType.Byte)]
         [Required]
         public Status Status { get; set; } = Status.Review;
@@ -75,13 +76,31 @@ namespace GamaEdtech.Domain.Entity
         [Column(nameof(ReviewDate), DataType.DateTimeOffset)]
         public DateTimeOffset? ReviewDate { get; set; }
 
+        /// <summary>A reviewer's comment asking for a rewrite, without taking the scenario off the game. Cleared when it is
+        /// rewritten (saved again).</summary>
+        [Column(nameof(Feedback), DataType.UnicodeString)]
+        [StringLength(500)]
+        public string? Feedback { get; set; }
+
+        /// <summary>Set with <see cref="Feedback"/>: the rewrite queue is read highest first.</summary>
+        [Column(nameof(FeedbackPriority), DataType.Byte)]
+        public PracticeScenarioPriority? FeedbackPriority { get; set; }
+
+        [Column(nameof(FeedbackUserId), DataType.Long)]
+        public long? FeedbackUserId { get; set; }
+
+        [Column(nameof(FeedbackDate), DataType.DateTimeOffset)]
+        public DateTimeOffset? FeedbackDate { get; set; }
+
         public void Configure([NotNull] EntityTypeBuilder<PracticeScenario> builder)
         {
             _ = builder.HasOne<ExamQuestion>().WithMany().HasForeignKey(t => t.QuestionId).OnDelete(DeleteBehavior.NoAction);
             _ = builder.HasOne(t => t.CreationUser).WithMany().HasForeignKey(t => t.CreationUserId).OnDelete(DeleteBehavior.NoAction);
             _ = builder.HasIndex(t => t.QuestionId).IsUnique();
             _ = builder.HasIndex(t => new { t.Status, t.CreationDate });
+            _ = builder.HasIndex(t => new { t.FeedbackPriority, t.FeedbackDate }).HasFilter("[Feedback] IS NOT NULL");
             _ = builder.OwnEnumeration<PracticeScenario, Status, byte>(t => t.Status);
+            _ = builder.OwnEnumeration<PracticeScenario, PracticeScenarioPriority, byte>(t => t.FeedbackPriority);
         }
     }
 }

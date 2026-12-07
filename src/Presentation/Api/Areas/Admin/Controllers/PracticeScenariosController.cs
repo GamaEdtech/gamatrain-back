@@ -27,17 +27,20 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
     public class PracticeScenariosController(Lazy<ILogger<PracticeScenariosController>> logger, Lazy<IPracticeService> practiceService)
         : ApiControllerBase<PracticeScenariosController>(logger)
     {
-        /// <summary>Scenarios, newest first. <c>status</c>: Review, Confirmed or Rejected (name or value); none lists all.</summary>
+        /// <summary>Scenarios, newest first. <c>status</c>: Review, Confirmed or Rejected (name or value); none lists all.
+        /// <c>feedback=true</c> lists the rewrite queue instead: scenarios with a reviewer's comment, highest priority first,
+        /// then oldest comment first.</summary>
         [HttpGet, Produces<ApiResponse<PracticeScenarioListDto>>()]
-        public Task<IActionResult<PracticeScenarioListDto>> GetList([FromQuery] string? status, [FromQuery] int? syllabusId, [FromQuery] int page = 1, [FromQuery] int size = 20)
-            => RunAsync(() => practiceService.Value.GetScenariosAsync(status.TryGetFromNameOrValue<Status, byte>(out var parsed) ? parsed : null, syllabusId, page, size));
+        public Task<IActionResult<PracticeScenarioListDto>> GetList([FromQuery] string? status, [FromQuery] int? syllabusId, [FromQuery] bool feedback = false, [FromQuery] int page = 1, [FromQuery] int size = 20)
+            => RunAsync(() => practiceService.Value.GetScenariosAsync(status.TryGetFromNameOrValue<Status, byte>(out var parsed) ? parsed : null, syllabusId, feedback, page, size));
 
         /// <summary>GAMA-board questions without a scenario that could get one (never a boss), oldest first, without their answers.</summary>
         [HttpGet("candidates"), Produces<ApiResponse<IReadOnlyList<PracticeScenarioCandidateDto>>>()]
         public Task<IActionResult<IReadOnlyList<PracticeScenarioCandidateDto>>> GetCandidates([FromQuery] int? syllabusId, [FromQuery] int take = 20)
             => RunAsync(() => practiceService.Value.GetScenarioCandidatesAsync(syllabusId, take));
 
-        /// <summary>Creates or rewrites a question's scenario. It waits for review unless <c>confirm</c> is true.</summary>
+        /// <summary>Creates or rewrites a question's scenario. Played at once unless <c>confirm</c> is false (then it waits for
+        /// review). A rewrite clears the reviewer's comment.</summary>
         [HttpPut("{questionId:long}"), Produces<ApiResponse<bool>>()]
         public Task<IActionResult<bool>> Save([FromRoute] long questionId, [NotNull, FromBody] PracticeScenarioSaveViewModel request)
             => RunAsync(() => practiceService.Value.SaveScenarioAsync(new()
@@ -55,6 +58,16 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
         [HttpPatch("{questionId:long}/review"), Produces<ApiResponse<bool>>()]
         public Task<IActionResult<bool>> Review([FromRoute] long questionId, [FromQuery] bool approve)
             => RunAsync(() => practiceService.Value.ReviewScenarioAsync(questionId, approve, User.UserId()));
+
+        /// <summary>Leaves a rewrite comment with a priority, without taking the scenario off the game; an empty comment clears
+        /// it. The scenario joins the rewrite queue (<c>feedback=true</c>).</summary>
+        [HttpPatch("{questionId:long}/feedback"), Produces<ApiResponse<bool>>()]
+        public Task<IActionResult<bool>> Feedback([FromRoute] long questionId, [NotNull, FromBody] PracticeScenarioFeedbackViewModel request)
+            => RunAsync(() => practiceService.Value.CommentScenarioAsync(
+                questionId,
+                request.Comment,
+                request.Priority.TryGetFromNameOrValue<PracticeScenarioPriority, byte>(out var priority) && priority is not null ? priority : PracticeScenarioPriority.Normal,
+                User.UserId()));
 
         [HttpDelete("{questionId:long}"), Produces<ApiResponse<bool>>()]
         public Task<IActionResult<bool>> Delete([FromRoute] long questionId) => RunAsync(() => practiceService.Value.DeleteScenarioAsync(questionId));

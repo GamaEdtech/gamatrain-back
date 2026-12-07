@@ -380,7 +380,7 @@ namespace GamaEdtech.Test.Application
         public async Task AScenarioPlaysOnlyOnceConfirmed()
         {
             var service = Service();
-            var save = new PracticeScenarioSaveRequestDto { UserId = Ben, QuestionId = 1, Mission = "The reactor overheats! Which coolant?", Target = "reactor", Item = "canister", Success = "Stable." };
+            var save = new PracticeScenarioSaveRequestDto { UserId = Ben, QuestionId = 1, Mission = "The reactor overheats! Which coolant?", Target = "reactor", Item = "canister", Success = "Stable.", Confirm = false };
             Assert.True((await service.SaveScenarioAsync(save)).Data);
             context.ChangeTracker.Clear(); // a request of its own, as on the server
 
@@ -412,15 +412,48 @@ namespace GamaEdtech.Test.Application
         public async Task CandidatesAreGamaQuestionsWithoutAScenario()
         {
             var service = Service();
-            _ = await service.SaveScenarioAsync(new() { UserId = Ben, QuestionId = 1, Mission = "Open the door.", Target = "door", Item = "key" });
+            _ = await service.SaveScenarioAsync(new() { UserId = Ben, QuestionId = 1, Mission = "Open the door.", Target = "door", Item = "key", Confirm = false });
             var candidates = (await service.GetScenarioCandidatesAsync(null, 50)).Data!;
             Assert.Equal(11, candidates.Count);
             Assert.DoesNotContain(candidates, t => t.QuestionId is 1 or 60);
             Assert.Equal(4, candidates[0].Options.Count);
 
-            var review = (await service.GetScenariosAsync(Status.Review, null, 1, 20)).Data!;
+            var review = (await service.GetScenariosAsync(Status.Review, null, false, 1, 20)).Data!;
             Assert.Equal(1, review.Total);
             Assert.Equal("Review", review.Items[0].Status);
+        }
+
+        [Fact]
+        public async Task ACommentKeepsTheScenarioPlayingAndQueuesItByPriority()
+        {
+            var service = Service();
+            foreach (var id in new long[] { 1, 2, 3 })
+            {
+                _ = await service.SaveScenarioAsync(new() { UserId = Ben, QuestionId = id, Mission = "Open the door.", Target = "door", Item = "key" });
+            }
+
+            context.ChangeTracker.Clear();
+            Assert.True((await service.CommentScenarioAsync(2, "Too long.", PracticeScenarioPriority.Low, Ben)).Data);
+            context.ChangeTracker.Clear();
+            Assert.True((await service.CommentScenarioAsync(3, "The story gives the answer away.", PracticeScenarioPriority.High, Ben)).Data);
+            context.ChangeTracker.Clear();
+
+            // Still confirmed: the comment doesn't take it off the game.
+            var live = (await service.GetScenariosAsync(Status.Confirmed, null, false, 1, 20)).Data!;
+            Assert.Equal(3, live.Total);
+
+            var queue = (await service.GetScenariosAsync(null, null, true, 1, 20)).Data!;
+            Assert.Equal([3L, 2L], queue.Items.Select(t => t.QuestionId));
+            Assert.Equal("High", queue.Items[0].FeedbackPriority);
+
+            // A rewrite answers the comment.
+            var rewrite = await service.SaveScenarioAsync(new() { UserId = Ben, QuestionId = 3, Mission = "Fix the reactor.", Target = "reactor", Item = "canister" });
+            Assert.True(rewrite.Data, string.Join(";", rewrite.Errors?.Select(e => e.Message) ?? []));
+            context.ChangeTracker.Clear();
+            queue = (await service.GetScenariosAsync(null, null, true, 1, 20)).Data!;
+            Assert.Equal(2, Assert.Single(queue.Items).QuestionId);
+
+            Assert.Equal(OperationResult.NotFound, (await service.CommentScenarioAsync(99, "x", PracticeScenarioPriority.Normal, Ben)).OperationResult);
         }
 
         private PracticeService Service()

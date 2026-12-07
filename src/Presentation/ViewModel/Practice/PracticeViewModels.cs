@@ -63,7 +63,18 @@ namespace GamaEdtech.Presentation.ViewModel.Practice
         [StringLength(200)]
         public string? Success { get; set; }
 
-        /// <summary>Save it confirmed (played at once) instead of for review.</summary>
-        public bool Confirm { get; set; }
+        /// <summary>Save it confirmed (played at once, the default); false leaves it for review.</summary>
+        public bool Confirm { get; set; } = true;
+    }
+
+    /// <summary><c>PATCH admin/practicescenarios/{questionId}/feedback</c>: a rewrite comment that keeps the scenario playing.
+    /// An empty comment clears it.</summary>
+    public sealed class PracticeScenarioFeedbackViewModel
+    {
+        [StringLength(500)]
+        public string? Comment { get; set; }
+
+        /// <summary>Low, Normal or High (name or value); Normal when left out.</summary>
+        public string? Priority { get; set; }
     }
 }

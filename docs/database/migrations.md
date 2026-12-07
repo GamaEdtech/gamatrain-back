@@ -3,6 +3,8 @@
 ## Inventory
 
 - **140 migrations** (counted 2026-10-08) in `src/Infrastructure/Infrastructure/Migrations/` (one `<Timestamp>_<Name>.cs` + one matching `<Timestamp>_<Name>.Designer.cs` per migration, plus one shared `ApplicationDBContextModelSnapshot.cs`).
+- `20261207111200_AddPracticeScenarioFeedback` — adds the nullable rewrite-comment columns `Feedback`, `FeedbackPriority`,
+  `FeedbackUserId`, `FeedbackDate` to `PracticeScenarios` and the filtered rewrite-queue index. No data changes.
 - `20261207095518_AddPracticeScenario` — creates `PracticeScenarios` (a question told as a mission, see
   `docs/business/practice-game.md`, "Scenarios"). New table only.
 - `20261207063647_AddPracticeGame` — creates `PracticePlayers`, `PracticeRounds`, `PracticeAnswers`, `PracticeDays` and `PracticeReminderLogs` (see `docs/business/practice-game.md`) and inserts the `PracticeTheme` row into `Features` (`IF NOT EXISTS`, like `AddWeeklyReport`); `Down()` removes that feature from plans and subscriptions first. No existing data changes.
