@@ -16,8 +16,8 @@ namespace GamaEdtech.Application.Interface
     {
         /// <summary>The file (<paramref name="fileId"/>, <c>PastPaperFiles.Id</c> as the paper's <c>files</c> list gives it) of
         /// a paper the user may download: a published one, or any of theirs (or any, for an admin). Fails for anything else,
-        /// or a file that is not stored.</summary>
-        Task<ResultData<PastPaperDownloadDto>> GetFileAsync(long userId, long paperId, long fileId);
+        /// or a file that is not stored. Guests may only resolve published past papers.</summary>
+        Task<ResultData<PastPaperDownloadDto>> GetFileAsync(long? userId, long paperId, long fileId);
 
         /// <summary>A signed link to the file (a few minutes), saved under its download name. Counts a download unless the
         /// user is privileged. Call it only once the file is paid for or free.</summary>

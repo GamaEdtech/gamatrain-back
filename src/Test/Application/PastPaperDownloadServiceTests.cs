@@ -124,6 +124,19 @@ namespace GamaEdtech.Test.Application
             Assert.Equal("noResult", (await service.GetFileAsync(Admin, 45901, 6)).Errors!.Single().Message);
         }
 
+        [Theory]
+        [InlineData(45900L, 5L, "accessDenied")]
+        [InlineData(45901L, 6L, "noResult")]
+        [InlineData(45830L, 5L, "fileNotExist")]
+        public async Task AGuestCanOnlyResolveStoredFilesOfPublishedPapers(long paperId, long fileId, string error)
+        {
+            var result = await service.GetFileAsync(null, paperId, fileId);
+
+            Assert.Equal(error, Assert.Single(result.Errors!).Message);
+            Assert.Null(result.Data);
+            Assert.Empty(links);
+        }
+
         [Fact]
         public async Task TheLinkIsASignedPrivateLinkUnderItsDownloadName()
         {

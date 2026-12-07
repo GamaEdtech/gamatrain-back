@@ -11,6 +11,7 @@ namespace GamaEdtech.Presentation.Api.Controllers
     using GamaEdtech.Data.Dto.Content;
     using GamaEdtech.Presentation.ViewModel.Content;
 
+    using Microsoft.AspNetCore.Authorization;
     using Microsoft.AspNetCore.Mvc;
     using Microsoft.Extensions.Logging;
 
@@ -56,6 +57,27 @@ namespace GamaEdtech.Presentation.Api.Controllers
                         UpgradeSuggestions = UpgradeSuggestionMapper.Map(result.Data.UpgradeSuggestions),
                         AvailableBillingIntervals = result.Data.AvailableBillingIntervals,
                     },
+                });
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return Ok<DownloadContentResponseViewModel>(new(new Error { Message = exc.Message }));
+            }
+        }
+
+        /// <summary>Issues a short-lived link for a free file of a published past paper.</summary>
+        [HttpPost("papers/{id:long}/files/{fileId:long}/free"), Produces(typeof(ApiResponse<DownloadContentResponseViewModel>))]
+        [AllowAnonymous]
+        public async Task<IActionResult<DownloadContentResponseViewModel>> DownloadFreePaperFile([FromRoute] long id, [FromRoute] long fileId)
+        {
+            Response.Headers.CacheControl = "private,no-store";
+            try
+            {
+                var result = await contentDeliveryService.Value.DownloadFreePaperFileAsync(id, fileId);
+                return Ok<DownloadContentResponseViewModel>(new(result.Errors)
+                {
+                    Data = result.Data is null ? null : new() { Url = result.Data.Url, Name = result.Data.Name, Spent = result.Data.Spent },
                 });
             }
             catch (Exception exc)

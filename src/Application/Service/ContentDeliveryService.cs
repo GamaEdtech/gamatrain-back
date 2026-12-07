@@ -192,6 +192,17 @@ namespace GamaEdtech.Application.Service
             }
         }
 
+        public async Task<ResultData<DownloadContentResponseDto>> DownloadFreePaperFileAsync(long paperId, long fileId)
+        {
+            var file = await pastPaperDownloadService.Value.GetFileAsync(userId: null, paperId, fileId);
+            return file switch
+            {
+                { OperationResult: OperationResult.Succeeded, Data: { Points: 0 } freeFile } => await DeliverOwnPaperAsync(freeFile, paidBy: null),
+                { OperationResult: OperationResult.Succeeded, Data: not null } => new(OperationResult.Failed) { Errors = [new() { Message = "SignInRequired" }] },
+                _ => new(file.OperationResult) { Errors = file.Errors },
+            };
+        }
+
         public async Task<ResultData<GetPaperOwnershipResponseDto>> GetPaperOwnershipAsync(long userId, long paperId)
         {
             try

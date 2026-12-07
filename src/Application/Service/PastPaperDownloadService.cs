@@ -24,7 +24,7 @@ namespace GamaEdtech.Application.Service
         Lazy<ILogger<PastPaperDownloadService>> logger, Lazy<IFileService> fileService)
         : ServiceBase<PastPaperDownloadService>(unitOfWorkProvider, httpContextAccessor, logger), IPastPaperDownloadService
     {
-        public async Task<ResultData<PastPaperDownloadDto>> GetFileAsync(long userId, long paperId, long fileId)
+        public async Task<ResultData<PastPaperDownloadDto>> GetFileAsync(long? userId, long paperId, long fileId)
         {
             try
             {
@@ -32,13 +32,13 @@ namespace GamaEdtech.Application.Service
                 var paper = await uow.GetRepository<PastPaper>()
                     .GetManyQueryable(t => t.Id == paperId && !t.IsDeleted, includes: t => t.Include(p => p.Files))
                     .FirstOrDefaultAsync();
-                if (paper is null)
+                if (paper is null || (userId is null && !paper.IsPaper))
                 {
                     return Refused("noResult");
                 }
 
                 // gama-api: the owner and managers download free; anyone else only a published paper.
-                var privileged = (paper.OwnerUserId is long owner && owner == userId) || await IsAdminAsync(uow, userId);
+                var privileged = userId is > 0 && (paper.OwnerUserId == userId || await IsAdminAsync(uow, userId.Value));
                 if (!privileged && paper.Status != PastPaperStatus.Confirmed)
                 {
                     return Refused("accessDenied");

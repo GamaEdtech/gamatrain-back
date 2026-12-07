@@ -108,6 +108,27 @@ namespace GamaEdtech.Test.Application
             Assert.Equal(["link"], calls);
         }
 
+        [Fact]
+        public async Task AGuestCanGetAFreePastPaperFileWithoutCharging()
+        {
+            var result = await Service(File(points: 0)).DownloadFreePaperFileAsync(45830, 1);
+
+            Assert.Equal(OperationResult.Succeeded, result.OperationResult);
+            Assert.False(result.Data!.Spent);
+            Assert.Equal(["link"], calls);
+        }
+
+        [Fact]
+        public async Task AGuestGetsNoLinkForAPaidPastPaperFile()
+        {
+            var result = await Service(File(points: 190)).DownloadFreePaperFileAsync(45830, 1);
+
+            Assert.Equal(OperationResult.Failed, result.OperationResult);
+            Assert.Equal("SignInRequired", Assert.Single(result.Errors!).Message);
+            Assert.Null(result.Data);
+            Assert.Empty(calls);
+        }
+
         public void Dispose()
         {
             context.Dispose();
