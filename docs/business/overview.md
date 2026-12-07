@@ -58,6 +58,11 @@ wallet/proposal (DAO-style voting); its API was removed on 2026-11-23 and only t
 `Reaction` (like/dislike) and `ContributionService` round out the
 engagement/reward loop. Detail: `docs/business/payments-and-points.md`.
 
+**Practice game (2026-12-07).** A daily 5-minute game on the exam question bank: rounds of 10 questions checked on the
+server, game XP and levels (separate from points), a daily goal and streak with freezes, badges, a weekly leaderboard,
+themes (earned, or premium as pay-once content / with any plan), an opt-in evening reminder email and admin statistics.
+Detail: `docs/business/practice-game.md`.
+
 ## Payments & Subscriptions
 
 Users can top up their points balance by paying via a custom "GamaTrain"

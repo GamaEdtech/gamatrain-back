@@ -23,6 +23,10 @@ namespace GamaEdtech.Domain.Enumeration
         [Display]
         public static readonly PurchasableContentType PastPaper = new(nameof(PastPaper), 3);
 
+        /// <summary>A premium theme of the practice game; ContentId is the theme's id (<c>PracticeThemes</c>), Variant empty.</summary>
+        [Display]
+        public static readonly PurchasableContentType PracticeTheme = new(nameof(PracticeTheme), 4);
+
         public PurchasableContentType()
         {
         }

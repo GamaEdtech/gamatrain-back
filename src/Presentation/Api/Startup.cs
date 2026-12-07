@@ -279,6 +279,10 @@
             // nothing unless WeeklyReport:Enabled is true, which only production sets.
             RecurringJob.AddOrUpdate<IWeeklyReportService>("SendWeeklyReports", t => t.SendWeeklyReportsAsync(), "0 6-23 * * 1");
 
+            // Hourly: practice reminder emails go out at 18:00 in each player's own time zone, only to players who turned them
+            // on, at most one a day (PracticeReminderLog). Does nothing unless PracticeReminders:Enabled is true (only production).
+            RecurringJob.AddOrUpdate<IPracticeService>("SendPracticeReminders", t => t.SendRemindersAsync(), "5 * * * *");
+
             // Reads and podcast listens are personal history: rows older than UserActivity:RetentionDays (default 365) go daily.
             RecurringJob.AddOrUpdate<IUserActivityService>("DeleteOldUserActivities", t => t.DeleteOldAsync(), "30 3 * * *");
             // The copies from gama-api (removed 2026-12-01 with gama-api itself): drop their entries from Hangfire.

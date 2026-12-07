@@ -20,6 +20,10 @@ namespace GamaEdtech.Domain.Enumeration
         [Display]
         public static readonly ContentType ExamAnalysis = new(nameof(ExamAnalysis), 5);
 
+        /// <summary>A premium theme of the practice game, bought once (<c>practice/themes/{code}/purchase</c>).</summary>
+        [Display]
+        public static readonly ContentType PracticeTheme = new(nameof(PracticeTheme), 6);
+
         public ContentType()
         {
         }
