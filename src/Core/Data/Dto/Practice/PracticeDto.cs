@@ -191,6 +191,10 @@ namespace GamaEdtech.Data.Dto.Practice
     {
         public bool IsCorrect { get; set; }
 
+        /// <summary>The question was already answered in this round: this is that first answer again, and its XP was
+        /// counted then, not now.</summary>
+        public bool Repeated { get; set; }
+
         public int CorrectChoice { get; set; }
 
         /// <summary>The worked answer (HTML), when the question has one.</summary>

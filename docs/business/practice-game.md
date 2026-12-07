@@ -33,7 +33,8 @@ A round (`POST practice/rounds`) picks 10 questions from the chosen level (the n
 
 The round's questions come **without their answers**. `POST practice/rounds/{id}/answers` checks the choice on the
 server and only then returns the right option and the explanation (`AnswerFull`). A question is answered once per
-round (unique `(RoundId, QuestionId)`; a repeat is `Duplicate`), only in the caller's own round, and only for 6 hours
+round (unique `(RoundId, QuestionId)`): the same answer sent again (a retry after a lost response, a reloaded page) gets
+the first answer's saved outcome back with `repeated: true`, whatever choice it carries, and earns nothing twice, only in the caller's own round, and only for 6 hours
 after it started. The client can't send XP or a score, only a choice and the seconds it took.
 
 ## XP, levels, goal and streak

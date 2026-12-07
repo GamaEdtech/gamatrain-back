@@ -123,8 +123,14 @@ namespace GamaEdtech.Test.Application
             Assert.True(right.Data.Xp >= 10);
             Assert.Equal(right.Data.Xp, right.Data.TotalXp);
 
-            var again = await service.AnswerAsync(new() { UserId = Ana, RoundId = round.RoundId, QuestionId = question.Id, Choice = TrueAnswer(question.Id), Seconds = 20 });
-            Assert.Equal(OperationResult.Duplicate, again.OperationResult);
+            // Sent again, even with another choice: the first answer is shown again and nothing is earned twice.
+            var wrongChoice = (byte)((TrueAnswer(question.Id) % 4) + 1);
+            var again = await service.AnswerAsync(new() { UserId = Ana, RoundId = round.RoundId, QuestionId = question.Id, Choice = wrongChoice, Seconds = 20 });
+            Assert.Equal(OperationResult.Succeeded, again.OperationResult);
+            Assert.True(again.Data!.Repeated);
+            Assert.True(again.Data.IsCorrect);
+            Assert.Equal(right.Data.Xp, again.Data.TotalXp);
+            Assert.Equal(1, await context.Set<PracticeAnswer>().CountAsync());
 
             var foreign = await service.AnswerAsync(new() { UserId = Ana, RoundId = round.RoundId, QuestionId = 51, Choice = 1, Seconds = 5 });
             Assert.Equal(OperationResult.NotValid, foreign.OperationResult);

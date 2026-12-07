@@ -158,7 +158,8 @@ namespace GamaEdtech.Application.Service
 
                 if (await uow.GetRepository<PracticeAnswer>().AnyAsync(t => t.RoundId == round.Id && t.QuestionId == requestDto.QuestionId))
                 {
-                    return new(OperationResult.Duplicate) { Errors = [new() { Message = Localizer.Value["QuestionAlreadyAnswered"] },] };
+                    // Sent again (a retry after a lost response, a reloaded page): the first answer stands, and is shown again.
+                    return await RepeatAnswerAsync(round.Id, requestDto.QuestionId, requestDto.UserId, now);
                 }
 
                 var question = await uow.GetRepository<ExamQuestion>().GetManyQueryable(t => t.Id == requestDto.QuestionId).FirstOrDefaultAsync();
@@ -244,9 +245,9 @@ namespace GamaEdtech.Application.Service
                 }
                 catch (DbUpdateException)
                 {
-                    // The same answer sent twice at once (the unique round+question index), or today's row made meanwhile:
-                    // nothing from this request was saved, so the client simply asks again.
-                    return new(OperationResult.Duplicate) { Errors = [new() { Message = Localizer.Value["QuestionAlreadyAnswered"] },] };
+                    // The same answer sent twice at once (the unique round+question index): nothing from this request was
+                    // saved; the one that was is shown. Today's row made meanwhile leaves no answer: the client asks again.
+                    return await RepeatAnswerAsync(round.Id, requestDto.QuestionId, requestDto.UserId, now);
                 }
 
                 result.TotalXp = player.Xp;
@@ -541,6 +542,44 @@ namespace GamaEdtech.Application.Service
                     QualificationTitle = qualification,
                     SyllabusId = player.SyllabusId,
                     SyllabusTitle = syllabus,
+                },
+            };
+        }
+
+        /// <summary>
+        /// The saved outcome of an answer already given in the round, for a request that arrives again. Nothing changes and
+        /// nothing is earned twice: <c>Repeated</c> tells the client its XP was already counted.
+        /// </summary>
+        private async Task<ResultData<PracticeAnswerResultDto>> RepeatAnswerAsync(long roundId, long questionId, long userId, DateTimeOffset now)
+        {
+            var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+            var answer = await uow.GetRepository<PracticeAnswer>().GetManyQueryable(t => t.RoundId == roundId && t.QuestionId == questionId).FirstOrDefaultAsync();
+            var question = await uow.GetRepository<ExamQuestion>().GetManyQueryable(t => t.Id == questionId).FirstOrDefaultAsync();
+            var player = await uow.GetRepository<PracticePlayer>().GetManyQueryable(t => t.UserId == userId).FirstOrDefaultAsync();
+            if (answer is null || question?.TrueAnswer is not byte trueAnswer || player is null)
+            {
+                return new(OperationResult.Duplicate) { Errors = [new() { Message = Localizer.Value["QuestionAlreadyAnswered"] },] };
+            }
+
+            var combo = await uow.GetRepository<PracticeRound>().GetManyQueryable(t => t.Id == roundId).Select(t => t.Combo).FirstOrDefaultAsync();
+            var today = PracticeRules.Today(now, player.TimeZone);
+            var day = await uow.GetRepository<PracticeDay>().GetManyQueryable(t => t.UserId == userId && t.Day == today).FirstOrDefaultAsync()
+                ?? new PracticeDay { UserId = userId, Day = today };
+            return new(OperationResult.Succeeded)
+            {
+                Data = new()
+                {
+                    IsCorrect = answer.IsCorrect,
+                    CorrectChoice = trueAnswer,
+                    Explanation = string.IsNullOrWhiteSpace(question.AnswerFull) ? null : question.AnswerFull,
+                    ExplanationImage = ImageUrl(question.AnswerFullFile),
+                    Xp = answer.Xp,
+                    Combo = combo,
+                    Repeated = true,
+                    TotalXp = player.Xp,
+                    Level = PracticeRules.LevelOf(player.Xp),
+                    Today = Today(day, player.GoalMinutes * 60),
+                    Streak = PracticeRules.CurrentStreak(player.Streak, player.LastGoalDay, player.Freezes, today),
                 },
             };
         }
