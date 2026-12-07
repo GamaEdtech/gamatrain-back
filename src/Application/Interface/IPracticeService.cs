@@ -18,10 +18,10 @@ namespace GamaEdtech.Application.Interface
         Task<ResultData<PracticeProfileDto>> GetProfileAsync(long userId);
 
         /// <summary>
-        /// What can be played: boards without arguments, a board's grades with <paramref name="boardId"/>, a grade's subjects
-        /// with both. Only items with playable questions, with their count.
+        /// What can be played, always on the GAMA board (the master board): its grades without an argument, a grade's
+        /// subjects with <paramref name="qualificationId"/>. Only items with playable questions, with their count.
         /// </summary>
-        Task<ResultData<IReadOnlyList<PracticeCatalogItemDto>>> GetCatalogAsync(int? boardId, int? qualificationId);
+        Task<ResultData<IReadOnlyList<PracticeCatalogItemDto>>> GetCatalogAsync(int? qualificationId);
 
         /// <summary>Starts a round: up to <c>PracticeRules.RoundSize</c> questions, some from the player's earlier mistakes,
         /// without their answers. Makes the player's profile on their first round.</summary>

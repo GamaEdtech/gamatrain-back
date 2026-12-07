@@ -56,11 +56,17 @@ namespace GamaEdtech.Application.Service
             }
         }
 
-        public async Task<ResultData<IReadOnlyList<PracticeCatalogItemDto>>> GetCatalogAsync(int? boardId, int? qualificationId)
+        public async Task<ResultData<IReadOnlyList<PracticeCatalogItemDto>>> GetCatalogAsync(int? qualificationId)
         {
             try
             {
-                var key = $"Practice:v1:catalog:{boardId}:{qualificationId}";
+                // The game plays the GAMA board only: Gamatrain's own curriculum, the master board.
+                if (await GamaBoardIdAsync(UnitOfWorkProvider.Value.CreateUnitOfWork()) is not int boardId)
+                {
+                    return new(OperationResult.Succeeded) { Data = [] };
+                }
+
+                var key = $"Practice:v2:catalog:{boardId}:{qualificationId}";
                 var items = await cacheProvider.Value.GetAsync<List<PracticeCatalogItemDto>>(key, () => LoadCatalogAsync(boardId, qualificationId),
                     new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(30) });
                 return new(OperationResult.Succeeded) { Data = items ?? [] };
@@ -84,11 +90,16 @@ namespace GamaEdtech.Application.Service
                     player.TimeZone = zone;
                 }
 
-                player.BoardId = requestDto.BoardId;
+                if (await GamaBoardIdAsync(uow) is not int boardId)
+                {
+                    return new(OperationResult.NotFound) { Errors = [new() { Message = Localizer.Value["NoPracticeQuestions"] },] };
+                }
+
+                player.BoardId = boardId;
                 player.QualificationId = requestDto.QualificationId;
                 player.SyllabusId = requestDto.SyllabusId;
 
-                var pool = Filter(Playable(uow), requestDto.BoardId, requestDto.QualificationId, requestDto.SyllabusId);
+                var pool = Filter(Playable(uow), boardId, requestDto.QualificationId, requestDto.SyllabusId);
                 var (picked, review) = await PickQuestionsAsync(uow, requestDto.UserId, pool, now);
                 if (picked.Count == 0)
                 {
@@ -104,7 +115,7 @@ namespace GamaEdtech.Application.Service
                 var round = new PracticeRound
                 {
                     UserId = requestDto.UserId,
-                    BoardId = requestDto.BoardId,
+                    BoardId = boardId,
                     QualificationId = requestDto.QualificationId,
                     SyllabusId = requestDto.SyllabusId,
                     QuestionIds = string.Join(',', ordered.Select(t => t.Id.ToString(CultureInfo.InvariantCulture))),
@@ -383,16 +394,17 @@ namespace GamaEdtech.Application.Service
         internal static IQueryable<ExamQuestion> Playable(IUnitOfWork uow) => uow.GetRepository<ExamQuestion>()
             .GetManyQueryable(t => t.Status == Published && t.Type == FourChoice && t.TrueAnswer >= 1 && t.TrueAnswer <= 4 && t.Question != null && t.Question != string.Empty);
 
-        private static IQueryable<ExamQuestion> Filter(IQueryable<ExamQuestion> query, int? boardId, int? qualificationId, int? syllabusId)
+        /// <summary>The GAMA board: the one master board, when it is enabled.</summary>
+        private static Task<int?> GamaBoardIdAsync(IUnitOfWork uow) => uow.GetRepository<CurriculumBoard, int>()
+            .GetManyQueryable(t => t.IsMaster && t.IsEnabled).Select(t => (int?)t.Id).FirstOrDefaultAsync();
+
+        private static IQueryable<ExamQuestion> Filter(IQueryable<ExamQuestion> query, int boardId, int? qualificationId, int? syllabusId)
         {
+            // Always within the board, so a subject or grade id of another board plays nothing.
+            query = query.Where(t => t.CurriculumBoardId == boardId);
             if (syllabusId is int subject)
             {
                 return query.Where(t => t.CurriculumSyllabusId == subject);
-            }
-
-            if (boardId is int board)
-            {
-                query = query.Where(t => t.CurriculumBoardId == board);
             }
 
             if (qualificationId is int grade)
@@ -456,26 +468,18 @@ namespace GamaEdtech.Application.Service
             ? fileService.Value.GetStaticFileUrl(new() { FileId = file!.Trim(), ContainerType = ContainerType.ExamImage })
             : null;
 
-        private async Task<List<PracticeCatalogItemDto>?> LoadCatalogAsync(int? boardId, int? qualificationId)
+        private async Task<List<PracticeCatalogItemDto>?> LoadCatalogAsync(int boardId, int? qualificationId)
         {
             var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
-            var pool = Playable(uow);
-            var keys = (boardId, qualificationId) switch
-            {
-                (null, _) => pool.Select(t => t.CurriculumBoardId),
-                (_, null) => pool.Where(t => t.CurriculumBoardId == boardId).Select(t => t.CurriculumQualificationId),
-                _ => pool.Where(t => t.CurriculumBoardId == boardId && t.CurriculumQualificationId == qualificationId).Select(t => t.CurriculumSyllabusId),
-            };
+            var pool = Playable(uow).Where(t => t.CurriculumBoardId == boardId);
+            var keys = qualificationId is null
+                ? pool.Select(t => t.CurriculumQualificationId)
+                : pool.Where(t => t.CurriculumQualificationId == qualificationId).Select(t => t.CurriculumSyllabusId);
             var counts = (await keys.Where(t => t != null).GroupBy(t => t!.Value).Select(t => new { t.Key, Count = t.Count() }).ToListAsync())
                 .Select(t => (Id: t.Key, t.Count)).ToList();
 
             List<int> ids = [.. counts.Select(t => t.Id)];
-            var names = (boardId, qualificationId) switch
-            {
-                (null, _) => await BoardNamesAsync(uow, ids, enabledOnly: true),
-                (_, null) => await QualificationNamesAsync(uow, ids),
-                _ => await SyllabusNamesAsync(uow, ids),
-            };
+            var names = qualificationId is null ? await QualificationNamesAsync(uow, ids) : await SyllabusNamesAsync(uow, ids);
             return [.. counts.Where(t => names.ContainsKey(t.Id))
                 .OrderBy(t => names[t.Id].Order).ThenBy(t => names[t.Id].Name, StringComparer.OrdinalIgnoreCase)
                 .Select(t => new PracticeCatalogItemDto
@@ -483,8 +487,8 @@ namespace GamaEdtech.Application.Service
                     Id = t.Id,
                     Title = names[t.Id].Name,
                     Questions = t.Count,
-                    // A board's logo is already its address; a syllabus picture is a file in the subject pictures.
-                    Picture = string.IsNullOrWhiteSpace(names[t.Id].Picture) || boardId is null ? names[t.Id].Picture
+                    // A syllabus picture is a file in the subject pictures.
+                    Picture = string.IsNullOrWhiteSpace(names[t.Id].Picture) ? null
                         : fileService.Value.GetStaticFileUrl(new() { FileId = names[t.Id].Picture, ContainerType = ContainerType.SubjectPicture }),
                 })];
         }

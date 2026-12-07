@@ -1,7 +1,7 @@
 # Practice game (daily 5 minutes)
 
-(Since 2026-12-07.) A game that turns the exam question bank into a short daily habit: a student picks a board,
-qualification and subject, plays rounds of 10 questions, and aims for 5 minutes of practice a day. XP, levels, a daily
+(Since 2026-12-07.) A game that turns the exam question bank into a short daily habit: a student picks a level and a
+subject of the GAMA board, plays rounds of 10 questions, and aims for 5 minutes of practice a day. XP, levels, a daily
 streak, badges, a weekly leaderboard and themes for the game world keep them coming back; an opt-in evening email
 reminds them before the day is gone.
 
@@ -16,9 +16,12 @@ Code: `PracticeService` (+ `.Shop`, `.Reminders`, `.Stats` partials), the pure r
 ## Questions
 
 The game plays the existing `ExamQuestions`, nothing is authored for it. A question is playable when it is confirmed
-(`Status = 1`), four-choice (`Type = 1`), has a `TrueAnswer` of 1-4 and has text. The catalog
-(`GET practice/catalog`) narrows board → qualification → syllabus over `CurriculumBoardId`/`CurriculumQualificationId`/
-`CurriculumSyllabusId`, each with its count of playable questions (only enabled boards; cached 30 minutes).
+(`Status = 1`), four-choice (`Type = 1`), has a `TrueAnswer` of 1-4 and has text. The game plays
+**only the GAMA board** (Gamatrain's own curriculum, the one `IsMaster` board, when enabled): the player never picks a
+board, and the server adds the board to every query itself, so a grade or subject id of another board plays nothing. The
+catalog (`GET practice/catalog`) lists the GAMA board's qualifications, then with `qualificationId` that qualification's
+syllabi, each with its count of playable questions (cached 30 minutes). Without a master board the catalog is empty and
+a round is `NotFound`.
 
 A round (`POST practice/rounds`) picks 10 questions from the chosen level (the narrowest one sent):
 

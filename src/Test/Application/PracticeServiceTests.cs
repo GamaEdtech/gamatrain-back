@@ -63,8 +63,13 @@ namespace GamaEdtech.Test.Application
             context.Set<ApplicationUser>().AddRange(
                 new ApplicationUser { Id = Ana, UserName = "ana", NormalizedUserName = "ANA", FirstName = "Ana", LastName = "Rossi", Email = "ana@example.test", ProfileVisibility = ProfileVisibility.Private, Enabled = true },
                 new ApplicationUser { Id = Ben, UserName = "ben", NormalizedUserName = "BEN", FirstName = "Ben", Email = "ben@example.test", ProfileVisibility = ProfileVisibility.Private, Enabled = true });
-            _ = context.Set<CurriculumBoard>().Add(new() { Id = 1, Slug = "cambridge", Name = "Cambridge", ShortName = "CIE", IsEnabled = true, CreationDate = now });
+            _ = context.Set<CurriculumBoard>().Add(new() { Id = 1, Slug = "gama", Name = "GAMA", ShortName = "GAMA", IsMaster = true, IsEnabled = true, CreationDate = now });
             _ = context.Set<CurriculumQualification>().Add(new() { Id = 10, BoardId = 1, Slug = "igcse", Name = "IGCSE", CreationDate = now });
+
+            // Another board: the game never plays it.
+            _ = context.Set<CurriculumBoard>().Add(new() { Id = 2, Slug = "cambridge", Name = "Cambridge", ShortName = "CIE", IsEnabled = true, CreationDate = now });
+            _ = context.Set<CurriculumQualification>().Add(new() { Id = 20, BoardId = 2, Slug = "a-level", Name = "A Level", CreationDate = now });
+            _ = context.Set<CurriculumSyllabus>().Add(new() { Id = 200, QualificationId = 20, Slug = "chemistry", Name = "Chemistry", Code = "9701", CreationDate = now });
             _ = context.Set<CurriculumSyllabus>().Add(new() { Id = 100, QualificationId = 10, Slug = "biology", Name = "Biology", Code = "0610", CreationDate = now });
             for (var i = 1; i <= 12; i++)
             {
@@ -73,6 +78,11 @@ namespace GamaEdtech.Test.Application
 
             _ = context.Set<ExamQuestion>().Add(Question(50, status: 0, type: 1, now));
             _ = context.Set<ExamQuestion>().Add(Question(51, status: 1, type: 2, now));
+            var otherBoard = Question(60, status: 1, type: 1, now);
+            otherBoard.CurriculumBoardId = 2;
+            otherBoard.CurriculumQualificationId = 20;
+            otherBoard.CurriculumSyllabusId = 200;
+            _ = context.Set<ExamQuestion>().Add(otherBoard);
             _ = context.SaveChanges();
             context.ChangeTracker.Clear();
         }
@@ -191,18 +201,27 @@ namespace GamaEdtech.Test.Application
         }
 
         [Fact]
-        public async Task TheCatalogNarrowsFromBoardToSyllabus()
+        public async Task TheCatalogIsTheGamaBoardOnly()
         {
             var service = Service();
-            var boards = (await service.GetCatalogAsync(null, null)).Data!;
-            Assert.Equal(12, Assert.Single(boards).Questions);
-            Assert.Equal("CIE", boards[0].Title);
-
-            var levels = (await service.GetCatalogAsync(1, null)).Data!;
+            var levels = (await service.GetCatalogAsync(null)).Data!;
             Assert.Equal("IGCSE", Assert.Single(levels).Title);
+            Assert.Equal(12, levels[0].Questions);
 
-            var subjects = (await service.GetCatalogAsync(1, 10)).Data!;
+            var subjects = (await service.GetCatalogAsync(10)).Data!;
             Assert.Equal("Biology (0610)", Assert.Single(subjects).Title);
+
+            Assert.Empty((await service.GetCatalogAsync(20)).Data!);
+        }
+
+        [Fact]
+        public async Task ARoundNeverPlaysAnotherBoard()
+        {
+            var service = Service();
+            Assert.Equal(OperationResult.NotFound, (await service.StartRoundAsync(new() { UserId = Ana, SyllabusId = 200 })).OperationResult);
+
+            var round = (await service.StartRoundAsync(new() { UserId = Ana })).Data!;
+            Assert.DoesNotContain(round.Questions, t => t.Id == 60);
         }
 
         [Fact]

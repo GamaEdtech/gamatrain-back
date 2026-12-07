@@ -320,8 +320,8 @@ questions never carry their answer.
 | Verb | Route | Purpose | Auth | Request model | Response model |
 |---|---|---|---|---|---|
 | GET | `me` | The caller's XP, level, streak, freezes, today's progress, last 7 days, badges, theme, goal, reminders and last selection; an empty profile for someone who never played (no row is made) | User | none | `PracticeProfileDto` |
-| GET | `catalog` | What can be played, with playable-question counts: boards; with `boardId` its qualifications; with both its syllabi | User | query: `boardId`, `qualificationId` | `IReadOnlyList<PracticeCatalogItemDto>` |
-| POST | `rounds` | Start a round of up to 10 questions (review + fresh, bosses last), without answers. `NotFound` when the level has no playable question | User | `PracticeRoundRequestViewModel` (body): `boardId`, `qualificationId`, `syllabusId`, `timeZone` (IANA id) | `PracticeRoundDto` |
+| GET | `catalog` | What can be played on the GAMA (master) board, with playable-question counts: its qualifications; with `qualificationId` that qualification's syllabi | User | query: `qualificationId` | `IReadOnlyList<PracticeCatalogItemDto>` |
+| POST | `rounds` | Start a round of up to 10 questions (review + fresh, bosses last), without answers. `NotFound` when the level has no playable question | User | `PracticeRoundRequestViewModel` (body): `qualificationId`, `syllabusId`, `timeZone` (IANA id); always the GAMA board | `PracticeRoundDto` |
 | POST | `rounds/{id}/answers` | Answer one question: right or wrong, the right option, the explanation, XP, combo, level, today's progress and streak. `NotValid` for a closed/foreign round, a question not in it or a choice outside 1-4; `Duplicate` for a second answer | User | `PracticeAnswerRequestViewModel` (body): `questionId`, `choice` (1-4), `seconds` | `PracticeAnswerResultDto` |
 | POST | `rounds/{id}/finish` | End the round: summary, perfect-round bonus, new badges. A second call changes nothing | User | none | `PracticeRoundSummaryDto` |
 | GET | `themes` | Every theme, whether it is unlocked, owned, included in the caller's plan and equipped | User | none | `IReadOnlyList<PracticeThemeDto>` |

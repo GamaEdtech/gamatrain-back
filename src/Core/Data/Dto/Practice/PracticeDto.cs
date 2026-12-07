@@ -120,8 +120,6 @@ namespace GamaEdtech.Data.Dto.Practice
     {
         public required long UserId { get; set; }
 
-        public int? BoardId { get; set; }
-
         public int? QualificationId { get; set; }
 
         public int? SyllabusId { get; set; }

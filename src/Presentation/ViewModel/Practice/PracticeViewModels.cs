@@ -2,12 +2,10 @@ namespace GamaEdtech.Presentation.ViewModel.Practice
 {
     using GamaEdtech.Common.DataAnnotation;
 
-    /// <summary><c>POST practice/rounds</c>: what to play. A subject wins over a grade, a grade narrows a board; none plays
-    /// everything.</summary>
+    /// <summary><c>POST practice/rounds</c>: what to play, always on the GAMA board. A subject wins over a grade; none plays
+    /// the whole board.</summary>
     public sealed class PracticeRoundRequestViewModel
     {
-        public int? BoardId { get; set; }
-
         public int? QualificationId { get; set; }
 
         public int? SyllabusId { get; set; }

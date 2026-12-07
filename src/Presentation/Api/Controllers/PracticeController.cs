@@ -30,17 +30,16 @@ namespace GamaEdtech.Presentation.Api.Controllers
         [HttpGet("me"), Produces<ApiResponse<PracticeProfileDto>>()]
         public Task<IActionResult<PracticeProfileDto>> GetProfile() => RunAsync(() => practiceService.Value.GetProfileAsync(User.UserId()));
 
-        /// <summary>What can be played: boards; with <c>boardId</c> its grades; with both its subjects. Each with its question count.</summary>
+        /// <summary>What can be played on the GAMA board: its grades; with <c>qualificationId</c> that grade's subjects. Each with its question count.</summary>
         [HttpGet("catalog"), Produces<ApiResponse<IReadOnlyList<PracticeCatalogItemDto>>>()]
-        public Task<IActionResult<IReadOnlyList<PracticeCatalogItemDto>>> GetCatalog([FromQuery] int? boardId, [FromQuery] int? qualificationId)
-            => RunAsync(() => practiceService.Value.GetCatalogAsync(boardId, qualificationId));
+        public Task<IActionResult<IReadOnlyList<PracticeCatalogItemDto>>> GetCatalog([FromQuery] int? qualificationId)
+            => RunAsync(() => practiceService.Value.GetCatalogAsync(qualificationId));
 
         /// <summary>Starts a round: its questions without their answers.</summary>
         [HttpPost("rounds"), Produces<ApiResponse<PracticeRoundDto>>()]
         public Task<IActionResult<PracticeRoundDto>> StartRound([NotNull, FromBody] PracticeRoundRequestViewModel request) => RunAsync(() => practiceService.Value.StartRoundAsync(new()
         {
             UserId = User.UserId(),
-            BoardId = request.BoardId,
             QualificationId = request.QualificationId,
             SyllabusId = request.SyllabusId,
             TimeZone = request.TimeZone,
