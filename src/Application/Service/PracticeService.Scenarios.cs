@@ -23,6 +23,8 @@ namespace GamaEdtech.Application.Service
     {
         private const int MaxScenarioPage = 100;
         private const int MaxFeedbackLength = 500;
+        private const int CandidateChunk = 500;
+        private const int MaxCandidateScan = 30_000;
 
         public async Task<ResultData<PracticeScenarioListDto>> GetScenariosAsync(Status? status, int? syllabusId, bool feedback, int page, int size)
         {
@@ -104,16 +106,25 @@ namespace GamaEdtech.Application.Service
                     query = query.Where(t => t.CurriculumSyllabusId == subject);
                 }
 
-                // A cursor, for a writer that skips questions: they never get a scenario, so without it they'd fill every page.
-                if (afterId is long after)
+                // A boss question plays as a card whatever it has, so it never needs a scenario. The rule is in code, so rows are
+                // read in chunks until enough are found: in a formula-heavy subject nearly every question is a boss, and reading
+                // a fixed few rows answered an empty page while questions further on could still get a scenario. afterId is a
+                // cursor, for a writer that skips questions (they never get a scenario, so without it they'd fill every page).
+                var picked = new List<ExamQuestion>();
+                var from = afterId ?? 0;
+                for (var scanned = 0; picked.Count < take && scanned < MaxCandidateScan;)
                 {
-                    query = query.Where(t => t.Id > after);
-                }
+                    var after = from;
+                    var chunk = await query.Where(t => t.Id > after).OrderBy(t => t.Id).Take(CandidateChunk).ToListAsync();
+                    if (chunk.Count == 0)
+                    {
+                        break;
+                    }
 
-                // A boss question plays as a card whatever it has, so it never needs a scenario. The rule is in code, so a few
-                // more rows are read than asked for.
-                var rows = await query.OrderBy(t => t.Id).Take(take * 3).ToListAsync();
-                var picked = rows.Where(t => !IsBoss(t)).Take(take).ToList();
+                    picked.AddRange(chunk.Where(t => !IsBoss(t)).Take(take - picked.Count));
+                    from = chunk[^1].Id;
+                    scanned += chunk.Count;
+                }
                 var titles = await TitlesAsync(uow, picked.Select(t => t.CurriculumSyllabusId));
                 return new(OperationResult.Succeeded)
                 {
