@@ -843,6 +843,9 @@ namespace GamaEdtech.Application.Service
             AddOwner(data, paper, context);
             data["ownerIdentity"] = OwnerIdentity(paper, context);
             AddTitles(data, paper, context, detail: false);
+            // The image the result's card shows, so no client has to know which field fits which type: a paper's
+            // first-page preview (none = null, the card shows its own icon). See docs/api/endpoints.md, SearchController.
+            data["cover_pic"] = ThumbnailUrl(paper.Thumbnail);
             data["title_url"] = PastPaperOutput.TitleUrl(paper.Title);
             data["identity"] = OwnerIdentity(paper, context);
             return data;

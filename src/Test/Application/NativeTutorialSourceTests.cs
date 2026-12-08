@@ -125,6 +125,8 @@ namespace GamaEdtech.Test.Application
 
             var list = (await source.SearchTutorialsAsync($"lesson={Physics}")).Data!["list"]!.AsArray();
             Assert.DoesNotContain(list, t => (string?)t!["id"] == "1900");
+            // The card's image is the tutorial's subject picture.
+            Assert.All(list, t => Assert.Equal("https://cdn.test/subjectpicture/phys.jpg", (string?)t!["cover_pic"]));
         }
 
         [Fact]

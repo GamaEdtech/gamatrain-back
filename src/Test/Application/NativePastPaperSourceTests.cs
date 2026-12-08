@@ -131,6 +131,11 @@ namespace GamaEdtech.Test.Application
             var withoutThumbnail = list.Single(t => (string?)t!["id"] == "45832")!.AsObject();
             Assert.True(withoutThumbnail.ContainsKey("thumb_pic"));
             Assert.Null(withoutThumbnail["thumb_pic"]);
+
+            // The card's image is the paper's preview, never the subject picture: none is null, so the card shows its icon.
+            Assert.Equal("https://cdn.test/thumbnail/paper.webp", (string?)list.Single(t => (string?)t!["id"] == "45831")!["cover_pic"]);
+            Assert.True(withoutThumbnail.ContainsKey("cover_pic"));
+            Assert.Null(withoutThumbnail["cover_pic"]);
         }
 
         [Fact]
