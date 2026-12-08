@@ -226,6 +226,15 @@ namespace GamaEdtech.Presentation.Api.Controllers
             }
         }
 
+        /// <summary>Changing the password, step 1: emails the signed-in user a 6-digit code, to the account's own address. Answers
+        /// the address, masked. See docs/business/identity-and-access.md, "Changing the password with an emailed code".</summary>
+        [HttpPost("password/code"), Produces(typeof(ApiResponse<string>))]
+        [Permission(policy: null)]
+        public Task<IActionResult<string>> SendChangePasswordCode() =>
+            AnswerAsync(() => identityService.Value.SendChangePasswordCodeAsync(User.UserId()));
+
+        /// <summary>Changing the password, step 2: the code from password/code and the new password. The current password is still
+        /// accepted instead of the code, until every client sends the code.</summary>
         [HttpPut("password"), Produces(typeof(ApiResponse<Void>))]
         [Permission(policy: null)]
         public async Task<IActionResult<Void>> ChangePassword([NotNull] ChangePasswordRequestViewModel request)
@@ -234,6 +243,7 @@ namespace GamaEdtech.Presentation.Api.Controllers
             {
                 var result = await identityService.Value.ChangePasswordAsync(new ChangePasswordRequestDto
                 {
+                    Code = request.Code,
                     CurrentPassword = request.CurrentPassword,
                     NewPassword = request.NewPassword,
                 });
