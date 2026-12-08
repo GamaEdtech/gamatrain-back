@@ -347,7 +347,10 @@ A signed-in user changes their password with a code instead of typing the old on
    set, so a password the rules refuse doesn't cost it. An account with no password yet (a Google sign-up) gets one. The code
    proves the address, so it confirms the email.
 
-Like the old way, setting the password rotates the security stamp. The old way (`currentPassword` instead of `code`) still
+Setting the password rotates the security stamp, which ends every session of the user, the caller's own included, so
+`PUT identities/password` answers a new token for this device (as `password/reset` does): the person stays signed in here and
+only their other devices are signed out. Until 2026-12-08 it answered nothing, so the website's next call got a 401 and the
+person was signed out right after changing their password (the old current-password way did the same). The old way (`currentPassword` instead of `code`) still
 works until the website sends the code; then it can be dropped. When both are given, the code wins.
 
 Why the code is enough: the caller is already signed in, and the code shows they also read the account's mailbox, which is
