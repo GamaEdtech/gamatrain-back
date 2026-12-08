@@ -9,12 +9,18 @@ namespace GamaEdtech.Test.Application
     using GamaEdtech.Application.Interface;
     using GamaEdtech.Application.Service;
     using GamaEdtech.Common.Caching;
+    using GamaEdtech.Common.Data;
+    using GamaEdtech.Common.Identity;
     using GamaEdtech.Data.Dto.Identity;
     using GamaEdtech.Domain.Entity.Identity;
+    using GamaEdtech.Presentation.Api.Controllers;
+    using GamaEdtech.Presentation.ViewModel.Identity;
 
     using Microsoft.AspNetCore.Http;
     using Microsoft.AspNetCore.Identity;
+    using Microsoft.AspNetCore.Mvc;
     using Microsoft.Extensions.DependencyInjection;
+    using Microsoft.Extensions.Logging;
 
     using Xunit;
 
@@ -117,6 +123,57 @@ namespace GamaEdtech.Test.Application
 
             Assert.Equal(OperationResult.Succeeded, result.OperationResult);
             Assert.True(await Users.CheckPasswordAsync((await Users.FindByIdAsync(Id(user)))!, NewPassword));
+        }
+
+        [Fact]
+        public async Task ThisDeviceStaysSignedInAndTheOldTokenEnds()
+        {
+            var user = SignIn(await NewUserAsync("change-session@example.com"));
+            var oldToken = (await Identity.GenerateUserTokenAsync(new()
+            {
+                UserId = user.Id,
+                TokenProvider = PermissionConstants.ApiDataProtectorTokenProvider,
+                Purpose = PermissionConstants.ApiDataProtectorTokenProviderAccessToken,
+            })).Data!.Token!;
+            var code = await EmailCode.IssueAsync(Cache, EmailCode.Purpose.ChangePassword, user.Email!);
+
+            var controller = Controller();
+            var result = await controller.ChangePassword(new ChangePasswordRequestViewModel
+            {
+                Code = code,
+                NewPassword = NewPassword,
+                ConfirmNewPassword = NewPassword,
+            });
+            var answer = Assert.IsType<ApiResponse<GenerateTokenResponseViewModel>>(
+                Assert.IsType<OkObjectResult<GenerateTokenResponseViewModel>>(result).Value);
+
+            Assert.True(answer.Succeeded);
+            Assert.False(await IsValidAsync(oldToken));
+            Assert.True(await IsValidAsync(answer.Data!.Token!));
+        }
+
+        private static IdentitiesController Controller() =>
+            new(Services.Value!.GetRequiredService<Lazy<ILogger<IdentitiesController>>>(), new(() => Identity)
+                , Services.Value!.GetRequiredService<Lazy<IReferralService>>()
+                , Services.Value!.GetRequiredService<Lazy<GamaEdtech.Common.Mvc.Routing.IEndpointDataSource>>()
+                , Services.Value!.GetRequiredService<Lazy<IProfileProgressService>>()
+                , Services.Value!.GetRequiredService<Lazy<IPublicProfileContentService>>())
+            {
+                ControllerContext = new ControllerContext { HttpContext = Services.Value!.GetRequiredService<IHttpContextAccessor>().HttpContext! },
+            };
+
+        // As TokenAuthenticationHandler checks a bearer token: {userId}|{token}.
+        private static async Task<bool> IsValidAsync(string bearer)
+        {
+            var parts = bearer.Split(DelimiterAlternate, 2);
+            var verified = await Services.Value!.GetRequiredService<ITokenService>().VerifyTokenAsync(new VerifyTokenRequest
+            {
+                UserId = parts[0],
+                Token = parts[1],
+                TokenProvider = PermissionConstants.ApiDataProtectorTokenProvider,
+                Purpose = PermissionConstants.ApiDataProtectorTokenProviderAccessToken,
+            });
+            return verified?.Claims is not null;
         }
 
         private static string Id(ApplicationUser user) => user.Id.ToString(CultureInfo.InvariantCulture);
