@@ -234,10 +234,12 @@ namespace GamaEdtech.Presentation.Api.Controllers
             AnswerAsync(() => identityService.Value.SendChangePasswordCodeAsync(User.UserId()));
 
         /// <summary>Changing the password, step 2: the code from password/code and the new password. The current password is still
-        /// accepted instead of the code, until every client sends the code.</summary>
-        [HttpPut("password"), Produces(typeof(ApiResponse<Void>))]
+        /// accepted instead of the code, until every client sends the code. Setting the password rotates the security stamp, which
+        /// ends every session of the user, this one included, so it answers a new token for this device (as password/reset does):
+        /// the caller stays signed in here and only their other devices are signed out.</summary>
+        [HttpPut("password"), Produces(typeof(ApiResponse<GenerateTokenResponseViewModel>))]
         [Permission(policy: null)]
-        public async Task<IActionResult<Void>> ChangePassword([NotNull] ChangePasswordRequestViewModel request)
+        public async Task<IActionResult<GenerateTokenResponseViewModel>> ChangePassword([NotNull] ChangePasswordRequestViewModel request)
         {
             try
             {
@@ -247,13 +249,15 @@ namespace GamaEdtech.Presentation.Api.Controllers
                     CurrentPassword = request.CurrentPassword,
                     NewPassword = request.NewPassword,
                 });
-                return Ok<Void>(new(result.Errors));
+                return result.OperationResult is OperationResult.Succeeded
+                    ? await IssueTokenAsync(User.UserId())
+                    : Ok<GenerateTokenResponseViewModel>(new(result.Errors));
             }
             catch (Exception exc)
             {
                 Logger.Value.LogException(exc);
 
-                return Ok<Void>(new(new Error { Message = exc.Message }));
+                return Ok<GenerateTokenResponseViewModel>(new(new Error { Message = exc.Message }));
             }
         }
 
