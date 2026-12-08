@@ -116,6 +116,29 @@ namespace GamaEdtech.Test.Application
         }
 
         [Fact]
+        public async Task SearchReturnsFileThumbnailsForPapersAndStudyMaterials()
+        {
+            var paper = await context.Set<PastPaper>().SingleAsync(t => t.Id == 45831);
+            paper.Thumbnail = "paper.webp";
+            _ = await context.SaveChangesAsync();
+
+            var result = await source.SearchPapersAsync("lesson=4164&perpage=50");
+
+            Assert.Equal(OperationResult.Succeeded, result.OperationResult);
+            var list = result.Data!["list"]!.AsArray();
+            Assert.Equal("https://cdn.test/thumbnail/1b1c.png", (string?)list.Single(t => (string?)t!["id"] == "45830")!["thumb_pic"]);
+            Assert.Equal("https://cdn.test/thumbnail/paper.webp", (string?)list.Single(t => (string?)t!["id"] == "45831")!["thumb_pic"]);
+            var withoutThumbnail = list.Single(t => (string?)t!["id"] == "45832")!.AsObject();
+            Assert.True(withoutThumbnail.ContainsKey("thumb_pic"));
+            Assert.Null(withoutThumbnail["thumb_pic"]);
+
+            // The card's image is the paper's preview, never the subject picture: none is null, so the card shows its icon.
+            Assert.Equal("https://cdn.test/thumbnail/paper.webp", (string?)list.Single(t => (string?)t!["id"] == "45831")!["cover_pic"]);
+            Assert.True(withoutThumbnail.ContainsKey("cover_pic"));
+            Assert.Null(withoutThumbnail["cover_pic"]);
+        }
+
+        [Fact]
         public async Task OnlyARealLinkedOwnerGetsAProfileIdentity()
         {
             var paper = await context.Set<PastPaper>().SingleAsync(t => t.Id == 45831);

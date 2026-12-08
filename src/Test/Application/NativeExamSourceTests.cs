@@ -205,6 +205,9 @@ namespace GamaEdtech.Test.Application
             Assert.Equal(["2540", "2542"], all["list"]!.AsArray().Select(t => (string?)t!["id"]));
             var item = all["list"]![0]!;
             Assert.Equal(("UsrkkH", "Biology", "@marila"), ((string?)item["code"], (string?)item["lesson_title"], (string?)item["identity"]));
+            // The card's image is the exam's subject picture.
+            Assert.Equal("https://cdn.test/subjectpicture/bio.jpg", (string?)item["cover_pic"]);
+            Assert.Equal((string?)item["lesson_pic"], (string?)item["cover_pic"]);
 
             Assert.Equal(["2542"], (await source.SearchExamsAsync("title=Chemistry")).Data!["list"]!.AsArray().Select(t => (string?)t!["id"]));
             Assert.Equal(["2540"], (await source.SearchExamsAsync("test_id=77448")).Data!["list"]!.AsArray().Select(t => (string?)t!["id"]));
@@ -390,7 +393,7 @@ namespace GamaEdtech.Test.Application
             _ = new Curriculum.CurriculumFixture(context)
                 .Board(Board, "Cambridge")
                 .Level(Grade, "IGCSE", Board)
-                .Syllabus(Biology, "Biology", Grade)
+                .Syllabus(Biology, "Biology", Grade, picture: "bio.jpg")
                 .Syllabus(Chemistry, "Chemistry", Grade)
                 .Topic(Cells, "Cells", Biology, 1)
                 .Topic(OtherBoardCells, "Cells (other board)", 7000, 1)
