@@ -115,7 +115,10 @@ The AI writer runs outside this backend, as a service account with the `Practice
 through this API. It writes for a question only when its options are short things (an option over 60 characters is a
 statement, not something to carry, and "which statement is correct" / "how many of the following" questions are left
 out), skips what it can't honestly tell as a story, and never asks about a skipped question again: skipped questions
-just stay answer blocks. Because they never get a scenario, it pages through `candidates` with `afterId`.
+just stay answer blocks. Because they never get a scenario, it pages through `candidates` with `afterId`, one subject at a time in turn
+(`syllabusId`), so every subject gets missions early instead of one subject after another in id order. `candidates` reads
+past boss questions in chunks until it has enough (or reaches the end): in formula-heavy subjects (physics, geometry)
+nearly every question is a boss, so most of those subjects' questions never get a mission.
 
 Commented scenarios form the **rewrite queue** (`GET ?feedback=true`): highest priority first, then the oldest comment.
 The writer reads it before the candidates and rewrites each one from its comment; saving the rewrite (`PUT`) clears the

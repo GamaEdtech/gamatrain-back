@@ -458,6 +458,26 @@ namespace GamaEdtech.Test.Application
             Assert.Equal(OperationResult.NotFound, (await service.CommentScenarioAsync(99, "x", PracticeScenarioPriority.Normal, Ben)).OperationResult);
         }
 
+        [Fact]
+        public async Task CandidatesLookPastARunOfBossQuestions()
+        {
+            // A formula-heavy subject: a long run of boss questions before one that can get a scenario.
+            var now = DateTimeOffset.UtcNow;
+            for (var id = 1000; id < 1080; id++)
+            {
+                var boss = Question(id, status: 1, type: 1, now);
+                boss.Question = $"<p>Solve $x^2 = {id}$.</p>";
+                _ = context.Set<ExamQuestion>().Add(boss);
+            }
+
+            _ = context.Set<ExamQuestion>().Add(Question(2000, status: 1, type: 1, now));
+            _ = await context.SaveChangesAsync();
+            context.ChangeTracker.Clear();
+
+            var page = (await Service().GetScenarioCandidatesAsync(null, 12, 1)).Data!;
+            Assert.Equal(2000, Assert.Single(page).QuestionId);
+        }
+
         private PracticeService Service()
         {
             var files = Fake.Create<IFileService>(new()
