@@ -31,8 +31,10 @@ standard Identity join/claim/token tables).
   read back by `TokenAuthenticationHandler.cs:38`. `VerifyTokenAsync`
   (`:584-631`) validates it. There is no JWT anywhere in the codebase
   despite what the project README claims (see `ANALYZE.md` §2).
-- **Password change/reset** — `ChangePasswordAsync` (`:653-672`) requires
-  the current password (self-service). `ResetPasswordAsync` (`:674-694`)
+- **Password change/reset** — `ChangePasswordAsync` (self-service) takes a
+  code emailed to the account's own address since 2026-12-08 (the current
+  password is still accepted until every client sends the code; see "Changing
+  the password with an emailed code" below). `ResetPasswordAsync` (`:674-694`)
   generates and immediately consumes an Identity reset token internally in
   one call — i.e. it is an admin/trusted-flow reset, not the classic
   "email a reset link, then submit a new password" two-step flow.
@@ -332,6 +334,25 @@ gama-api knows (no password here, or an older one) gets "Wrong email or password
 staging) `tokens` retried a failed password on gama-api (`SignInWithLegacyPasswordAsync`) and kept it here when accepted:
 removed, because asking gama-api with a wrong password made it email its own code (and, for an email with no account there,
 a sign-up "activation code"), so a person got two emails, and a stranger's address could get gama-api's.
+
+## Changing the password with an emailed code (2026-12-08)
+
+A signed-in user changes their password with a code instead of typing the old one (`IdentitiesController`,
+`IdentityService.EmailCodes.cs`), the same way an account is deleted:
+
+1. `POST identities/password/code` emails a 6-digit code to the **account's own address** (never one from the request) and
+   answers it, masked. `EmailCode`, purpose `ChangePassword`, so a sign-in or reset code for the same address doesn't work
+   here; template `ChangePasswordCodeEmailTemplate` (`[RECEIVER_NAME]`, `[CODE]`, `[MINUTES]`, default text when empty).
+2. `PUT identities/password` takes `code`, `newPassword`, `confirmNewPassword`. The code is used up only once the password is
+   set, so a password the rules refuse doesn't cost it. An account with no password yet (a Google sign-up) gets one. The code
+   proves the address, so it confirms the email.
+
+Like the old way, setting the password rotates the security stamp. The old way (`currentPassword` instead of `code`) still
+works until the website sends the code; then it can be dropped. When both are given, the code wins.
+
+Why the code is enough: the caller is already signed in, and the code shows they also read the account's mailbox, which is
+what `password/reset` asks of someone who isn't signed in at all. The old password added nothing a mailbox owner couldn't
+get through a reset, and Google sign-ups had no old password to type.
 
 ## Account deletion (email code since 2026-11-17)
 

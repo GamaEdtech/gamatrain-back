@@ -105,6 +105,10 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **Password change with an emailed code (2026-12-08).** `identities/password/code` emails the signed-in user a code, and
+  `PUT identities/password` takes it instead of the old password (still accepted until the website sends the code).
+  Google sign-ups can now set a password this way. New admin setting `ChangePasswordCodeEmailTemplate`. See
+  `docs/business/identity-and-access.md`, "Changing the password with an emailed code".
 - **Practice game (2026-12-07).** A daily 5-minute practice game on the exam question bank (`api/v1/practice`): rounds of 10
   playable questions (review of past mistakes + fresh, boss questions last), answers checked on the server, game XP and
   levels separate from points, daily goal + streak with freezes, badges, weekly leaderboard, themes (premium ones are

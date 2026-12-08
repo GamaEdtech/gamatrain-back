@@ -65,6 +65,12 @@ namespace GamaEdtech.Application.Interface
         Task<ResultData<string?>> GetUserTokenAsync([NotNull] GetUserTokenRequestDto requestDto);
         Task<ResultData<GenerateUserTokenResponseDto>> GenerateUserTokenAsync([NotNull] GenerateUserTokenRequestDto requestDto);
         Task<ResultData<bool>> RemoveUserTokenAsync([NotNull] RemoveUserTokenRequestDto requestDto);
+
+        /// <summary>Emails the signed-in user a code to change their password, to the account's own address. Answers it, masked.</summary>
+        Task<ResultData<string>> SendChangePasswordCodeAsync(long userId);
+
+        /// <summary>Sets the signed-in user's password, proved by the code SendChangePasswordCodeAsync emailed (or, until every
+        /// client sends the code, the current password). With the code, an account with no password (Google sign-up) gets one.</summary>
         Task<ResultData<bool>> ChangePasswordAsync([NotNull] ChangePasswordRequestDto requestDto);
         Task<ResultData<bool>> ResetPasswordAsync([NotNull] ResetPasswordRequestDto requestDto);
         Task ValidatePrincipalAsync([NotNull] CookieValidatePrincipalContext context);

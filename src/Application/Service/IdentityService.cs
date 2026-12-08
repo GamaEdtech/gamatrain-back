@@ -788,6 +788,17 @@ namespace GamaEdtech.Application.Service
                 {
                     return new(OperationResult.NotValid) { Errors = new[] { new Error { Message = Localizer.Value["UserNotFound"], } } };
                 }
+
+                if (!string.IsNullOrWhiteSpace(requestDto.Code))
+                {
+                    return await ChangePasswordWithCodeAsync(user, requestDto.Code, requestDto.NewPassword);
+                }
+
+                if (string.IsNullOrEmpty(requestDto.CurrentPassword))
+                {
+                    return new(OperationResult.NotValid) { Data = false, Errors = [new() { Message = "Enter the code we emailed you." }] };
+                }
+
                 var changePasswordResult = await userManager.Value.ChangePasswordAsync(user, requestDto.CurrentPassword, requestDto.NewPassword);
                 return changePasswordResult.Succeeded
                         ? new(OperationResult.Succeeded) { Data = true }
