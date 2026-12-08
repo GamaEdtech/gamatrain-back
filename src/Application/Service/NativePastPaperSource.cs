@@ -816,6 +816,7 @@ namespace GamaEdtech.Application.Service
             JsonObject data = new()
             {
                 ["id"] = Invariant(paper.Id),
+                ["thumb_pic"] = ThumbnailUrl(paper.Thumbnail),
                 ["user_id"] = Invariant(paper.CoreOwnerId),
                 ["teacher_id"] = Invariant(paper.CoreTeacherId),
                 ["section"] = Invariant(context.Place(paper).Board),
