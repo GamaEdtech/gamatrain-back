@@ -645,6 +645,8 @@ namespace GamaEdtech.Application.Service
             };
             AddOwner(data, exam, context);
             AddTitles(data, exam, context);
+            // The image the result's card shows: an exam's subject picture. See docs/api/endpoints.md, SearchController.
+            data["cover_pic"] = (string?)data["lesson_pic"];
             data["title_url"] = PastPaperOutput.TitleUrl(exam.Title);
             data["identity"] = DisplayOwner(exam) is long id && context.Owners.GetValueOrDefault(id)?.Handle is { Length: > 0 } handle ? $"@{handle}" : null;
             return data;

@@ -415,6 +415,8 @@ past papers, answered in gama-api's old shape (`data` as gama-api sent it). Per 
 | GET | `tutorials/{id:long}` | gama-api `tutorials/{id}`: one published tutorial for its page (since 2026-11-17), cached like a paper's page (only cache misses count a view; a missing or unpublished tutorial answers `succeeded: false`, not cached). The content's image links point at this backend's storage and the HTML is sanitized; see `docs/business/tutorials.md` | Anonymous | route: `id` | `JsonObject` (the tutorial) |
 | GET | `tutorials/lessonTree/{subjectId:long}` | gama-api `tutorials/lessonTree/{id}`: a subject's seasons and chapters, each with up to 20 published tutorials (since 2026-11-17), cached; follows the same route | Anonymous | route: `subjectId` | `JsonObject` (`id`, `title`, `list`) |
 
+**Card image (`cover_pic`, since 2026-12-08).** Every row of the search list (`GET Search` with `type` papers/study materials, tutorials or exams) carries `cover_pic`, the image the result's card shows, so a client never picks a field by content type: a paper's first-page preview (`thumb_pic`; `null` when it has none, and the card shows its own icon, never the subject picture), a tutorial's or an exam's subject picture (`lesson_pic`). `lesson_pic` and `thumb_pic` stay in the rows for older clients.
+
 ### SubscriptionsController
 `src/Presentation/Api/Controllers/SubscriptionsController.cs` — class-level `[Permission(policy: null)]` (User, no anonymous overrides). See `docs/business/subscriptions.md` for the purchase → verify → activate lifecycle and quota model.
 
