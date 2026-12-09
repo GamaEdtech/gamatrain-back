@@ -40,6 +40,9 @@ namespace GamaEdtech.Presentation.ViewModel.ExamBuilder
 
         public IReadOnlyList<long> QuestionIds { get; set; } = [];
 
+        /// <summary>The exam's topics, in order.</summary>
+        public IReadOnlyList<ExamBuilderTopicViewModel> Topics { get; set; } = [];
+
         /// <summary>The caller owns it.</summary>
         public bool Owner { get; set; }
 

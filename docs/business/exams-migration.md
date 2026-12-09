@@ -161,6 +161,13 @@ the draft, its question list, publishing, questions and images, and the question
 caller's own, with the correct option, filtered by board, grade, subject and topic). It uses the code above (`IExamBuilderService`). The
 bots confirm an exam with `PUT admin/exams/{id}/status` (an admin, or a user granted that endpoint).
 
+Since 2026-12-09 (for the website's test maker, which until then still called gama-api's `exams`/`examTests`): an exam
+takes and returns its topics (`topicIds` on a save, old topic ids written through the curriculum keys like an admin edit;
+left out keeps them, empty clears them; `topics` with titles on a read), and a bank question carries its written answer,
+image links and its subject and topic names, which the test maker's question list shows. The test maker's old "source
+file" (an exam's original PDF) and holding fields (state, area, school, holding level) have no counterpart and were
+dropped from the website.
+
 A change to a question (`PUT questions/{id}`) rewrites all of its fields from the request, except images left out (kept).
 So a client that fixes one thing reads the question first (`GET questions/{id}`, the caller's own) and sends everything else
 back as it came; the batch account's fix scripts do this.

@@ -165,6 +165,7 @@ namespace GamaEdtech.Presentation.Api.Controllers
             NegativeMarking = exam.NegativeMarking,
             PastPaperId = exam.PastPaperId,
             QuestionIds = exam.QuestionIds,
+            Topics = [.. (exam.Topics ?? []).Select(t => new ExamBuilderTopicViewModel { Id = t.Id, Title = t.Title })],
             Owner = exam.Owner,
             Status = exam.Status,
         };
@@ -186,6 +187,7 @@ namespace GamaEdtech.Presentation.Api.Controllers
             Year = request.Year,
             SessionMonth = request.SessionMonth,
             PastPaperId = request.PastPaperId,
+            TopicIds = request.TopicIds,
         };
 
         private SaveExamTestRequestDto QuestionRequest(string token, long? id, ExamBuilderQuestionRequestViewModel request) => new()

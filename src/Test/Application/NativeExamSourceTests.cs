@@ -282,6 +282,28 @@ namespace GamaEdtech.Test.Application
         }
 
         [Fact]
+        public async Task AnExamsTopicsAreSavedAndReadBackKeptWhenLeftOutAndClearedWhenEmpty()
+        {
+            var draft = Draft(57);
+            draft.TopicIds = [Cells, 99999];
+            var examId = (await source.SaveExamAsync(draft)).Data;
+
+            // A topic the curriculum doesn't know is skipped.
+            var read = (await source.GetExamAsync(new() { SecretKey = "t", UserId = 57, Id = examId })).Data!;
+            Assert.Equal([(Cells, "Cells")], read.Topics!.Select(t => (t.Id, t.Title)));
+
+            var edit = Draft(57);
+            edit.ExamId = examId;
+            edit.Title = "Renamed";
+            Assert.Equal(OperationResult.Succeeded, (await source.SaveExamAsync(edit)).OperationResult);
+            Assert.Equal([Cells], (await source.GetExamAsync(new() { SecretKey = "t", UserId = 57, Id = examId })).Data!.Topics!.Select(t => t.Id));
+
+            edit.TopicIds = [];
+            Assert.Equal(OperationResult.Succeeded, (await source.SaveExamAsync(edit)).OperationResult);
+            Assert.Empty((await source.GetExamAsync(new() { SecretKey = "t", UserId = 57, Id = examId })).Data!.Topics!);
+        }
+
+        [Fact]
         public async Task TheBankHasPublishedQuestionsAndTheCallersOwn()
         {
             var own = (await source.SaveExamTestAsync(new()
@@ -302,6 +324,15 @@ namespace GamaEdtech.Test.Application
             Assert.Equal([own, 77449L, 77448L], bank.List!.Select(t => t.Id));
             Assert.Equal(3, bank.TotalRecordsCount);
             Assert.True(bank.List!.First() is { Owner: true, Status: 0, Type: "tf", CorrectOption: 1 });
+
+            // The test maker shows each question with its images, subject and topic names.
+            var cells = bank.List!.Single(t => t.Id == 77448);
+            Assert.NotNull(cells.OptionImages[0]);
+            Assert.Null(cells.OptionImages[1]);
+            Assert.Null(cells.QuestionImage);
+            Assert.Equal("Biology", cells.Subject);
+            Assert.Equal(["Cells"], cells.TopicTitles);
+            Assert.Empty(bank.List!.Single(t => t.Id == 77449).TopicTitles);
             Assert.Equal("signInExpired", (await source.SearchBankAsync(new())).Errors!.Single().Reference);
         }
 

@@ -28,5 +28,8 @@ namespace GamaEdtech.Presentation.ViewModel.ExamBuilder
 
         /// <summary>The past paper the exam is built from, if any.</summary>
         public long? PastPaperId { get; set; }
+
+        /// <summary>The exam's topics (topic ids), in order: left out keeps them, empty clears them.</summary>
+        public IReadOnlyList<int>? TopicIds { get; set; }
     }
 }
