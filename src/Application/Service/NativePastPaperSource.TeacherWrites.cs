@@ -18,7 +18,6 @@ namespace GamaEdtech.Application.Service
     using Microsoft.AspNetCore.DataProtection;
     using Microsoft.AspNetCore.Http;
     using Microsoft.EntityFrameworkCore;
-    using Microsoft.Extensions.Logging;
 
     using SkiaSharp;
 
@@ -36,7 +35,6 @@ namespace GamaEdtech.Application.Service
 
         private const string UploadPurpose = "PastPaperUpload";
         private const int ThumbnailWidth = 600;
-        private const int SaveAttempts = 3;
         private static readonly TimeSpan UploadLifetime = TimeSpan.FromDays(1);
         private static readonly TimeSpan AddInterval = TimeSpan.FromSeconds(30);
 
@@ -184,7 +182,17 @@ namespace GamaEdtech.Application.Service
                     return Required(["files"]);
                 }
 
-                var id = await SaveNewAsync(paper);
+                var id = await NewIds.SaveAsync(UnitOfWorkProvider.Value, Logger.Value, paper, async (uow, saved) =>
+                {
+                    // Its files follow the new id; new extra files get theirs (downloads name an extra file by it).
+                    foreach (var file in saved.Files!)
+                    {
+                        file.PastPaperId = saved.Id;
+                        file.CoreExtraFileId = null;
+                    }
+
+                    await AssignExtraIdsAsync(uow, saved);
+                });
                 return new(OperationResult.Succeeded) { Data = new JsonObject { ["id"] = id } };
             }
             catch (Exception exc)
@@ -690,36 +698,6 @@ namespace GamaEdtech.Application.Service
             {
                 return null;
             }
-        }
-
-        /// <summary>Saves a new paper under the next id after the highest one (and its new extra files likewise), trying again
-        /// if another add took the same id meanwhile.</summary>
-        private async Task<long> SaveNewAsync(PastPaper paper)
-        {
-            for (var attempt = 1; attempt <= SaveAttempts; attempt++)
-            {
-                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
-                paper.Id = (await uow.GetRepository<PastPaper>().GetManyQueryable(t => true).MaxAsync(t => (long?)t.Id) ?? 0) + 1;
-                foreach (var file in paper.Files!)
-                {
-                    file.PastPaperId = paper.Id;
-                    file.CoreExtraFileId = null;
-                }
-
-                await AssignExtraIdsAsync(uow, paper);
-                uow.GetRepository<PastPaper>().Add(paper);
-                try
-                {
-                    _ = await uow.SaveChangesAsync();
-                    return paper.Id;
-                }
-                catch (DbUpdateException exc) when (attempt < SaveAttempts)
-                {
-                    Logger.Value.LogWarning(exc, "Past paper {Id} was taken meanwhile; trying the next id", paper.Id);
-                }
-            }
-
-            throw new InvalidOperationException("No free past paper id.");
         }
 
         /// <summary>New extra files get the next extra file id (downloads name an extra file by it).</summary>

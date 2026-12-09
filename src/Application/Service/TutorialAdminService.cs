@@ -30,7 +30,6 @@ namespace GamaEdtech.Application.Service
     {
         private const int MaxPageSize = 100;
         private const int TitleLength = 1000;
-        private const int SaveAttempts = 3;
 
         // The tutorial's text sent to the AI; a long tutorial is cut (its keywords are mostly in the first part anyway).
         private const int AiTextLength = 24_000;
@@ -189,7 +188,7 @@ namespace GamaEdtech.Application.Service
                 };
                 Apply(tutorial, requestDto, checkedEdit.TopicOrder);
 
-                var id = await SaveNewAsync(tutorial);
+                var id = await NewIds.SaveAsync(UnitOfWorkProvider.Value, Logger.Value, tutorial);
                 await ForgetAsync(id, requestDto.SubjectId);
                 return new(OperationResult.Succeeded) { Data = id };
             }
@@ -444,30 +443,6 @@ namespace GamaEdtech.Application.Service
             {
                 var keywords = ContentFields.JoinKeywords(edit.Keywords);
                 tutorial.Keywords = keywords.Length > 0 ? keywords : null;
-            }
-        }
-
-        /// <summary>Saves a new tutorial under the next id after the highest one (gama-api's ids are kept, so new ones continue
-        /// above them), trying again if another add took the same id meanwhile.</summary>
-        private async Task<long> SaveNewAsync(Tutorial tutorial)
-        {
-            var attempt = 1;
-            while (true)
-            {
-                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
-                var repository = uow.GetRepository<Tutorial>();
-                tutorial.Id = (await repository.GetManyQueryable(t => true).MaxAsync(t => (long?)t.Id) ?? 0) + 1;
-                repository.Add(tutorial);
-                try
-                {
-                    _ = await uow.SaveChangesAsync();
-                    return tutorial.Id;
-                }
-                catch (DbUpdateException exc) when (attempt < SaveAttempts)
-                {
-                    Logger.Value.LogWarning(exc, "Tutorial id {Id} was taken meanwhile; trying the next one", tutorial.Id);
-                    attempt++;
-                }
             }
         }
 

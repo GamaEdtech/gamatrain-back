@@ -28,7 +28,6 @@ namespace GamaEdtech.Application.Service
     {
         private const int MaxPageSize = 100;
         private const int ExcerptLength = 200;
-        private const int SaveAttempts = 3;
 
         /// <summary>gama-api's status of an exam an admin confirmed.</summary>
         private const byte ConfirmedStatus = 1;
@@ -388,7 +387,7 @@ namespace GamaEdtech.Application.Service
                     SyncDate = now,
                 };
                 Apply(question, requestDto);
-                return new(OperationResult.Succeeded) { Data = await SaveNewAsync(question) };
+                return new(OperationResult.Succeeded) { Data = await NewIds.SaveAsync(UnitOfWorkProvider.Value, Logger.Value, question) };
             }
             catch (Exception exc)
             {
@@ -778,29 +777,6 @@ namespace GamaEdtech.Application.Service
             data.CreationDate = question.CreationDate;
             data.LastModifyDate = question.LastModifyDate;
             return data;
-        }
-
-        /// <summary>Saves a new question under the next id after the highest one (gama-api's ids are kept), again if taken meanwhile.</summary>
-        private async Task<long> SaveNewAsync(ExamQuestion question)
-        {
-            var attempt = 1;
-            while (true)
-            {
-                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
-                var repository = uow.GetRepository<ExamQuestion>();
-                question.Id = (await repository.GetManyQueryable(t => true).MaxAsync(t => (long?)t.Id) ?? 0) + 1;
-                repository.Add(question);
-                try
-                {
-                    _ = await uow.SaveChangesAsync();
-                    return question.Id;
-                }
-                catch (DbUpdateException exc) when (attempt < SaveAttempts)
-                {
-                    Logger.Value.LogWarning(exc, "Question id {Id} was taken meanwhile; trying the next one", question.Id);
-                    attempt++;
-                }
-            }
         }
 
         // gama-api's short public code of a question (6 letters and digits).

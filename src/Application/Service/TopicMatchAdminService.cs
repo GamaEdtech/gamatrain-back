@@ -133,7 +133,7 @@ namespace GamaEdtech.Application.Service
                 var now = DateTimeOffset.UtcNow;
                 TopicMatch match = new()
                 {
-                    Id = await NextIdAsync(uow),
+                    Id = await NewIds.NextAsync<TopicMatch>(uow),
                     GamaTopicId = requestDto.GamaTopicId,
                     GamaSubjectId = gamaSubject,
                     ExternalTopicId = requestDto.ExternalTopicId,
@@ -304,7 +304,7 @@ namespace GamaEdtech.Application.Service
                 var repository = uow.GetRepository<TopicMatch>();
                 var existing = (await repository.GetManyQueryable(t => sourceIsGama ? t.GamaTopicId == topicId : t.ExternalTopicId == topicId)
                     .Select(t => sourceIsGama ? t.ExternalTopicId : t.GamaTopicId).ToListAsync()).ToHashSet();
-                var next = await NextIdAsync(uow);
+                var next = await NewIds.NextAsync<TopicMatch>(uow);
                 var added = 0;
                 var now = DateTimeOffset.UtcNow;
                 foreach (var ((subject, _, ids), result) in calls.Zip(answers))
@@ -500,9 +500,6 @@ namespace GamaEdtech.Application.Service
 
             return result;
         }
-
-        private static async Task<long> NextIdAsync(IUnitOfWork uow) =>
-            (await uow.GetRepository<TopicMatch>().GetManyQueryable(t => true).MaxAsync(t => (long?)t.Id) ?? 0) + 1;
 
         private static string Clean(string? title) => (title ?? string.Empty).Replace("**", string.Empty, StringComparison.Ordinal).Trim();
 
