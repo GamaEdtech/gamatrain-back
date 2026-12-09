@@ -691,24 +691,20 @@ namespace GamaEdtech.Application.Service
         /// <summary>A stored question image's link, or null.</summary>
         private Uri? ImageUri(string? file) => ImageUrl(file) is { } url && Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri : null;
 
-        private ExamImportDraftQuestionDto DraftQuestion(ExamQuestion question, long userId)
+        private ExamImportDraftQuestionDto DraftQuestion(ExamQuestion question, long userId) => new()
         {
-            Uri? Image(string? file) => ImageUrl(file) is { } url && Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri : null;
-            return new()
-            {
-                Id = question.Id,
-                Type = ExamQuestionText.TypeTitle(question.Type),
-                Html = question.Question,
-                Image = Image(question.QuestionFile),
-                Options = [question.AnswerA, question.AnswerB, question.AnswerC, question.AnswerD],
-                OptionImages = [Image(question.FileA), Image(question.FileB), Image(question.FileC), Image(question.FileD)],
-                Correct = question.TrueAnswer ?? 0,
-                AnswerHtml = question.AnswerFull,
-                AnswerImage = Image(question.AnswerFullFile),
-                Owner = question.OwnerUserId == userId,
-                Pending = question.Status == 0,
-            };
-        }
+            Id = question.Id,
+            Type = ExamQuestionText.TypeTitle(question.Type),
+            Html = question.Question,
+            Image = ImageUri(question.QuestionFile),
+            Options = [question.AnswerA, question.AnswerB, question.AnswerC, question.AnswerD],
+            OptionImages = [ImageUri(question.FileA), ImageUri(question.FileB), ImageUri(question.FileC), ImageUri(question.FileD)],
+            Correct = question.TrueAnswer ?? 0,
+            AnswerHtml = question.AnswerFull,
+            AnswerImage = ImageUri(question.AnswerFullFile),
+            Owner = question.OwnerUserId == userId,
+            Pending = question.Status == 0,
+        };
 
         /// <summary>Adds the exam to the paper's exams (gama-api's <c>tests.exam_id</c>, a JSON list), once.</summary>
         private async Task LinkPaperAsync(long paperId, long examId)
