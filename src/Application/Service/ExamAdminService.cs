@@ -295,6 +295,7 @@ namespace GamaEdtech.Application.Service
                 query = place.Board is int board ? query.Where(t => t.CurriculumBoardId == board) : query;
                 query = place.Syllabus is int subject ? query.Where(t => t.CurriculumSyllabusId == subject) : query;
                 query = requestDto.Type is byte type ? query.Where(t => t.Type == type) : query;
+                query = requestDto.Level is byte level ? query.Where(t => t.Level == level) : query;
                 query = requestDto.OwnerUserId is long owner ? query.Where(t => t.OwnerUserId == owner) : query;
                 if (requestDto.TopicId is int topic)
                 {
@@ -341,7 +342,6 @@ namespace GamaEdtech.Application.Service
                 data.BoardId = names.Place(question).Board;
                 data.GradeId = names.Place(question).Grade;
                 data.CoreTopicIds = names.Place(question).Topics;
-                data.Level = question.Level;
                 data.TypeCode = question.Type;
                 data.Question = question.Question;
                 data.AnswerA = question.AnswerA;
@@ -766,6 +766,7 @@ namespace GamaEdtech.Application.Service
             data.Excerpt = ExamQuestionText.Excerpt(question.Question, ExcerptLength);
             data.Type = ExamQuestionText.TypeTitle(question.Type);
             data.TrueAnswer = question.TrueAnswer;
+            data.Level = question.Level;
             data.Status = question.Status;
             var place = names.Place(question);
             data.SubjectId = place.Subject;
