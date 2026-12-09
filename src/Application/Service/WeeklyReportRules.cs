@@ -181,6 +181,7 @@ namespace GamaEdtech.Application.Service
             FeatureCodes.MultimediaDownload => "multimedia",
             FeatureCodes.ExamDownload => "exam downloads",
             FeatureCodes.ExamAnalysis => "exam analysis",
+            FeatureCodes.PracticeTheme => "game themes",
             null => name ?? "other",
             _ => name ?? code,
         };

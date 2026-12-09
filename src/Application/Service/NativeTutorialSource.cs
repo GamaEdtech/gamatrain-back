@@ -352,6 +352,8 @@ namespace GamaEdtech.Application.Service
                 ["avatar"] = fileService.Value.GetStaticFileUrl(new() { FileId = owner?.AvatarId, ContainerType = ContainerType.User }),
             };
             AddTitles(data, tutorial, context);
+            // The image the result's card shows: a tutorial's subject picture. See docs/api/endpoints.md, SearchController.
+            data["cover_pic"] = (string?)data["lesson_pic"];
             data["title_url"] = PastPaperOutput.TitleUrl(tutorial.Title);
             return data;
         }

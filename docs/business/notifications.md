@@ -310,6 +310,13 @@ any other row. The `CheckoutAbandoned` template is seeded later and inactive, se
 edit them on the frontend's admin "Nudge email" page (`/admin/nudge-email`), which calls these endpoints. Its type
 list is hard-coded (`NudgeType` in the frontend), so a new `NudgeType` must be added there too.
 
+## Practice reminder (2026-12-07)
+
+The practice game's evening email (streak at risk / daily goal / come back) is opt-in per player, off unless
+`PracticeReminders:Enabled`, paused by admins with `PracticeRemindersPaused`, sent once a day at 18:00 in the player's
+time zone with a log row written before sending, and carries its own stop link (`type=practice-reminder`). It is
+separate from nudges and the weekly report. Detail: `docs/business/practice-game.md`, "Reminder email".
+
 ## Weekly report (2026-11-13)
 
 Business logic: `src/Application/Service/WeeklyReportService.cs`, with its rules in `WeeklyReportRules.cs` and the email in

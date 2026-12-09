@@ -9,8 +9,8 @@ namespace GamaEdtech.Application.Service
     using Microsoft.Extensions.Caching.Distributed;
 
     /// <summary>
-    /// The one-time code sent to an email address to prove it belongs to the person signing up or resetting their password
-    /// (IdentityService register and password reset). Same rules as <see cref="AccountDeletionCode"/>, keyed by the purpose and
+    /// The one-time code sent to an email address to prove it belongs to the person signing up, resetting or changing their
+    /// password, or signing in (IdentityService.EmailCodes). Same rules as <see cref="AccountDeletionCode"/>, keyed by the purpose and
     /// the address instead of a user: only a SHA-256 hash is kept in the cache, the code lives <see cref="Lifetime"/>, a new one
     /// can be asked for once per <see cref="ResendInterval"/> (a new one replaces the old), and <see cref="MaxFailedAttempts"/>
     /// wrong tries throw it away. Checking it before the last step (the code screen) doesn't use it up; the last step does.
@@ -28,6 +28,7 @@ namespace GamaEdtech.Application.Service
             Register,
             ResetPassword,
             Login,
+            ChangePassword,
         }
 
         public enum CheckResult

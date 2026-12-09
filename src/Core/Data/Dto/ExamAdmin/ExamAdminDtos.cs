@@ -152,6 +152,9 @@ namespace GamaEdtech.Data.Dto.ExamAdmin
 
         public byte? Type { get; set; }
 
+        /// <summary>The difficulty: 1 easy, 2 medium, 3 hard (0 or null: not set).</summary>
+        public byte? Level { get; set; }
+
         public long? OwnerUserId { get; set; }
 
         /// <summary>The question's text or code contains it, or it is the id.</summary>
@@ -182,6 +185,9 @@ namespace GamaEdtech.Data.Dto.ExamAdmin
 
         public byte? TrueAnswer { get; set; }
 
+        /// <summary>The difficulty: 1 easy, 2 medium, 3 hard (0 or null: not set).</summary>
+        public byte? Level { get; set; }
+
         public byte Status { get; set; }
 
         public int? SubjectId { get; set; }
@@ -209,8 +215,6 @@ namespace GamaEdtech.Data.Dto.ExamAdmin
         public int? GradeId { get; set; }
 
         public string? CoreTopicIds { get; set; }
-
-        public byte? Level { get; set; }
 
         public byte? TypeCode { get; set; }
 

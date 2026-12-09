@@ -132,7 +132,7 @@ string is parsed internally instead) — when `CoreId`, `id` is resolved against
 | GET | `results` | The caller's own exam results, newest first (since 2026-11-17; gama-api's `exams/results`): `num`, `list` | User | query: `page`, `perpage` | `JsonObject` |
 | GET | `{id:long}/participants` | Who took exam `id`, for its owner only (since 2026-11-17; gama-api's `exams/participants/{id}`): `num`, `list`, `info.exam` | User | query: `page`, `perpage`, `status` | `JsonObject` |
 | GET | `{id:long}/reviews` | The exam's reviews: average, count, 1-5 breakdown and comments (newest first) of the shown ones; with a token also the caller's own review and `canReview` (since 2026-11-23) | Anonymous (token optional) | query: `page`, `pageSize` (≤ 50) | `ExamReviewsResponseViewModel` |
-| POST | `{id:long}/reviews` | Save the caller's review (rating 1-5, optional comment), public at once; only after finishing the exam (`notParticipated`); can be changed for 30 minutes after posting (`editWindowClosed`), no delete | User | `SaveExamReviewRequestViewModel` (body) | `ExamReviewViewModel` |
+| POST | `{id:long}/reviews` | Save the caller's review (rating 1-5, optional comment), public at once; only after finishing the exam (`notParticipated`); can be changed for 30 minutes after posting (`editWindowClosed`), no delete. A fake or abusive comment is dropped (rating kept): the answer then carries `commentRemovedReason` (`notReal`/`notAllowed`) and `commentHint` (since 2026-12-06) | User | `SaveExamReviewRequestViewModel` (body) | `ExamReviewViewModel` |
 | POST | `{id}/analysis` | The caller's AI analysis of their own result for exam `id` (added 2026-10-26). Paid once per user+exam (admin-set `examAnalysisPoints`, default 100, from `ExamAnalysis` quota then points); returned free after that. The backend reads the result (questions, options, correct and chosen answers, score, time, rank) from gama-api's `exams/result/{id}` with the caller's token and asks `IAiService` for plain-text feedback. If the AI fails, the charge is refunded. See `docs/business/exams-and-content.md`, "Paid exam analysis" | User | none (exam id in the route, no body) | `ExamAnalysisResponseViewModel`: `id`, `examId`, `result` (the analysis text), `points`; plus `paidBy`/`remainingQuota` on a new charge, or `reason`/`currentPlan*`/`upgradeSuggestions`/`availableBillingIntervals` when the charge is refused (same shape as `POST downloads`). `succeeded: false` with an error when the result can't be read or has no questions (nothing charged) |
 | GET | `export` | Export an exam to a file. **Paid since 2026-09-27** (Pdf/Word/PowerPoint; the thumbnail is free): question count x the format's multiplier, from `ExamDownload` quota then points, once per user+exam+format. On success the file carries `X-Export-Points` (0 when free/already bought), `X-Export-Paid-By` (`SubscriptionQuota`/`Points`) and `X-Export-Already-Purchased` headers (exposed via CORS, with `Content-Disposition`). `Content-Disposition` is `attachment; filename="<ASCII fallback>"; filename*=UTF-8''<title>.<ext>` (RFC 6266, via `FileContentResult.FileDownloadName`); until 2026-10-09 a non-ASCII title (e.g. the em dash in MCP-imported titles) came out RFC 2047-encoded (`=?utf-8?B?...?=`), which browsers saved literally, without the extension; a refused charge returns `ApiResponse<DownloadContentResponseViewModel>` (same `reason`/`upgradeSuggestions` shape as `POST downloads`) | User (the export includes a filled Answer Key for every caller; `fileType=Thumbnail` returns a 496x792 WebP of the Pdf's first page (`image/webp`); no longer a separate `SecretKey` header, see below) | `ExportExamRequestViewModel` (query) | Declared `IActionResult`; error path returns `ApiResponse<Void>`, success path returns a raw `FileContentResult` (binary file), not the envelope |
 
@@ -195,7 +195,8 @@ string is parsed internally instead) — when `CoreId`, `id` is resolved against
 | POST | `password/reset-code/verify` | Forgotten password step 2: check the code (doesn't use it up) | Anonymous | `EmailCodeCheckRequestViewModel` (body) | `Void` |
 | POST | `password/reset` | Forgotten password step 3: the code again and the new password; confirms the email, clears a lockout, ends the user's other sessions and signs them in | Anonymous | `PasswordResetWithCodeRequestViewModel` (body: `email`, `code`, `password`, `confirmPassword`) | `GenerateTokenResponseViewModel` |
 | GET | `logout` | Sign the current user out | User | none | `Void` (no data) |
-| PUT | `password` | Change current user's password | User | `ChangePasswordRequestViewModel` (body) | `Void` (no data) |
+| POST | `password/code` | Change password step 1 (2026-12-08): email the signed-in user a 6-digit code, to the account's own address; a new code once a minute. Answers the address, masked | User | none | `string` |
+| PUT | `password` | Change password step 2: the code from `password/code` and the new password (code used up only when the password is set; an account with no password gets one; confirms the email). `currentPassword` instead of `code` still works until every client sends the code. Ends the user's sessions (security stamp) and answers a new token for this device, so the caller stays signed in (since 2026-12-08; it answered nothing before, and the website was signed out right after) | User | `ChangePasswordRequestViewModel` (body: `code` or `currentPassword`, `newPassword`, `confirmNewPassword`) | `GenerateTokenResponseViewModel` |
 | POST | `tokens` | Authenticate and issue an opaque bearer token. The account is found by email (then user name). A failure answers "Wrong email or password." with `reference: wrongPassword` (also for an unknown email), or `lockedOut` / `disabled`. Only this backend's password: gama-api is never asked (a password only gama-api knows signs in with `login/code` instead) | Anonymous | `GenerateTokenRequestViewModel` (body) | `GenerateTokenResponseViewModel` |
 | POST | `tokens/google` | Authenticate via Google OAuth and issue a bearer token. Optional `referralCode`, used only when this sign-in creates the account | Anonymous | `GenerateTokenWithGoogleRequestViewModel` (body) | `GenerateTokenResponseViewModel` |
 | POST | `tokens/revoke` | Revoke current user's API access token | User | none | `RevokeTokenResponseViewModel` |
@@ -312,6 +313,25 @@ Also served: `GET /.well-known/oauth-protected-resource/mcp` (RFC 9728 protected
 | PUT | `settings` | Turn the caller's own weekly report on or off | User | query: `subscribed` | `bool` |
 | GET | `unsubscribe` | One-click unsubscribe, the link every report carries; the token is the credential (Data Protection, purpose `WeeklyReportUnsubscribe`), never expires. Stops only the report, not nudges | Anonymous | query: `userId`, `token` | `bool` |
 
+### PracticeController
+`src/Presentation/Api/Controllers/PracticeController.cs` — route `api/v1/practice` (2026-12-07). The daily practice game on the
+exam question bank; see `docs/business/practice-game.md`. Not linked from the website yet. Answers are checked here: a round's
+questions never carry their answer.
+
+| Verb | Route | Purpose | Auth | Request model | Response model |
+|---|---|---|---|---|---|
+| GET | `me` | The caller's XP, level, streak, freezes, today's progress, last 7 days, badges, theme, goal, reminders and last selection; an empty profile for someone who never played (no row is made) | User | none | `PracticeProfileDto` |
+| GET | `catalog` | What can be played on the GAMA (master) board, with playable-question counts: its qualifications; with `qualificationId` that qualification's syllabi | User | query: `qualificationId` | `IReadOnlyList<PracticeCatalogItemDto>` |
+| POST | `rounds` | Start a round of up to 10 questions (review + fresh, bosses last), without answers. `NotFound` when the level has no playable question | User | `PracticeRoundRequestViewModel` (body): `qualificationId`, `syllabusId`, `timeZone` (IANA id); always the GAMA board | `PracticeRoundDto` |
+| POST | `rounds/{id}/answers` | Answer one question: right or wrong, the right option, the explanation, XP, combo, level, today's progress and streak. `NotValid` for a closed/foreign round, a question not in it or a choice outside 1-4. A second answer to the same question returns the first one's outcome with `repeated: true` (nothing earned twice) | User | `PracticeAnswerRequestViewModel` (body): `questionId`, `choice` (1-4), `seconds` | `PracticeAnswerResultDto` |
+| POST | `rounds/{id}/finish` | End the round: summary, perfect-round bonus, new badges. A second call changes nothing | User | none | `PracticeRoundSummaryDto` |
+| GET | `themes` | Every theme, whether it is unlocked, owned, included in the caller's plan and equipped | User | none | `IReadOnlyList<PracticeThemeDto>` |
+| POST | `themes/{code}/purchase` | Buy a premium theme once through `IContentPurchaseService` (quota, then points); owned costs nothing. A refused charge returns its errors | User | none | `PracticeThemeDto` |
+| PUT | `themes/{code}/equip` | Wear an unlocked theme | User | none | `bool` |
+| PUT | `settings` | Reminder opt-in, daily goal (5/10/15) and time zone; only what is sent changes | User | `PracticeSettingsRequestViewModel` (body): `reminders`, `goalMinutes`, `timeZone` | `PracticeProfileDto` |
+| GET | `leaderboard` | This week's top 20 by XP (first name + last initial) and the caller's rank | User | none | `PracticeLeaderboardDto` |
+| GET | `unsubscribe` | The reminder email's stop link; the token is the credential (purpose `PracticeReminderUnsubscribe`), never expires | Anonymous | query: `userId`, `token` | `bool` |
+
 ### PastPapersController
 `src/Presentation/Api/Controllers/PastPapersController.cs` — per-action `[Permission(policy: null)]` (User). A teacher's own
 past papers, answered in gama-api's old shape (`data` as gama-api sent it). Per user, so `Cache-Control: private,no-store`. See
@@ -394,6 +414,8 @@ past papers, answered in gama-api's old shape (`data` as gama-api sent it). Per 
 | GET | `examTests/random` | gama-api `examTests/random`: a random confirmed question's `code` for practice (topic, else subject); **never cached** (`no-store`); follows the same route | Anonymous | query: `lesson`, `topic` | `JsonObject` (`code`, `testImgAnswers`, `paywall`) |
 | GET | `tutorials/{id:long}` | gama-api `tutorials/{id}`: one published tutorial for its page (since 2026-11-17), cached like a paper's page (only cache misses count a view; a missing or unpublished tutorial answers `succeeded: false`, not cached). The content's image links point at this backend's storage and the HTML is sanitized; see `docs/business/tutorials.md` | Anonymous | route: `id` | `JsonObject` (the tutorial) |
 | GET | `tutorials/lessonTree/{subjectId:long}` | gama-api `tutorials/lessonTree/{id}`: a subject's seasons and chapters, each with up to 20 published tutorials (since 2026-11-17), cached; follows the same route | Anonymous | route: `subjectId` | `JsonObject` (`id`, `title`, `list`) |
+
+**Card image (`cover_pic`, since 2026-12-08).** Every row of the search list (`GET Search` with `type` papers/study materials, tutorials or exams) carries `cover_pic`, the image the result's card shows, so a client never picks a field by content type: a paper's first-page preview (`thumb_pic`; `null` when it has none, and the card shows its own icon, never the subject picture), a tutorial's or an exam's subject picture (`lesson_pic`). `lesson_pic` and `thumb_pic` stay in the rows for older clients.
 
 ### SubscriptionsController
 `src/Presentation/Api/Controllers/SubscriptionsController.cs` — class-level `[Permission(policy: null)]` (User, no anonymous overrides). See `docs/business/subscriptions.md` for the purchase → verify → activate lifecycle and quota model.
@@ -516,6 +538,7 @@ Accepts `from` and `to` as inclusive UTC dates (`YYYY-MM-DD`), up to 366 days. O
 | PUT | `{id:long}/status` | Set its status (gama-api's codes) | `ExamStatusRequestViewModel` | `bool` |
 | GET | `reviews` | Exam reviews, latest change first (since 2026-11-23); reviewer name, no email | query: `status` (Confirmed = shown, Rejected = hidden), `examId`, `withComment`, `page`, `pageSize` (≤ 100) | `ExamReviewAdminListDto` |
 | PUT | `reviews/{id:long}/status` | Hide a review (`confirm` false, optional note for its author) or show it again | `ExamReviewModerationRequestViewModel` | `bool` |
+| PUT | `reviews/{id:long}/comment` | Change a review's comment (empty removes it; rating and status stay); needs the caller's authenticator code (`twoFactorCode`) | `ExamReviewCommentEditRequestViewModel` | `bool` |
 | PUT | `{id:long}/questions` | Replace its questions, in this order | `ExamQuestionsRequestViewModel` | `bool` |
 | DELETE | `{id:long}` | Hide it (results stay) | route | `bool` |
 
@@ -525,7 +548,7 @@ Accepts `from` and `to` as inclusive UTC dates (`YYYY-MM-DD`), up to 366 days. O
 
 | Verb | Route | Purpose | Request model | Response model |
 |---|---|---|---|---|
-| GET | `` | Questions, latest change first | query: `status`, `boardId`, `subjectId`, `topicId`, `type`, `ownerUserId`, `text`, `page`, `pageSize` (max 100) | `ExamQuestionAdminListDto` |
+| GET | `` | Questions, latest change first; each item carries its `level` (difficulty, since 2026-12-09) | query: `status`, `boardId`, `subjectId`, `topicId`, `type`, `level` (1 easy, 2 medium, 3 hard), `ownerUserId`, `text`, `page`, `pageSize` (max 100) | `ExamQuestionAdminListDto` |
 | GET | `{id:long}` | One question for the edit form | route | `ExamQuestionAdminDto` |
 | POST | `` | Add a question owned by the caller; answers its id | `ExamQuestionRequestViewModel` | `long` |
 | PUT | `{id:long}` | Edit it | `ExamQuestionRequestViewModel` | `bool` |
@@ -699,6 +722,30 @@ See `docs/business/tutorials.md`, "Topic matching".
 | GET | `status` | Whether this server may send it (`enabledOnServer`, the `WeeklyReport:Enabled` config) and whether an admin paused it (`paused`) | none | `WeeklyReportStatusResponseViewModel` |
 | PUT | `status` | Pause or resume the weekly report for everyone, from the next run; no deploy | query: `paused` | `bool` |
 | GET | `preview` | One user's email for a week (default last week) exactly as the job would send it, whether it would be sent and why not (`notSentReason`) | `WeeklyReportPreviewRequestViewModel` (query: `userId`, `weekOf`) | `WeeklyReportPreviewResponseViewModel` |
+
+### PracticeController — Admin-only
+`src/Presentation/Api/Areas/Admin/Controllers/PracticeController.cs` — route `api/v1/admin/practice` (2026-12-07). Admin role, not
+delegable. See `docs/business/practice-game.md`, "Admin statistics".
+
+| Verb | Route | Purpose | Request model | Response model |
+|---|---|---|---|---|
+| GET | `stats` | Players, activity per day, retention, streaks, reminders, themes, subjects and hardest questions over the window | query: `days` (7-90, default 30) | `PracticeStatsDto` |
+| GET | `reminders/status` | Whether this server may send reminders (`PracticeReminders:Enabled`) and whether an admin paused them | none | `PracticeReminderStatusDto` |
+| PUT | `reminders/status` | Pause or resume the reminder email for everyone, from the next hourly run | query: `paused` | `bool` |
+| GET | `reminders/preview` | The reminder a player would get today, built as the job would (`kind` empty when none is due today); sends nothing | query: `userId` | `PracticeReminderEmailDto` |
+
+### PracticeScenariosController — Admin, delegable
+`src/Presentation/Api/Areas/Admin/Controllers/PracticeScenariosController.cs` — route `api/v1/admin/practicescenarios`
+(2026-12-07). Admin role, `[DelegablePermission]` (content work). See `docs/business/practice-game.md`, "Scenarios".
+
+| Verb | Route | Purpose | Request model | Response model |
+|---|---|---|---|---|
+| GET | `` | Scenarios with their question (and rewrite comment), newest first; with `feedback=true` the rewrite queue instead: commented ones, highest priority then oldest comment first | query: `status` (`Review`/`Confirmed`/`Rejected`, name or value), `syllabusId`, `feedback`, `page`, `size` (max 100) | `PracticeScenarioListDto` |
+| GET | `candidates` | GAMA-board playable questions without a scenario, never a boss, oldest first, without their answer; `afterId` starts after that question id (a writer that skips questions pages on with it) | query: `syllabusId`, `afterId`, `take` (max 100) | `IReadOnlyList<PracticeScenarioCandidateDto>` |
+| PUT | `{questionId}` | Create or rewrite a question's scenario; live (`Confirmed`) unless `confirm: false` (then `Review`). Clears the rewrite comment. `NotValid` for an unknown target/item or too-long text, `NotFound` for a question the game can't play | `PracticeScenarioSaveViewModel` (body): `mission`, `target`, `item`, `success`, `confirm` | `bool` |
+| PATCH | `{questionId}/review` | Confirm (played from the next round) or reject | query: `approve` | `bool` |
+| PATCH | `{questionId}/feedback` | Leave a rewrite comment with a priority without changing the status (it keeps playing); an empty comment clears it. `NotValid` over 500 characters | `PracticeScenarioFeedbackViewModel` (body): `comment`, `priority` (`Low`/`Normal`/`High`, name or value; `Normal` if left out) | `bool` |
+| DELETE | `{questionId}` | Remove a question's scenario | none | `bool` |
 
 ### PaymentsController — Admin-only
 `src/Presentation/Api/Areas/Admin/Controllers/PaymentsController.cs` — route `api/v1/admin/payments`

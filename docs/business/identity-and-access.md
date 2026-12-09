@@ -31,8 +31,10 @@ standard Identity join/claim/token tables).
   read back by `TokenAuthenticationHandler.cs:38`. `VerifyTokenAsync`
   (`:584-631`) validates it. There is no JWT anywhere in the codebase
   despite what the project README claims (see `ANALYZE.md` §2).
-- **Password change/reset** — `ChangePasswordAsync` (`:653-672`) requires
-  the current password (self-service). `ResetPasswordAsync` (`:674-694`)
+- **Password change/reset** — `ChangePasswordAsync` (self-service) takes a
+  code emailed to the account's own address since 2026-12-08 (the current
+  password is still accepted until every client sends the code; see "Changing
+  the password with an emailed code" below). `ResetPasswordAsync` (`:674-694`)
   generates and immediately consumes an Identity reset token internally in
   one call — i.e. it is an admin/trusted-flow reset, not the classic
   "email a reset link, then submit a new password" two-step flow.
@@ -219,7 +221,7 @@ logout above (it grants nothing an admin role would). See `docs/business/schools
 To let someone do one admin job without making them an Admin, give them **endpoint permissions**, not a new
 role: in `admin/identities/{userId}/permissions` an admin ticks the exact Admin-area endpoints that user may
 call. Only endpoints marked `[DelegablePermission]` can be granted (today: the whole Admin `PostsController`, since 2026-11-10 the whole Admin `LocationsController`, and since 2026-11-16 the whole Admin `PastPapersController` (paper review) and `TypesController` (the lookup lists; removed on 2026-12-03), and since 2026-11-17 the whole Admin `TutorialsController` (tutorial editing) and `TopicMatchesController` (topic match review), and since 2026-11-18 the Admin `ExamsController` and
-`ExamQuestionsController` (exams and the question bank)); the
+`ExamQuestionsController` (exams and the question bank), and since 2026-12-07 the Admin `PracticeScenariosController` (practice game scenarios)); the
 editor lists only those, and a grant naming any other endpoint is ignored by the `Permission` policy. That
 allow-list is what stops a grant from becoming a full takeover: `PUT admin/identities/{userId}/permissions` can set
 roles (the grantee could make themselves Admin), and the admin token endpoints issue a sign-in for any user. Never
@@ -332,6 +334,28 @@ gama-api knows (no password here, or an older one) gets "Wrong email or password
 staging) `tokens` retried a failed password on gama-api (`SignInWithLegacyPasswordAsync`) and kept it here when accepted:
 removed, because asking gama-api with a wrong password made it email its own code (and, for an email with no account there,
 a sign-up "activation code"), so a person got two emails, and a stranger's address could get gama-api's.
+
+## Changing the password with an emailed code (2026-12-08)
+
+A signed-in user changes their password with a code instead of typing the old one (`IdentitiesController`,
+`IdentityService.EmailCodes.cs`), the same way an account is deleted:
+
+1. `POST identities/password/code` emails a 6-digit code to the **account's own address** (never one from the request) and
+   answers it, masked. `EmailCode`, purpose `ChangePassword`, so a sign-in or reset code for the same address doesn't work
+   here; template `ChangePasswordCodeEmailTemplate` (`[RECEIVER_NAME]`, `[CODE]`, `[MINUTES]`, default text when empty).
+2. `PUT identities/password` takes `code`, `newPassword`, `confirmNewPassword`. The code is used up only once the password is
+   set, so a password the rules refuse doesn't cost it. An account with no password yet (a Google sign-up) gets one. The code
+   proves the address, so it confirms the email.
+
+Setting the password rotates the security stamp, which ends every session of the user, the caller's own included, so
+`PUT identities/password` answers a new token for this device (as `password/reset` does): the person stays signed in here and
+only their other devices are signed out. Until 2026-12-08 it answered nothing, so the website's next call got a 401 and the
+person was signed out right after changing their password (the old current-password way did the same). The old way (`currentPassword` instead of `code`) still
+works until the website sends the code; then it can be dropped. When both are given, the code wins.
+
+Why the code is enough: the caller is already signed in, and the code shows they also read the account's mailbox, which is
+what `password/reset` asks of someone who isn't signed in at all. The old password added nothing a mailbox owner couldn't
+get through a reset, and Google sign-ups had no old password to type.
 
 ## Account deletion (email code since 2026-11-17)
 

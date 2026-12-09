@@ -15,6 +15,10 @@ namespace GamaEdtech.Domain.Enumeration
         public const string ExamDownload = nameof(ExamDownload);
         public const string ExamAnalysis = nameof(ExamAnalysis);
 
+        /// <summary>Premium themes of the practice game, bought once each. A plan may give a quota of them; without one the
+        /// theme is paid with points. See docs/business/practice-game.md.</summary>
+        public const string PracticeTheme = nameof(PracticeTheme);
+
         /// <summary>The weekly report email. On/off by presence: a plan that includes it gets the report every week; it uses no
         /// quota and its limit is ignored. See docs/business/notifications.md, "Weekly report".</summary>
         public const string WeeklyReport = nameof(WeeklyReport);

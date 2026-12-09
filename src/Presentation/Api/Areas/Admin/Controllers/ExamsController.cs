@@ -120,6 +120,12 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
         public Task<IActionResult<bool>> ModerateReview([FromRoute] long id, [NotNull, FromBody] ExamReviewModerationRequestViewModel request) =>
             AnswerAsync(() => examReviewService.Value.ModerateAsync(id, request.Confirm.GetValueOrDefault(), request.RejectionComment));
 
+        /// <summary>Changes a review's comment (empty removes it; rating and status stay). Needs the caller's current
+        /// authenticator code (<c>twoFactorCode</c>).</summary>
+        [HttpPut("reviews/{id:long}/comment"), Produces<ApiResponse<bool>>()]
+        public Task<IActionResult<bool>> EditReviewComment([FromRoute] long id, [NotNull, FromBody] ExamReviewCommentEditRequestViewModel request) =>
+            AnswerAsync(() => examReviewService.Value.EditCommentAsync(id, request.Comment, User.UserId(), request.TwoFactorCode));
+
         private async Task<IActionResult<T>> AnswerAsync<T>(Func<Task<ResultData<T>>> call)
         {
             try

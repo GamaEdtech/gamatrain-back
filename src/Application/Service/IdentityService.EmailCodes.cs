@@ -10,6 +10,8 @@ namespace GamaEdtech.Application.Service
     using GamaEdtech.Data.Dto.ApplicationSettings;
     using GamaEdtech.Domain.Entity.Identity;
 
+    using Microsoft.AspNetCore.Identity;
+
     using static GamaEdtech.Common.Core.Constants;
 
     using Void = Common.Data.Void;
@@ -170,6 +172,77 @@ namespace GamaEdtech.Application.Service
                 Logger.Value.LogException(exc);
                 return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message }] };
             }
+        }
+
+        public async Task<ResultData<string>> SendChangePasswordCodeAsync(long userId)
+        {
+            try
+            {
+                // Always the account's own address, never one from the request: the code is what proves the person owns the account.
+                var user = await userManager.Value.FindByIdAsync(userId.ToString(CultureInfo.InvariantCulture));
+                var refusal = user switch
+                {
+                    null => Localizer.Value["UserNotFound"].Value,
+                    { Enabled: false } => "This account is disabled. Contact support.",
+                    _ when !IsEmail(user.Email) => "Your account has no email address to send a code to. Contact support.",
+                    _ => null,
+                };
+                return refusal is not null || user is null
+                    ? new(OperationResult.NotValid) { Errors = [new() { Message = refusal }] }
+                    : await SendCodeAsync(EmailCode.Purpose.ChangePassword, user.Email!, $"{user.FirstName} {user.LastName}".Trim(),
+                        nameof(ApplicationSettingsDto.ChangePasswordCodeEmailTemplate), new ApplicationSettingsDto().ChangePasswordCodeEmailTemplate!,
+                        "Gamatrain - your code to change your password");
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message }] };
+            }
+        }
+
+        /// <summary>The emailed-code way of ChangePasswordAsync. The code is used up only once the password is set, so a password
+        /// the rules refuse doesn't cost it. An account with no password yet (Google sign-up) gets one.</summary>
+        private async Task<ResultData<bool>> ChangePasswordWithCodeAsync(ApplicationUser user, string code, string newPassword)
+        {
+            if (!IsEmail(user.Email))
+            {
+                return new(OperationResult.NotValid) { Data = false, Errors = [new() { Message = EmailCode.Message(EmailCode.CheckResult.Missing) }] };
+            }
+
+            var check = await EmailCode.CheckAsync(cacheProvider.Value, EmailCode.Purpose.ChangePassword, user.Email!, code, useUp: false);
+            if (check is not EmailCode.CheckResult.Valid)
+            {
+                return new(OperationResult.NotValid) { Data = false, Errors = [new() { Message = EmailCode.Message(check) }] };
+            }
+
+            // Both rotate the security stamp, as ChangePasswordAsync with the current password always did.
+            IdentityResult result;
+            if (await userManager.Value.HasPasswordAsync(user))
+            {
+                var token = await userManager.Value.GeneratePasswordResetTokenAsync(user);
+                result = await userManager.Value.ResetPasswordAsync(user, token, newPassword);
+            }
+            else
+            {
+                result = await userManager.Value.AddPasswordAsync(user, newPassword);
+            }
+
+            if (!result.Succeeded)
+            {
+                return new(OperationResult.NotValid) { Data = false, Errors = MapUserManagerErrors(result) };
+            }
+
+            _ = await EmailCode.CheckAsync(cacheProvider.Value, EmailCode.Purpose.ChangePassword, user.Email!, code, useUp: true);
+
+            // The code proved the address.
+            var saved = await userManager.Value.FindByIdAsync(user.Id.ToString(CultureInfo.InvariantCulture));
+            if (saved is { EmailConfirmed: false })
+            {
+                saved.EmailConfirmed = true;
+                _ = await userManager.Value.UpdateAsync(saved);
+            }
+
+            return new(OperationResult.Succeeded) { Data = true };
         }
 
         private async Task<ResultData<Void>> VerifyCodeAsync(EmailCode.Purpose purpose, string email, string? code)

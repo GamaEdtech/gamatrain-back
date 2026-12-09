@@ -58,6 +58,12 @@ namespace GamaEdtech.Data.Dto.ApplicationSettings
         /// general settings form, so saving other settings can't change it. See docs/business/notifications.md, "Weekly report".
         /// </summary>
         public bool? WeeklyReportPaused { get; set; }
+
+        /// <summary>
+        /// True while an admin has paused the practice reminder email for everyone; null means it runs. Written only through
+        /// <c>admin/practice/reminders/status</c>, never by the general settings form. See docs/business/practice-game.md.
+        /// </summary>
+        public bool? PracticeRemindersPaused { get; set; }
         public const long DefaultExamAnalysisPoints = 100;
 
         // Checkout recovery offer (2026-10-19): the first-payment discount and how many days the emailed link stays
@@ -82,6 +88,8 @@ namespace GamaEdtech.Data.Dto.ApplicationSettings
         public string? RegistrationCodeEmailTemplate { get; set; } = "Hi there,<br><br>Your code to create your Gamatrain account is <b>[CODE]</b>. It expires in [MINUTES] minutes.<br><br>If you didn't try to sign up, you can ignore this email.";
         // Code a user enters to set a new password (IdentityService.SendPasswordResetCodeAsync). Tokens: [RECEIVER_NAME], [CODE], [MINUTES].
         public string? PasswordResetCodeEmailTemplate { get; set; } = "Hi [RECEIVER_NAME],<br><br>Your code to reset your Gamatrain password is <b>[CODE]</b>. It expires in [MINUTES] minutes.<br><br>If you didn't ask to reset your password, ignore this email: your password stays the same.";
+        // Code a signed-in user enters to change their password (IdentityService.SendChangePasswordCodeAsync). Tokens: [RECEIVER_NAME], [CODE], [MINUTES].
+        public string? ChangePasswordCodeEmailTemplate { get; set; } = "Hi [RECEIVER_NAME],<br><br>Your code to change your Gamatrain password is <b>[CODE]</b>. It expires in [MINUTES] minutes.<br><br>If you didn't ask to change your password, don't share this code with anyone, and sign out of the devices you don't recognise.";
         // Code a user enters to sign in without their password (IdentityService.SendLoginCodeAsync). Tokens: [RECEIVER_NAME], [CODE], [MINUTES].
         public string? LoginCodeEmailTemplate { get; set; } = "Hi [RECEIVER_NAME],<br><br>Your code to sign in to Gamatrain is <b>[CODE]</b>. It expires in [MINUTES] minutes.<br><br>If you didn't try to sign in, someone may know your email and password: change your password.";
         // To the reporter when staff close their "report a problem" (ContentReportService.SendClosedEmailAsync, 2026-11-26).

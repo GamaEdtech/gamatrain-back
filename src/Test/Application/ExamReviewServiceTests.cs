@@ -6,12 +6,14 @@ namespace GamaEdtech.Test.Application
     using GamaEdtech.Common.DataAccess.Context;
     using GamaEdtech.Common.DataAccess.Repositories;
     using GamaEdtech.Common.DataAccess.UnitOfWork;
+    using GamaEdtech.Data.Dto.Provider.Ai;
     using GamaEdtech.Data.Dto.Transaction;
     using GamaEdtech.Domain.Entity;
     using GamaEdtech.Domain.Entity.Identity;
     using GamaEdtech.Domain.Enumeration;
 
     using Microsoft.AspNetCore.Http;
+    using Microsoft.EntityFrameworkCore;
     using Microsoft.Extensions.Configuration;
     using Microsoft.Extensions.DependencyInjection;
     using Microsoft.Extensions.Logging.Abstractions;
@@ -32,6 +34,8 @@ namespace GamaEdtech.Test.Application
         private readonly ExamReviewService service;
         private readonly List<(long UserId, long Points)> pointMoves = [];
         private long? reviewPoints;
+        private readonly List<(long UserId, string? Code)> codeChecks = [];
+        private int aiCalls;
 
         public ExamReviewServiceTests()
         {
@@ -77,8 +81,33 @@ namespace GamaEdtech.Test.Application
             {
                 ["GetSettingAsync"] = _ => Task.FromResult(new ResultData<long?>(OperationResult.Succeeded) { Data = reviewPoints }),
             });
+            var twoFactor = Fake.Create<ITwoFactorService>(new()
+            {
+                ["VerifyCodeAsync"] = args =>
+                {
+                    codeChecks.Add(((long)args[0]!, (string?)args[1]));
+                    return Task.FromResult((string?)args[1] == "123456"
+                        ? new ResultData<bool>(OperationResult.Succeeded) { Data = true }
+                        : new ResultData<bool>(OperationResult.NotValid) { Errors = [new() { Message = "Invalid code." }] });
+                },
+            });
+            var ai = Fake.Create<IAiService>(new()
+            {
+                ["CompleteAsync"] = args =>
+                {
+                    var prompt = ((ChatCompletionRequestDto)args[0]!).UserPrompt;
+                    aiCalls++;
+                    if (prompt.Contains("AI down", StringComparison.Ordinal))
+                    {
+                        return Task.FromResult(new ResultData<ChatCompletionResponseDto>(OperationResult.Failed));
+                    }
+
+                    var verdict = prompt.Contains("idiot", StringComparison.Ordinal) ? "ABUSIVE" : "OK";
+                    return Task.FromResult(new ResultData<ChatCompletionResponseDto>(OperationResult.Succeeded) { Data = new() { Content = verdict } });
+                },
+            });
             service = new(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>), new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
-                new(() => NullLogger<ExamReviewService>.Instance), new(CdnFake.Create), new(() => transactions), new(() => settings));
+                new(() => NullLogger<ExamReviewService>.Instance), new(CdnFake.Create), new(() => transactions), new(() => settings), new(() => twoFactor), new(() => ai));
         }
 
         [Fact]
@@ -112,7 +141,7 @@ namespace GamaEdtech.Test.Application
             // A review is changed for 30 minutes after posting, then it stands (there is no delete).
             Assert.True(rating.EditableUntil > DateTimeOffset.UtcNow);
             context.ChangeTracker.Clear();
-            var stored = context.Set<ExamReview>().Single(t => t.UserId == 1);
+            var stored = await context.Set<ExamReview>().SingleAsync(t => t.UserId == 1);
             stored.CreationDate = DateTimeOffset.UtcNow.AddMinutes(-31);
             _ = await context.SaveChangesAsync();
             Assert.Equal("editWindowClosed", (await service.SaveReviewAsync(new() { UserId = 1, ExamId = 10, Rating = 1 })).Errors!.Single().Reference);
@@ -137,6 +166,56 @@ namespace GamaEdtech.Test.Application
             // Removing the comment (within the edit window) takes back what was paid.
             _ = await service.SaveReviewAsync(new() { UserId = 1, ExamId = 10, Rating = 5 });
             Assert.Equal((1L, -5L), pointMoves[^1]);
+        }
+
+        [Fact]
+        public async Task AJunkOrAbusiveCommentIsDroppedButItsRatingIsKept()
+        {
+            // A keyboard mash is caught without asking the AI.
+            var review = (await service.SaveReviewAsync(new() { UserId = 1, ExamId = 10, Rating = 5, Comment = "Hgfdghc" })).Data!;
+            Assert.Equal(((byte)5, "notReal"), (review.Rating, review.CommentRemovedReason));
+            Assert.Null(review.Comment);
+            Assert.NotNull(review.CommentHint);
+            Assert.Equal(0, aiCalls);
+            Assert.Empty(pointMoves);
+
+            // An abusive one, as the AI judges it.
+            review = (await service.SaveReviewAsync(new() { UserId = 1, ExamId = 10, Rating = 4, Comment = "The author is an idiot" })).Data!;
+            Assert.Equal(((byte)4, "notAllowed"), (review.Rating, review.CommentRemovedReason));
+            Assert.Null(review.Comment);
+            Assert.Null((await context.Set<ExamReview>().AsNoTracking().SingleAsync(t => t.Id == review.Id)).Comment);
+
+            // The AI being down never blocks a review.
+            Assert.Equal("Fine, AI down though", (await service.SaveReviewAsync(new() { UserId = 1, ExamId = 10, Rating = 4, Comment = "Fine, AI down though" })).Data!.Comment);
+
+            var page = (await service.GetReviewsAsync(10, null, 1, 10)).Data!;
+            Assert.Equal((1, 1), (page.Count, page.CommentCount));
+
+            // A short real comment stays.
+            var good = (await service.SaveReviewAsync(new() { UserId = 2, ExamId = 10, Rating = 5, Comment = "Good" })).Data!;
+            Assert.Equal("Good", good.Comment);
+            Assert.Null(good.CommentRemovedReason);
+        }
+
+        [Fact]
+        public async Task AnAdminEditsACommentOnlyWithTheirAuthenticatorCode()
+        {
+            var review = (await service.SaveReviewAsync(new() { UserId = 1, ExamId = 10, Rating = 3, Comment = "Clear questions" })).Data!;
+
+            Assert.NotEqual(OperationResult.Succeeded, (await service.EditCommentAsync(review.Id, "Clear", 99, "000000")).OperationResult);
+            Assert.NotEqual(OperationResult.Succeeded, (await service.EditCommentAsync(review.Id, "Clear", 99, null)).OperationResult);
+            Assert.Equal("Clear questions", (await context.Set<ExamReview>().AsNoTracking().SingleAsync(t => t.Id == review.Id)).Comment);
+
+            Assert.True((await service.EditCommentAsync(review.Id, "  Clear  ", 99, "123456")).Data);
+            var stored = await context.Set<ExamReview>().AsNoTracking().SingleAsync(t => t.Id == review.Id);
+            Assert.Equal(("Clear", (byte)3, Status.Confirmed), (stored.Comment, stored.Rating, stored.Status));
+            Assert.All(codeChecks, t => Assert.Equal(99, t.UserId));
+
+            // Clearing it removes the comment and takes back its points.
+            Assert.True((await service.EditCommentAsync(review.Id, " ", 99, "123456")).Data);
+            Assert.Null((await context.Set<ExamReview>().AsNoTracking().SingleAsync(t => t.Id == review.Id)).Comment);
+            Assert.Equal([(1L, 2L), (1L, -2L)], pointMoves);
+            Assert.Equal("notFound", (await service.EditCommentAsync(404, "x", 99, "123456")).Errors!.Single().Reference);
         }
 
         public void Dispose()

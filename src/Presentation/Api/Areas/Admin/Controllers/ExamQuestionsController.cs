@@ -29,11 +29,11 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
         // 5 MB of image plus room for the form around it.
         private const long MaxImageRequestBytes = IEditorImageService.MaxBytes + (512 * 1024);
 
-        /// <summary>Questions, latest change first: <c>status</c>, <c>boardId</c>, <c>subjectId</c>, <c>topicId</c>, <c>type</c>,
+        /// <summary>Questions, latest change first: <c>status</c>, <c>boardId</c>, <c>subjectId</c>, <c>topicId</c>, <c>type</c>, <c>level</c>,
         /// <c>ownerUserId</c>, <c>text</c> (the question, code, or the id), <c>page</c>, <c>pageSize</c> (max 100).</summary>
         [HttpGet(""), Produces<ApiResponse<ExamQuestionAdminListDto>>()]
         public Task<IActionResult<ExamQuestionAdminListDto>> GetQuestions([FromQuery] byte? status, [FromQuery] int? boardId, [FromQuery] int? subjectId,
-            [FromQuery] int? topicId, [FromQuery] byte? type, [FromQuery] long? ownerUserId, [FromQuery] string? text,
+            [FromQuery] int? topicId, [FromQuery] byte? type, [FromQuery] byte? level, [FromQuery] long? ownerUserId, [FromQuery] string? text,
             [FromQuery] int page = 1, [FromQuery] int pageSize = 20) =>
             AnswerAsync(() => examAdminService.Value.GetQuestionsAsync(new()
             {
@@ -42,6 +42,7 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
                 SubjectId = subjectId,
                 TopicId = topicId,
                 Type = type,
+                Level = level,
                 OwnerUserId = ownerUserId,
                 Text = text,
                 Page = page,
