@@ -1,6 +1,7 @@
 namespace GamaEdtech.Application.Service
 {
     using System.Diagnostics.CodeAnalysis;
+    using System.Globalization;
 
     using GamaEdtech.Application.Interface;
     using GamaEdtech.Common.Core;
@@ -26,7 +27,7 @@ namespace GamaEdtech.Application.Service
         , Lazy<IStringLocalizer<ContentDeliveryService>> localizer, Lazy<ILogger<ContentDeliveryService>> logger
         , Lazy<IApplicationSettingsService> applicationSettingsService
         , Lazy<IPastPaperDownloadService> pastPaperDownloadService, Lazy<IContentPurchaseService> contentPurchaseService
-        , Lazy<IDownloadReportService> downloadReports)
+        , Lazy<IDownloadEventRecorder> downloadEvents)
         : LocalizableServiceBase<ContentDeliveryService>(unitOfWorkProvider, httpContextAccessor, localizer, logger), IContentDeliveryService
     {
         /// <summary>Fixed points-to-USD rate for commission accounting, first phase - not admin-configurable yet, unlike the percent/threshold settings below.</summary>
@@ -193,7 +194,7 @@ namespace GamaEdtech.Application.Service
             }
         }
 
-        public async Task<ResultData<Uri>> GetAvailablePaperLinkAsync(long userId, long paperId, long fileId)
+        public async Task<ResultData<Uri>> GetAvailablePaperLinkAsync(long userId, long paperId, long fileId, DownloadChannel channel)
         {
             try
             {
@@ -213,7 +214,7 @@ namespace GamaEdtech.Application.Service
                     paymentSource = DownloadPaymentSource.Owned;
                 }
 
-                return await DeliverUnchargedPaperAsync(file.Data, paymentSource);
+                return await DeliverUnchargedPaperAsync(file.Data, paymentSource, channel);
             }
             catch (Exception exc)
             {
@@ -251,7 +252,7 @@ namespace GamaEdtech.Application.Service
 
             if (file.Data.Privileged || file.Data.Points <= 0)
             {
-                var freeLink = await DeliverUnchargedPaperAsync(file.Data, DownloadPaymentSource.Free);
+                var freeLink = await DeliverUnchargedPaperAsync(file.Data, DownloadPaymentSource.Free, DownloadChannel.Website);
                 return ToDownloadResponse(freeLink, file.Data, paidBy: null);
             }
 
@@ -286,7 +287,7 @@ namespace GamaEdtech.Application.Service
             if (charge.Data.Spend is null)
             {
                 var source = charge.Data.AlreadyPurchased ? DownloadPaymentSource.Owned : DownloadPaymentSource.Free;
-                var unchargedLink = await DeliverUnchargedPaperAsync(file.Data, source);
+                var unchargedLink = await DeliverUnchargedPaperAsync(file.Data, source, DownloadChannel.Website);
                 return ToDownloadResponse(unchargedLink, file.Data, paidBy: null);
             }
 
@@ -297,10 +298,14 @@ namespace GamaEdtech.Application.Service
                 return ToDownloadResponse(link, file.Data, paidBy: null);
             }
 
-            if (!await contentPurchaseService.Value.CompletePurchaseAsync(purchase, charge.Data))
+            var labels = await downloadEvents.Value.GetPaperLabelsAsync(file.Data);
+            purchase.BoardId = labels.BoardId;
+            purchase.ClassificationId = labels.ClassificationId;
+            purchase.FileType = labels.FileType;
+            var purchaseId = await contentPurchaseService.Value.CompletePurchaseAsync(purchase, charge.Data);
+            if (purchaseId is null)
             {
-                var source = await OwnsPaperFileAsync(requestDto.UserId, file.Data) ? DownloadPaymentSource.Owned : DownloadPaymentSource.Unknown;
-                await RecordPaperDownloadAsync(file.Data, source);
+                await RecordPaperDownloadAsync(file.Data, labels, DownloadPaymentSource.Unknown, DownloadChannel.Website);
                 return ToDownloadResponse(link, file.Data, paidBy: null);
             }
 
@@ -311,7 +316,7 @@ namespace GamaEdtech.Application.Service
                 _ when paidBy == SpendSource.SubscriptionQuota => DownloadPaymentSource.SubscriptionQuota,
                 _ => DownloadPaymentSource.Unknown,
             };
-            await RecordPaperDownloadAsync(file.Data, paymentSource, paymentSource == DownloadPaymentSource.Points ? charge.Data.Points : 0);
+            await RecordPaperDownloadAsync(file.Data, labels, paymentSource, DownloadChannel.Website, purchaseId);
 
             if (file.Data.OwnerUserId is long owner && owner != requestDto.UserId)
             {
@@ -327,20 +332,36 @@ namespace GamaEdtech.Application.Service
             return bought.Data?.Contains(file.Variant) == true;
         }
 
-        private async Task<ResultData<Uri>> DeliverUnchargedPaperAsync(PastPaperDownloadDto file, DownloadPaymentSource paymentSource)
+        private async Task<ResultData<Uri>> DeliverUnchargedPaperAsync(PastPaperDownloadDto file, DownloadPaymentSource paymentSource, DownloadChannel channel)
         {
             var link = await pastPaperDownloadService.Value.GetLinkAsync(file);
-            if (link.OperationResult is OperationResult.Succeeded && link.Data is not null)
+            if (link.OperationResult is OperationResult.Succeeded && link.Data is not null && !file.Privileged)
             {
-                await RecordPaperDownloadAsync(file, paymentSource);
+                var labels = await downloadEvents.Value.GetPaperLabelsAsync(file);
+                await RecordPaperDownloadAsync(file, labels, paymentSource, channel);
             }
+
             return link;
         }
 
-        private Task RecordPaperDownloadAsync(PastPaperDownloadDto file, DownloadPaymentSource paymentSource, long gemsPaid = 0) =>
-            !file.Privileged && file.ReportDetails is { } details
-                ? downloadReports.Value.RecordAsync(details, paymentSource, gemsPaid)
-                : Task.CompletedTask;
+        private Task RecordPaperDownloadAsync(PastPaperDownloadDto file, PaperDownloadLabelsDto labels, DownloadPaymentSource paymentSource,
+            DownloadChannel channel, long? purchaseId = null) => downloadEvents.Value.RecordAsync(new()
+            {
+                ContentType = PurchasableContentType.PastPaper,
+                ContentId = file.PaperId,
+                Variant = file.Variant,
+                ContentTitle = DownloadReportTaxonomy.Truncate(file.PaperTitle ?? $"Paper #{file.PaperId.ToString(CultureInfo.InvariantCulture)}", 512),
+                BoardId = labels.BoardId,
+                ClassificationId = labels.ClassificationId,
+                Classification = labels.Classification,
+                FileType = labels.FileType,
+                FileTypeName = labels.FileTypeName,
+                FileName = DownloadReportTaxonomy.Truncate(file.DownloadName, 512),
+                PaymentSource = paymentSource,
+                Channel = channel,
+                PurchaseId = purchaseId,
+                CreationDate = DateTimeOffset.UtcNow,
+            });
 
         private static ResultData<DownloadContentResponseDto> ToDownloadResponse(ResultData<Uri> link, PastPaperDownloadDto file, SpendSource? paidBy) =>
             link.OperationResult is OperationResult.Succeeded && link.Data is not null

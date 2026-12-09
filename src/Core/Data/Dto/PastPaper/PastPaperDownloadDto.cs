@@ -1,13 +1,18 @@
 namespace GamaEdtech.Data.Dto.PastPaper
 {
-    using GamaEdtech.Data.Dto.DownloadReport;
+    using GamaEdtech.Domain.Enumeration;
 
     /// <summary>One file of a past paper as one user may download it: what it costs them and where it is stored.</summary>
     public sealed class PastPaperDownloadDto
     {
         public required long PaperId { get; init; }
 
-        public PaperDownloadDetailsDto? ReportDetails { get; init; }
+        public string? PaperTitle { get; init; }
+        public PastPaperFileKind? Kind { get; init; }
+        public int? CurriculumBoardId { get; init; }
+        public int? CurriculumPaperId { get; init; }
+        public int? CurriculumResourceTypeId { get; init; }
+        public int? CurriculumDocumentTypeId { get; init; }
 
         /// <summary>The file's <c>ContentPurchases</c> variant: <c>Question</c>, <c>QuestionWord</c>, <c>Answer</c> or
         /// <c>Extra:{id}</c> (gama-api's extra file id).</summary>

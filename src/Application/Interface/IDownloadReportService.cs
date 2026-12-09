@@ -1,5 +1,6 @@
 namespace GamaEdtech.Application.Interface
 {
+    using GamaEdtech.Common.Data;
     using GamaEdtech.Common.DataAnnotation;
     using GamaEdtech.Data.Dto.DownloadReport;
     using GamaEdtech.Domain.Enumeration;
@@ -7,14 +8,10 @@ namespace GamaEdtech.Application.Interface
     [Injectable]
     public interface IDownloadReportService
     {
-        Task RecordAsync(PaperDownloadDetailsDto file, DownloadPaymentSource paymentSource, long gemsPaid = 0);
-
-        Task<DownloadReportFiltersDto> GetFiltersAsync(CancellationToken cancellationToken);
-
-        Task<DownloadReportDto> GetAsync(DownloadReportQueryDto query, CancellationToken cancellationToken);
-
-        Task<DownloadPaperReportDto> GetPapersAsync(DownloadReportQueryDto query, CancellationToken cancellationToken);
-
-        Task<DownloadPaperEventsDto> GetPaperEventsAsync(long paperId, DownloadReportQueryDto query, CancellationToken cancellationToken);
+        Task<ResultData<DownloadReportFiltersDto>> GetFiltersAsync(CancellationToken cancellationToken);
+        Task<ResultData<DownloadReportDto>> GetAsync(DownloadReportQueryDto query, CancellationToken cancellationToken);
+        Task<ResultData<DownloadPaperReportDto>> GetPapersAsync(DownloadReportQueryDto query, CancellationToken cancellationToken);
+        Task<ResultData<DownloadPaperEventsDto>> GetPaperEventsAsync(long paperId, DownloadReportQueryDto query, CancellationToken cancellationToken);
+        Task<ResultData<DownloadSalesReportDto>> GetSalesAsync(DownloadReportQueryDto query, CancellationToken cancellationToken, PurchasableContentType? contentType = null);
     }
 }

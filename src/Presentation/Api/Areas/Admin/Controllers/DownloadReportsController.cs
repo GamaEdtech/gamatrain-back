@@ -5,6 +5,7 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
     using GamaEdtech.Application.Interface;
     using GamaEdtech.Common.Core;
     using GamaEdtech.Common.Data;
+    using GamaEdtech.Common.Data.Enumeration;
     using GamaEdtech.Common.Identity;
     using GamaEdtech.Data.Dto.DownloadReport;
     using GamaEdtech.Domain.Enumeration;
@@ -25,7 +26,8 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
         public async Task<IActionResult<DownloadReportFiltersDto>> GetFilters(CancellationToken cancellationToken)
         {
             Response.Headers.CacheControl = "private,no-store";
-            return Ok<DownloadReportFiltersDto>(new() { Data = await reports.Value.GetFiltersAsync(cancellationToken) });
+            var result = await reports.Value.GetFiltersAsync(cancellationToken);
+            return Ok<DownloadReportFiltersDto>(new(result.Errors) { Data = result.Data });
         }
 
         /// <summary>Report from the start of <c>from</c> through the end of <c>to</c>, both in UTC.
@@ -38,12 +40,22 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
         public Task<IActionResult<DownloadPaperReportDto>> GetPapers([FromQuery] DownloadReportRequestViewModel request, CancellationToken cancellationToken) =>
             RunReportAsync(request, query => reports.Value.GetPapersAsync(query, cancellationToken));
 
+        [HttpGet("sales"), Produces<ApiResponse<DownloadSalesReportDto>>]
+        public async Task<IActionResult<DownloadSalesReportDto>> GetSales([FromQuery] DownloadReportRequestViewModel request,
+            [FromQuery] string? contentType, CancellationToken cancellationToken)
+        {
+            PurchasableContentType? type = null;
+            return contentType is not null && !contentType.TryGetFromNameOrValue<PurchasableContentType, byte>(out type)
+                ? Ok<DownloadSalesReportDto>(new(new Error { Message = "Choose a valid purchase content type." }))
+                : await RunReportAsync(request, query => reports.Value.GetSalesAsync(query, cancellationToken, type));
+        }
+
         [HttpGet("papers/{paperId:long:min(1)}/events"), Produces<ApiResponse<DownloadPaperEventsDto>>]
         public Task<IActionResult<DownloadPaperEventsDto>> GetPaperEvents([FromRoute] long paperId, [FromQuery] DownloadReportRequestViewModel request,
             CancellationToken cancellationToken) =>
             RunReportAsync(request, query => reports.Value.GetPaperEventsAsync(paperId, query, cancellationToken));
 
-        private async Task<IActionResult<T>> RunReportAsync<T>(DownloadReportRequestViewModel request, Func<DownloadReportQueryDto, Task<T>> loadReport)
+        private async Task<IActionResult<T>> RunReportAsync<T>(DownloadReportRequestViewModel request, Func<DownloadReportQueryDto, Task<ResultData<T>>> loadReport)
         {
             ArgumentNullException.ThrowIfNull(request);
             Response.Headers.CacheControl = "private,no-store";
@@ -66,19 +78,17 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
                 return Ok<T>(new(new Error { Message = "Choose 10, 20, or 50 rows per page." }));
             }
 
-            try
+            DownloadChannel? channel = null;
+            if (request.Channel is not null && !request.Channel.TryGetFromNameOrValue<DownloadChannel, byte>(out channel))
             {
-                var query = new DownloadReportQueryDto(new(start, TimeOnly.MinValue, TimeSpan.Zero),
-                    new(end.AddDays(1), TimeOnly.MinValue, TimeSpan.Zero), request.ClassificationId, request.FileType, request.Paid,
-                    request.Page, request.PageSize, request.BoardId);
-                var report = await loadReport(query);
-                return Ok<T>(new() { Data = report });
+                return Ok<T>(new(new Error { Message = "Choose Website or Exam import." }));
             }
-            catch (Exception exc) when (exc is not OperationCanceledException)
-            {
-                Logger.Value.LogException(exc);
-                return Ok<T>(new(new Error { Message = "The download report could not be loaded." }));
-            }
+
+            var query = new DownloadReportQueryDto(new(start, TimeOnly.MinValue, TimeSpan.Zero),
+                new(end.AddDays(1), TimeOnly.MinValue, TimeSpan.Zero), request.ClassificationId, request.FileType, request.Paid,
+                request.Page, request.PageSize, request.BoardId, channel);
+            var report = await loadReport(query);
+            return Ok<T>(new(report.Errors) { Data = report.Data });
         }
     }
 }

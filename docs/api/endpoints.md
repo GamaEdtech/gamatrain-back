@@ -504,12 +504,13 @@ Route `api/v1/admin/download-reports`. The frontend calls it through its `/api/v
 
 | Verb | Route | Purpose | Request model | Response model |
 |---|---|---|---|---|
-| GET | `filters` | Curriculum boards, classifications with their board IDs, file types and today's UTC date | none | `DownloadReportFiltersDto` |
-| GET | `` | Totals, file-type breakdown and a page of matching download events | `DownloadReportRequestViewModel` (query) | `DownloadReportDto` |
-| GET | `papers` | Totals and a page grouped by paper ID with download count and Gems paid | `DownloadReportRequestViewModel` (query) | `DownloadPaperReportDto` |
-| GET | `papers/{paperId}/events` | Page of matching events for one paper | `paperId` (route), `DownloadReportRequestViewModel` (query) | `DownloadPaperEventsDto` |
+| GET | `filters` | Curriculum options, download channels and today's UTC date | none | `DownloadReportFiltersDto` |
+| GET | `` | Download totals, file-type breakdown, ledger sales totals and a page of matching events | `DownloadReportRequestViewModel` (query) | `DownloadReportDto` |
+| GET | `papers` | Totals and a page grouped by paper, sorted by download count descending then paper ID | `DownloadReportRequestViewModel` (query) | `DownloadPaperReportDto` |
+| GET | `papers/{paperId}/events` | Page of matching events for one paper with the payment source and channel | `paperId` (route), `DownloadReportRequestViewModel` (query) | `DownloadPaperEventsDto` |
+| GET | `sales` | Ledger purchases grouped by UTC day, content type, item, variant and spend source | `DownloadReportRequestViewModel` (query), optional `contentType` (defaults to `PastPaper`) | `DownloadSalesReportDto` |
 
-Accepts `from` and `to` as inclusive UTC dates (`YYYY-MM-DD`), up to 366 days. One date selects that day and omitting both selects today. Optional filters are `boardId`, `classificationId` (0 means unclassified), `fileType` and `paid`. `paid=true` matches Gems and subscription quota. `paid=false` matches free files. Omit `paid` for all events, including owned files and older events with an unknown payment source. Event rows return `paymentSource`. Pagination uses `page` and `pageSize` (10, 20 or 50).
+Accepts `from` and `to` as inclusive UTC dates (`YYYY-MM-DD`), up to 366 days. One date selects that day and omitting both selects today. Optional filters are `boardId`, `classificationId` (0 means unclassified), `fileType`, `paid`, and `channel` (`Website` or `ExamImport`). `paid=true` matches Gems and subscription quota. `paid=false` matches free files. Omitting `paid` includes owned files and all other traffic. Exam imports and the free-only filter return no purchases. Purchase totals and Gems use the ledger; quota purchases contribute zero Gems. The paper list includes purchase-only rows so historical sales remain visible. Pagination uses `page` and `pageSize` (10, 20 or 50).
 
 ### TutorialsController — Admin-only
 `src/Presentation/Api/Areas/Admin/Controllers/TutorialsController.cs` — route `api/v1/admin/tutorials`, `[DelegablePermission]`

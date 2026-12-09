@@ -4,75 +4,27 @@ namespace GamaEdtech.Application.Service
 
     using GamaEdtech.Application.Interface;
     using GamaEdtech.Common.Core;
+    using GamaEdtech.Common.Data;
     using GamaEdtech.Common.DataAccess.UnitOfWork;
+    using GamaEdtech.Common.Service;
     using GamaEdtech.Data.Dto.DownloadReport;
     using GamaEdtech.Data.Dto.Taxonomy;
     using GamaEdtech.Domain.Entity;
-    using GamaEdtech.Domain.Entity.Curriculum;
     using GamaEdtech.Domain.Enumeration;
 
+    using Microsoft.AspNetCore.Http;
     using Microsoft.EntityFrameworkCore;
     using Microsoft.Extensions.Logging;
 
-    public sealed class DownloadReportService(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<ILogger<DownloadReportService>> logger)
-        : IDownloadReportService
+    using static DownloadReportTaxonomy;
+    using static GamaEdtech.Common.Core.Constants;
+
+    public sealed class DownloadReportService(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor,
+        Lazy<ILogger<DownloadReportService>> logger)
+        : ServiceBase<DownloadReportService>(unitOfWorkProvider, httpContextAccessor, logger), IDownloadReportService
     {
-        public async Task RecordAsync(PaperDownloadDetailsDto file, DownloadPaymentSource paymentSource, long gemsPaid = 0)
+        public Task<ResultData<DownloadReportFiltersDto>> GetFiltersAsync(CancellationToken cancellationToken) => ReadAsync(async uow =>
         {
-            ArgumentNullException.ThrowIfNull(file);
-
-            try
-            {
-                var uow = unitOfWorkProvider.Value.CreateUnitOfWork();
-                // Snapshot the keys and names from the file lookup in a single trip to SQL.
-                var board = uow.GetRepository<CurriculumBoard, int>().GetManyQueryable(t => t.Id == file.CurriculumBoardId && t.LegacyId > 0)
-                    .Select(t => new { Kind = nameof(CurriculumBoard), Id = t.LegacyId!.Value, Name = (string?)null });
-                var paper = uow.GetRepository<CurriculumPaper, int>().GetManyQueryable(t => t.Id == file.CurriculumPaperId && t.LegacyId > 0)
-                    .Select(t => new { Kind = nameof(CurriculumPaper), Id = t.LegacyId!.Value, t.Name });
-                var resource = uow.GetRepository<CurriculumResourceType, int>().GetManyQueryable(t => t.Id == file.CurriculumResourceTypeId && t.LegacyId > 0)
-                    .Select(t => new { Kind = nameof(CurriculumResourceType), Id = t.LegacyId!.Value, t.Name });
-                var documentTypeId = file.Kind == PastPaperFileKind.Extra ? file.CurriculumDocumentTypeId : null;
-                var document = uow.GetRepository<CurriculumDocumentType, int>().GetManyQueryable(t => t.Id == documentTypeId && t.LegacyId > 0)
-                    .Select(t => new { Kind = nameof(CurriculumDocumentType), Id = t.LegacyId!.Value, t.Name });
-                var catalog = await board.Concat(paper).Concat(resource).Concat(document).ToDictionaryAsync(t => t.Kind);
-                var classification = catalog.GetValueOrDefault(nameof(CurriculumPaper)) ?? catalog.GetValueOrDefault(nameof(CurriculumResourceType));
-                var extraType = catalog.GetValueOrDefault(nameof(CurriculumDocumentType));
-                var (type, name) = file.Kind switch
-                {
-                    _ when file.Kind == PastPaperFileKind.Question || file.Kind == PastPaperFileKind.QuestionWord => ("question-paper", "Question Paper"),
-                    _ when file.Kind == PastPaperFileKind.Answer => ("mark-scheme", "Mark Scheme"),
-                    _ when extraType is not null => (ExtraFileTypeKey(extraType.Id), TaxonomyTitle(extraType.Name, "File type", extraType.Id)),
-                    _ => ("other", "Other"),
-                };
-                var paperTitle = file.PaperTitle ?? $"Paper #{file.PaperId.ToString(CultureInfo.InvariantCulture)}";
-
-                uow.GetRepository<FileDownloadEvent>().Add(new()
-                {
-                    PaperId = file.PaperId,
-                    FileId = file.FileId,
-                    PaperTitle = Truncate(paperTitle, 512),
-                    BoardId = catalog.GetValueOrDefault(nameof(CurriculumBoard))?.Id,
-                    ClassificationId = classification?.Id,
-                    Classification = classification is null ? null : Truncate(TaxonomyTitle(classification.Name, "Classification", classification.Id), 200),
-                    FileType = type,
-                    FileTypeName = Truncate(name, 200),
-                    FileName = Truncate(file.FileName, 512),
-                    PaymentSource = paymentSource,
-                    GemsPaid = paymentSource == DownloadPaymentSource.Points ? gemsPaid : 0,
-                    CreationDate = DateTimeOffset.UtcNow,
-                });
-                _ = await uow.SaveChangesAsync();
-            }
-            catch (Exception exc)
-            {
-                // A reporting failure must not withhold a file the customer may already have paid for.
-                logger.Value.LogException(exc);
-            }
-        }
-
-        public async Task<DownloadReportFiltersDto> GetFiltersAsync(CancellationToken cancellationToken)
-        {
-            var uow = unitOfWorkProvider.Value.CreateUnitOfWork(trackChanges: false);
             // Use the same catalog and public ids as the paper admin. Include options with no downloads.
             var boardCatalog = await NativeTaxonomySource.RowsAsync(uow, LegacyTaxonomyKinds.Board, parentKey: null);
             var classificationCatalog = await NativeTaxonomySource.RowsAsync(uow, LegacyTaxonomyKinds.Classification, parentKey: null);
@@ -92,72 +44,106 @@ namespace GamaEdtech.Application.Service
                 .Select(t => new DownloadReportOptionDto<string>(ExtraFileTypeKey(t.Id), TaxonomyTitle(t.Title, "File type", t.Id)))
                 .OrderBy(t => t.Title, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.Value, StringComparer.Ordinal);
 
-            return new(DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), [.. boards], classifications,
-                [new("question-paper", "Question Paper"), new("mark-scheme", "Mark Scheme"), .. extraFileTypes, new("other", "Other")]);
-        }
+            return new DownloadReportFiltersDto(DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), boards, classifications,
+                [new("question-paper", "Question Paper"), new("mark-scheme", "Mark Scheme"), .. extraFileTypes, new("other", "Other")],
+                [new(DownloadChannel.Website.Name, "Website"), new(DownloadChannel.ExamImport.Name, "Exam import")]);
+        });
 
-        public async Task<DownloadReportDto> GetAsync(DownloadReportQueryDto query, CancellationToken cancellationToken)
+        public Task<ResultData<DownloadReportDto>> GetAsync(DownloadReportQueryDto query, CancellationToken cancellationToken) => ReadAsync(async uow =>
         {
-            ArgumentNullException.ThrowIfNull(query);
-            var events = FilteredEvents(query);
-            var types = await GetFileTypeTotalsAsync(events, cancellationToken);
+            var events = FilteredEvents(uow, query);
+            var (total, paid, gemsPaid, purchases, quotaPurchases, types) = await GetTotalsAsync(events, FilteredSales(uow, query), cancellationToken);
             var items = await GetEventPageAsync(events, query, cancellationToken);
-            return new(types.Sum(t => t.Total), types.Sum(t => t.Paid), types.Sum(t => t.GemsPaid), types, items);
-        }
+            return new DownloadReportDto(total, paid, gemsPaid, types, items, purchases, quotaPurchases);
+        });
 
-        public async Task<DownloadPaperReportDto> GetPapersAsync(DownloadReportQueryDto query, CancellationToken cancellationToken)
+        public Task<ResultData<DownloadPaperReportDto>> GetPapersAsync(DownloadReportQueryDto query, CancellationToken cancellationToken) => ReadAsync(async uow =>
         {
-            ArgumentNullException.ThrowIfNull(query);
-            var events = FilteredEvents(query);
-            var types = await GetFileTypeTotalsAsync(events, cancellationToken);
-            var papers = events.GroupBy(t => t.PaperId);
+            var events = FilteredEvents(uow, query);
+            var sales = FilteredSales(uow, query);
+            var (total, paid, gemsPaid, purchases, quotaPurchases, types) = await GetTotalsAsync(events, sales, cancellationToken);
+            var papers = events.Select(t => new { t.ContentId, Downloads = 1L })
+                .Concat(sales.Select(t => new { t.ContentId, Downloads = 0L }))
+                .GroupBy(t => t.ContentId)
+                .Select(g => new { ContentId = g.Key, Downloads = g.Sum(t => t.Downloads) });
             var totalPapers = await papers.LongCountAsync(cancellationToken);
-            var pageIds = await papers.Select(g => g.Key).Order()
+            var pageIds = await papers.OrderByDescending(t => t.Downloads).ThenBy(t => t.ContentId).Select(t => t.ContentId)
                 .Skip((query.Page - 1) * query.PageSize).Take(query.PageSize).ToArrayAsync(cancellationToken);
-            // Fetch titles and counts only for the papers on this page.
-            var pageEvents = events.Where(t => pageIds.Contains(t.PaperId));
-            var titles = await pageEvents.GroupBy(t => t.PaperId)
-                .Select(g => new
-                {
-                    PaperId = g.Key,
-                    Title = g.OrderByDescending(t => t.CreationDate).ThenByDescending(t => t.Id).Select(t => t.PaperTitle).First(),
-                }).ToDictionaryAsync(t => t.PaperId, t => t.Title, cancellationToken);
-            var counts = await pageEvents.GroupBy(t => new { t.PaperId, t.FileType })
-                .Select(g => new
-                {
-                    g.Key.PaperId,
-                    g.Key.FileType,
-                    Name = g.Max(t => t.FileTypeName)!,
-                    Total = g.LongCount(),
-                    GemsPaid = g.Sum(t => t.GemsPaid),
-                }).ToListAsync(cancellationToken);
 
-            var countsByPaper = counts.ToLookup(t => t.PaperId);
+            var pageEvents = events.Where(t => pageIds.Contains(t.ContentId));
+            var eventTitles = await pageEvents.GroupBy(t => t.ContentId)
+                .Select(g => new { ContentId = g.Key, Title = g.Max(t => t.ContentTitle)! })
+                .ToDictionaryAsync(t => t.ContentId, t => t.Title, cancellationToken);
+            var salesOnlyIds = pageIds.Where(id => !eventTitles.ContainsKey(id)).ToArray();
+            var paperTitles = await uow.GetRepository<PastPaper>().GetManyQueryable(t => salesOnlyIds.Contains(t.Id))
+                .ToDictionaryAsync(t => t.Id, t => t.Title, cancellationToken);
+            var counts = await pageEvents.GroupBy(t => new { t.ContentId, t.FileType })
+                .Select(g => new { g.Key.ContentId, g.Key.FileType, Name = g.Max(t => t.FileTypeName)!, Total = g.LongCount() })
+                .ToListAsync(cancellationToken);
+            var gemsByPaper = await sales.Where(t => t.PaidBy == SpendSource.Points && pageIds.Contains(t.ContentId)).GroupBy(t => t.ContentId)
+                .Select(g => new { ContentId = g.Key, GemsPaid = g.Sum(t => t.Points) })
+                .ToDictionaryAsync(t => t.ContentId, t => t.GemsPaid, cancellationToken);
+
+            var countsByPaper = counts.ToLookup(t => t.ContentId);
             List<DownloadPaperReportRowDto> rows = [.. pageIds.Select(paperId =>
             {
                 var breakdown = countsByPaper[paperId];
-                return new DownloadPaperReportRowDto(paperId, titles[paperId], breakdown.Sum(t => t.Total),
-                    breakdown.Sum(t => t.GemsPaid), [.. breakdown.OrderBy(t => t.FileType)
-                        .Select(t => new DownloadPaperFileTypeCountDto(t.FileType, t.Name, t.Total))]);
+                var title = eventTitles.GetValueOrDefault(paperId) ?? paperTitles.GetValueOrDefault(paperId)
+                    ?? $"Paper #{paperId.ToString(CultureInfo.InvariantCulture)}";
+                return new DownloadPaperReportRowDto(paperId, title, breakdown.Sum(t => t.Total), gemsByPaper.GetValueOrDefault(paperId),
+                    [.. breakdown.OrderBy(t => t.FileType).Select(t => new DownloadPaperFileTypeCountDto(t.FileType, t.Name, t.Total))]);
             })];
 
-            return new(types.Sum(t => t.Total), types.Sum(t => t.Paid), types.Sum(t => t.GemsPaid), totalPapers, types, rows);
-        }
+            return new DownloadPaperReportDto(total, paid, gemsPaid, totalPapers, types, rows, purchases, quotaPurchases);
+        });
 
-        public async Task<DownloadPaperEventsDto> GetPaperEventsAsync(long paperId, DownloadReportQueryDto query, CancellationToken cancellationToken)
+        public Task<ResultData<DownloadPaperEventsDto>> GetPaperEventsAsync(long paperId, DownloadReportQueryDto query, CancellationToken cancellationToken) => ReadAsync(async uow =>
         {
-            ArgumentNullException.ThrowIfNull(query);
-            var events = FilteredEvents(query).Where(t => t.PaperId == paperId);
+            var events = FilteredEvents(uow, query).Where(t => t.ContentId == paperId);
             var total = await events.LongCountAsync(cancellationToken);
-            var items = await GetEventPageAsync(events, query, cancellationToken);
-            return new(total, items);
+            return new DownloadPaperEventsDto(total, await GetEventPageAsync(events, query, cancellationToken));
+        });
+
+        public Task<ResultData<DownloadSalesReportDto>> GetSalesAsync(DownloadReportQueryDto query, CancellationToken cancellationToken,
+            PurchasableContentType? contentType = null) => ReadAsync(async uow =>
+        {
+            var sales = FilteredSales(uow, query, contentType)
+                .GroupBy(t => new { Day = t.CreationDate.Date, t.ContentType, t.ContentId, t.Variant, t.PaidBy })
+                .Select(g => new
+                {
+                    g.Key.Day,
+                    g.Key.ContentType,
+                    g.Key.ContentId,
+                    g.Key.Variant,
+                    g.Key.PaidBy,
+                    Purchases = g.LongCount(),
+                    GemsPaid = g.Sum(t => t.PaidBy == SpendSource.Points ? t.Points : 0L),
+                });
+            var total = await sales.LongCountAsync(cancellationToken);
+            var rows = await sales.OrderByDescending(t => t.Day).ThenBy(t => t.ContentId).ThenBy(t => t.Variant).ThenBy(t => t.PaidBy)
+                .Skip((query.Page - 1) * query.PageSize).Take(query.PageSize).ToListAsync(cancellationToken);
+            return new DownloadSalesReportDto(total, [.. rows.Select(t => new DownloadSalesRowDto(DateOnly.FromDateTime(t.Day),
+                t.ContentType, t.ContentId, t.Variant, t.PaidBy, t.Purchases, t.GemsPaid))]);
+        });
+
+        private async Task<ResultData<T>> ReadAsync<T>(Func<IUnitOfWork, Task<T>> read)
+        {
+            try
+            {
+                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork(trackChanges: false);
+                return new(OperationResult.Succeeded) { Data = await read(uow) };
+            }
+            catch (Exception exc) when (exc is not OperationCanceledException)
+            {
+                Logger.Value.LogException(exc);
+                return new(OperationResult.Failed) { Errors = [new() { Message = "The download report could not be loaded." }] };
+            }
         }
 
-        private IQueryable<FileDownloadEvent> FilteredEvents(DownloadReportQueryDto query)
+        private static IQueryable<FileDownloadEvent> FilteredEvents(IUnitOfWork uow, DownloadReportQueryDto query)
         {
-            var uow = unitOfWorkProvider.Value.CreateUnitOfWork(trackChanges: false);
             var events = uow.GetRepository<FileDownloadEvent>()
-                .GetManyQueryable(t => t.CreationDate >= query.From && t.CreationDate < query.ToExclusive);
+                .GetManyQueryable(t => t.ContentType == PurchasableContentType.PastPaper && t.CreationDate >= query.From && t.CreationDate < query.ToExclusive);
             if (query.BoardId is int boardId)
             {
                 events = events.Where(t => t.BoardId == boardId);
@@ -179,38 +165,80 @@ namespace GamaEdtech.Application.Service
                     ? events.Where(t => t.PaymentSource == DownloadPaymentSource.Points || t.PaymentSource == DownloadPaymentSource.SubscriptionQuota)
                     : events.Where(t => t.PaymentSource == DownloadPaymentSource.Free);
             }
+            if (query.Channel is { } channel)
+            {
+                events = events.Where(t => t.Channel == channel);
+            }
 
             return events;
         }
 
-        private static async Task<List<DownloadFileTypeTotalsDto>> GetFileTypeTotalsAsync(IQueryable<FileDownloadEvent> events, CancellationToken cancellationToken)
+        private static IQueryable<ContentPurchase> FilteredSales(IUnitOfWork uow, DownloadReportQueryDto query, PurchasableContentType? contentType = null)
         {
-            var types = await events.GroupBy(t => t.FileType)
-                .Select(g => new DownloadFileTypeTotalsDto(g.Key, g.Max(t => t.FileTypeName)!,
-                    g.LongCount(), g.Sum(t => t.PaymentSource == DownloadPaymentSource.Points || t.PaymentSource == DownloadPaymentSource.SubscriptionQuota ? 1L : 0L),
-                    g.Sum(t => t.GemsPaid)))
-                .ToListAsync(cancellationToken);
+            var typeFilter = contentType ?? PurchasableContentType.PastPaper;
+            var sales = uow.GetRepository<ContentPurchase>().GetManyQueryable(t => t.ContentType == typeFilter
+                && t.CreationDate >= query.From && t.CreationDate < query.ToExclusive
+                && (t.PaidBy == SpendSource.Points || t.PaidBy == SpendSource.SubscriptionQuota));
+            // Exam imports only read eligible files. Past-paper purchases are completed on the website.
+            if (query.Paid == false || query.Channel == DownloadChannel.ExamImport)
+            {
+                return sales.Where(t => false);
+            }
+            if (query.BoardId is int boardId)
+            {
+                sales = sales.Where(t => t.BoardId == boardId);
+            }
+            if (query.ClassificationId is int classificationId)
+            {
+                sales = classificationId == 0
+                    ? sales.Where(t => t.ClassificationId == null || t.ClassificationId == 0)
+                    : sales.Where(t => t.ClassificationId == classificationId);
+            }
+            if (!string.IsNullOrWhiteSpace(query.FileType))
+            {
+                var type = query.FileType.Trim().ToLowerInvariant();
+                sales = sales.Where(t => t.FileType == type);
+            }
 
-            return [.. types.OrderByDescending(t => t.Total).ThenBy(t => t.FileType)];
+            return sales;
+        }
+
+        private static async Task<(long Total, long Paid, long GemsPaid, long Purchases, long QuotaPurchases, List<DownloadFileTypeTotalsDto> Types)> GetTotalsAsync(
+            IQueryable<FileDownloadEvent> events, IQueryable<ContentPurchase> sales, CancellationToken cancellationToken)
+        {
+            var salesByType = await sales.GroupBy(t => t.FileType ?? "other")
+                .Select(g => new
+                {
+                    FileType = g.Key,
+                    Purchases = g.LongCount(),
+                    QuotaPurchases = g.Sum(t => t.PaidBy == SpendSource.SubscriptionQuota ? 1L : 0L),
+                    GemsPaid = g.Sum(t => t.PaidBy == SpendSource.Points ? t.Points : 0L),
+                }).ToDictionaryAsync(t => t.FileType, cancellationToken);
+            var traffic = await events.GroupBy(t => t.FileType)
+                .Select(g => new
+                {
+                    FileType = g.Key,
+                    Name = g.Max(t => t.FileTypeName)!,
+                    Total = g.LongCount(),
+                    Paid = g.Sum(t => t.PaymentSource == DownloadPaymentSource.Points || t.PaymentSource == DownloadPaymentSource.SubscriptionQuota ? 1L : 0L),
+                }).ToListAsync(cancellationToken);
+            List<DownloadFileTypeTotalsDto> types = [.. traffic.OrderByDescending(t => t.Total).ThenBy(t => t.FileType)
+                .Select(t => new DownloadFileTypeTotalsDto(t.FileType, t.Name, t.Total, t.Paid, salesByType.GetValueOrDefault(t.FileType)?.GemsPaid ?? 0L))];
+            return (types.Sum(t => t.Total), types.Sum(t => t.Paid), salesByType.Values.Sum(t => t.GemsPaid),
+                salesByType.Values.Sum(t => t.Purchases), salesByType.Values.Sum(t => t.QuotaPurchases), types);
         }
 
         private static Task<List<DownloadReportRowDto>> GetEventPageAsync(IQueryable<FileDownloadEvent> events, DownloadReportQueryDto query,
             CancellationToken cancellationToken) =>
             events.OrderByDescending(t => t.CreationDate).ThenByDescending(t => t.Id)
                 .Skip((query.Page - 1) * query.PageSize).Take(query.PageSize)
-                .Select(t => new DownloadReportRowDto(t.Id, t.PaperId, t.FileId, t.PaperTitle, t.ClassificationId,
-                    t.Classification, t.FileType, t.FileTypeName, t.FileName, t.GemsPaid, t.CreationDate, t.PaymentSource))
+                .Select(t => new DownloadReportRowDto(t.Id, t.ContentId, t.Variant, t.ContentTitle, t.ClassificationId,
+                    t.Classification, t.FileType, t.FileTypeName, t.FileName, t.Purchase != null && t.Purchase.PaidBy == SpendSource.Points ? t.Purchase.Points : 0L,
+                    t.CreationDate, t.PaymentSource, t.Channel))
                 .ToListAsync(cancellationToken);
 
         private static int[] BoardIds(IEnumerable<string> keys) =>
             [.. keys.Select(key => int.TryParse(key, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) ? id : 0)
                 .Where(id => id > 0).Distinct().Order()];
-
-        private static string ExtraFileTypeKey(int id) => $"extra:{id.ToString(CultureInfo.InvariantCulture)}";
-
-        private static string TaxonomyTitle(string? title, string fallback, int id) =>
-            !string.IsNullOrWhiteSpace(title) ? title.Trim() : $"{fallback} #{id.ToString(CultureInfo.InvariantCulture)}";
-
-        private static string Truncate(string value, int maxLength) => value.Length <= maxLength ? value : value[..maxLength];
     }
 }

@@ -194,7 +194,7 @@ the owned files' ids (extra files too).
 
 The report records one event for each successful customer file-link request through the website or the exam-import connector, with no per-user deduplication. Repeated requests count as separate events. Owner and admin access, review links, and unsuccessful link requests are excluded. The saved board and classification describe the paper when the event was recorded, so moving a paper leaves its earlier downloads under the original board.
 
-A successful charge paid with Gems or subscription quota counts as paid. Total Gems paid sums the Gems actually charged. A free file is priced at zero. Previously purchased files appear as owned, including a duplicate purchase when its charge was refunded and ownership is confirmed. Older rows with a zero Gems amount have an unknown payment source, since the original event did not store it. The unfiltered payment view includes all of these. See [the download reporting flow](content-delivery.md#download-reporting).
+Website downloads and exam-import reads have separate channel filters. A free file is priced at zero. A previously purchased file can be downloaded again and counts as owned traffic. Sales and Gems totals use the purchase ledger and include past paid purchases even when download events are unavailable for those days. Purchases store the board, classification, and file type at completion. Existing native purchases are assigned the catalog values available at migration time. See [the download reporting flow](content-delivery.md#download-reporting).
 
 ## A teacher's own papers
 

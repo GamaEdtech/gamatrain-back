@@ -18,6 +18,10 @@ namespace GamaEdtech.Data.Dto.ContentPurchase
         /// nothing recorded).</summary>
         public long Points { get; set; }
 
+        public int? BoardId { get; set; }
+        public int? ClassificationId { get; set; }
+        public string? FileType { get; set; }
+
         /// <summary>Which spend category -- and so which subscription feature's quota -- pays for it
         /// (GameService.SpendPointsAsync maps it: e.g. <see cref="ContentType.Exam"/> to the ExamDownload feature).</summary>
         public required ContentType SpendContentType { get; set; }

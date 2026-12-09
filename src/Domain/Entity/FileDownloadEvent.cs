@@ -3,11 +3,13 @@ namespace GamaEdtech.Domain.Entity
     using System.Diagnostics.CodeAnalysis;
 
     using GamaEdtech.Common.Data;
+    using GamaEdtech.Common.Data.Enumeration;
     using GamaEdtech.Common.DataAccess.Entities;
     using GamaEdtech.Common.DataAnnotation;
     using GamaEdtech.Common.DataAnnotation.Schema;
     using GamaEdtech.Domain.Enumeration;
 
+    using Microsoft.EntityFrameworkCore;
     using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
     [Table(nameof(FileDownloadEvent))]
@@ -18,15 +20,20 @@ namespace GamaEdtech.Domain.Entity
         [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
         public long Id { get; set; }
 
-        [Column(nameof(PaperId), DataType.Long)]
-        public long PaperId { get; set; }
+        [Column(nameof(ContentType), DataType.Byte)]
+        [Required]
+        public PurchasableContentType ContentType { get; set; }
 
-        [Column(nameof(FileId), DataType.Long)]
-        public long FileId { get; set; }
+        [Column(nameof(ContentId), DataType.Long)]
+        public long ContentId { get; set; }
 
-        [Column(nameof(PaperTitle), DataType.UnicodeString)]
+        [Column(nameof(Variant), DataType.UnicodeString)]
+        [Required, StringLength(50)]
+        public string Variant { get; set; } = string.Empty;
+
+        [Column(nameof(ContentTitle), DataType.UnicodeString)]
         [Required, StringLength(512)]
-        public string PaperTitle { get; set; } = string.Empty;
+        public string ContentTitle { get; set; } = string.Empty;
 
         [Column(nameof(BoardId), DataType.Int)]
         public int? BoardId { get; set; }
@@ -51,18 +58,31 @@ namespace GamaEdtech.Domain.Entity
         public string FileName { get; set; } = string.Empty;
 
         [Column(nameof(PaymentSource), DataType.Byte)]
+        [Required]
         public DownloadPaymentSource PaymentSource { get; set; }
 
-        [Column(nameof(GemsPaid), DataType.Long)]
-        public long GemsPaid { get; set; }
+        [Column(nameof(Channel), DataType.Byte)]
+        [Required]
+        public DownloadChannel Channel { get; set; }
+
+        [Column(nameof(PurchaseId), DataType.Long)]
+        public long? PurchaseId { get; set; }
+        public ContentPurchase? Purchase { get; set; }
 
         [Column(nameof(CreationDate), DataType.DateTimeOffset)]
         public DateTimeOffset CreationDate { get; set; }
 
-        public void Configure([NotNull] EntityTypeBuilder<FileDownloadEvent> builder) =>
-            _ = builder.HasIndex(t => new { t.CreationDate, t.Id }).HasAnnotation("SqlServer:Include", new[]
+        public void Configure([NotNull] EntityTypeBuilder<FileDownloadEvent> builder)
+        {
+            _ = builder.OwnEnumeration<FileDownloadEvent, PurchasableContentType, byte>(t => t.ContentType);
+            _ = builder.OwnEnumeration<FileDownloadEvent, DownloadPaymentSource, byte>(t => t.PaymentSource);
+            _ = builder.OwnEnumeration<FileDownloadEvent, DownloadChannel, byte>(t => t.Channel);
+            _ = builder.HasOne(t => t.Purchase).WithMany().HasForeignKey(t => t.PurchaseId).OnDelete(DeleteBehavior.SetNull);
+            _ = builder.HasIndex(t => new { t.ContentType, t.CreationDate, t.Id }).HasAnnotation("SqlServer:Include", new[]
             {
-                nameof(PaperId), nameof(BoardId), nameof(ClassificationId), nameof(FileType), nameof(FileTypeName), nameof(PaymentSource), nameof(GemsPaid),
+                nameof(ContentId), nameof(BoardId), nameof(ClassificationId), nameof(FileType), nameof(FileTypeName),
+                nameof(PaymentSource), nameof(Channel),
             });
+        }
     }
 }

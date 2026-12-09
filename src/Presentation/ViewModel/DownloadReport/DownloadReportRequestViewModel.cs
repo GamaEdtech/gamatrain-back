@@ -18,6 +18,9 @@ namespace GamaEdtech.Presentation.ViewModel.DownloadReport
 
         public bool? Paid { get; set; }
 
+        [StringLength(20)]
+        public string? Channel { get; set; }
+
         [Range(1, 10000000)]
         public int Page { get; set; } = 1;
 

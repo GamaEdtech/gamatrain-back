@@ -70,17 +70,17 @@ namespace GamaEdtech.Application.Service
             }
         }
 
-        public async Task<bool> CompletePurchaseAsync([NotNull] ContentPurchaseRequestDto requestDto, [NotNull] ContentChargeResponseDto charge)
+        public async Task<long?> CompletePurchaseAsync([NotNull] ContentPurchaseRequestDto requestDto, [NotNull] ContentChargeResponseDto charge)
         {
             if (charge.Spend?.PaidBy is not SpendSource paidBy)
             {
-                return false;
+                return null;
             }
 
             try
             {
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
-                uow.GetRepository<ContentPurchase>().Add(new()
+                ContentPurchase purchase = new()
                 {
                     UserId = requestDto.UserId,
                     ContentType = requestDto.ContentType,
@@ -89,15 +89,19 @@ namespace GamaEdtech.Application.Service
                     Points = charge.Points,
                     PaidBy = paidBy,
                     CreationDate = DateTimeOffset.UtcNow,
-                });
+                    BoardId = requestDto.BoardId,
+                    ClassificationId = requestDto.ClassificationId,
+                    FileType = requestDto.FileType,
+                };
+                uow.GetRepository<ContentPurchase>().Add(purchase);
                 _ = await uow.SaveChangesAsync();
-                return true;
+                return purchase.Id;
             }
             catch (DbUpdateException exc)
             {
                 Logger.Value.LogException(exc);
                 await RefundAsync(requestDto, charge);
-                return false;
+                return null;
             }
         }
 

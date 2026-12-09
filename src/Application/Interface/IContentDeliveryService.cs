@@ -7,6 +7,7 @@ namespace GamaEdtech.Application.Interface
     using GamaEdtech.Data.Dto.Content;
     using GamaEdtech.Data.Dto.Provider.ContentDelivery;
     using GamaEdtech.Domain.Entity;
+    using GamaEdtech.Domain.Enumeration;
 
     [Injectable]
     public interface IContentDeliveryService
@@ -21,7 +22,7 @@ namespace GamaEdtech.Application.Interface
         Task<ResultData<DownloadContentResponseDto>> DownloadContentAsync([NotNull] DownloadContentRequestDto requestDto);
 
         /// <summary>Issues a link for an available or previously purchased file without charging. Used by the exam import.</summary>
-        Task<ResultData<Uri>> GetAvailablePaperLinkAsync(long userId, long paperId, long fileId);
+        Task<ResultData<Uri>> GetAvailablePaperLinkAsync(long userId, long paperId, long fileId, DownloadChannel channel);
 
         /// <summary>Which of a past paper's files the user already owns, so the paper page can show them as owned before a
         /// click. Per user: never cached.</summary>

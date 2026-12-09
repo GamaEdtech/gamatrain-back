@@ -659,6 +659,14 @@ namespace GamaEdtech.Infrastructure.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
 
+                    b.Property<int?>("BoardId")
+                        .HasColumnType("int")
+                        .HasColumnName("BoardId");
+
+                    b.Property<int?>("ClassificationId")
+                        .HasColumnType("int")
+                        .HasColumnName("ClassificationId");
+
                     b.Property<long>("ContentId")
                         .HasColumnType("bigint")
                         .HasColumnName("ContentId");
@@ -670,6 +678,11 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("CreationDate")
                         .HasColumnType("datetimeoffset")
                         .HasColumnName("CreationDate");
+
+                    b.Property<string>("FileType")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar")
+                        .HasColumnName("FileType");
 
                     b.Property<byte>("PaidBy")
                         .HasColumnType("tinyint")
@@ -690,6 +703,10 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnName("Variant");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ContentType", "CreationDate");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("ContentType", "CreationDate"), new[] { "ContentId", "Variant", "PaidBy", "Points", "BoardId", "ClassificationId", "FileType" });
 
                     b.HasIndex("UserId", "ContentType", "ContentId", "Variant")
                         .IsUnique();
@@ -2692,6 +2709,10 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("int")
                         .HasColumnName("BoardId");
 
+                    b.Property<byte>("Channel")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("Channel");
+
                     b.Property<string>("Classification")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar")
@@ -2701,13 +2722,23 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("int")
                         .HasColumnName("ClassificationId");
 
+                    b.Property<long>("ContentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("ContentId");
+
+                    b.Property<string>("ContentTitle")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar")
+                        .HasColumnName("ContentTitle");
+
+                    b.Property<byte>("ContentType")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("ContentType");
+
                     b.Property<DateTimeOffset>("CreationDate")
                         .HasColumnType("datetimeoffset")
                         .HasColumnName("CreationDate");
-
-                    b.Property<long>("FileId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("FileId");
 
                     b.Property<string>("FileName")
                         .IsRequired()
@@ -2727,30 +2758,27 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("nvarchar")
                         .HasColumnName("FileTypeName");
 
-                    b.Property<long>("GemsPaid")
-                        .HasColumnType("bigint")
-                        .HasColumnName("GemsPaid");
-
-                    b.Property<long>("PaperId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("PaperId");
-
-                    b.Property<string>("PaperTitle")
-                        .IsRequired()
-                        .HasMaxLength(512)
-                        .HasColumnType("nvarchar")
-                        .HasColumnName("PaperTitle");
-
                     b.Property<byte>("PaymentSource")
                         .HasColumnType("tinyint")
                         .HasColumnName("PaymentSource");
 
+                    b.Property<long?>("PurchaseId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("PurchaseId");
+
+                    b.Property<string>("Variant")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar")
+                        .HasColumnName("Variant");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("CreationDate", "Id");
+                    b.HasIndex("PurchaseId");
 
-                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("CreationDate", "Id"),
-                        new[] { "PaperId", "BoardId", "ClassificationId", "FileType", "FileTypeName", "PaymentSource", "GemsPaid" });
+                    b.HasIndex("ContentType", "CreationDate", "Id");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("ContentType", "CreationDate", "Id"), new[] { "ContentId", "BoardId", "ClassificationId", "FileType", "FileTypeName", "PaymentSource", "Channel" });
 
                     b.ToTable("FileDownloadEvents");
                 });
@@ -6877,6 +6905,16 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.Navigation("School");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("GamaEdtech.Domain.Entity.FileDownloadEvent", b =>
+                {
+                    b.HasOne("GamaEdtech.Domain.Entity.ContentPurchase", "Purchase")
+                        .WithMany()
+                        .HasForeignKey("PurchaseId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Purchase");
                 });
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.Identity.ApplicationRoleClaim", b =>

@@ -153,7 +153,7 @@ namespace GamaEdtech.Application.Service
             try
             {
                 return requestDto.FileId is long fileId
-                    ? await contentDeliveryService.Value.GetAvailablePaperLinkAsync(requestDto.UserId, requestDto.PaperId, fileId)
+                    ? await contentDeliveryService.Value.GetAvailablePaperLinkAsync(requestDto.UserId, requestDto.PaperId, fileId, DownloadChannel.ExamImport)
                     : new(OperationResult.NotValid) { Errors = [new() { Message = "The file's id is required." }] };
             }
             catch (Exception exc)
