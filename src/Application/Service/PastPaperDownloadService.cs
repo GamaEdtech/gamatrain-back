@@ -167,16 +167,13 @@ namespace GamaEdtech.Application.Service
         /// (<see cref="PastPaperTypePrices.Pages"/>) and the multipliers.</summary>
         private static async Task<int> PriceAsync(IUnitOfWork uow, PastPaper paper, PastPaperFile file)
         {
-            var rows = await uow.GetRepository<PastPaperFilePrice>().GetManyQueryable(t => t.CoreType == 1).OrderBy(t => t.Id)
-                .Select(t => new { t.Extensions, t.BasePrice }).ToListAsync();
-            var basePrices = PastPaperPricing.BasePrices(rows.Select(t => (t.Extensions, t.BasePrice)));
             var extension = System.IO.Path.GetExtension(file.Path)?.TrimStart('.');
             var typePrices = await PastPaperTypePrices.LoadAsync(uow);
 
             var questionPages = paper.Files?.FirstOrDefault(t => t.Kind == PastPaperFileKind.Question && t.Size > 0)?.PageCount;
             var pages = PastPaperTypePrices.Pages(file.Kind, file.PageCount, file.Length, questionPages);
             var typeId = (await CurriculumLegacyIds.DocumentTypesAsync(uow, [file.CurriculumDocumentTypeId])).GetValueOrDefault(file.CurriculumDocumentTypeId ?? 0);
-            return typePrices.Price(basePrices, file.Kind, typeId == 0 ? null : typeId, extension, pages, paper.RefereeScore, paper.PriceMultiplier);
+            return typePrices.Price(file.Kind, typeId == 0 ? null : typeId, extension, pages, paper.RefereeScore, paper.PriceMultiplier);
         }
 
         private static Task<bool> IsAdminAsync(IUnitOfWork uow, long userId) =>

@@ -691,7 +691,7 @@ namespace GamaEdtech.Application.Service
         {
             if (Invalid<int>(Key(documentType.Code, "code"), Required(documentType.Name, 100, "name"), Optional(documentType.ShortLabel, 20, "shortLabel"),
                 Optional(documentType.Icon, 100, "icon"), documentType.PriceMultiplier is < 0 or > 10 ? "priceMultiplier" : null,
-                documentType.BasePrice is < 0 or > 100000 ? "basePrice" : null) is { } invalid)
+                documentType.BasePrice is not (>= 0 and <= 100000) ? "basePrice" : null) is { } invalid)
             {
                 return invalid;
             }
@@ -714,7 +714,7 @@ namespace GamaEdtech.Application.Service
             entity.Icon = Trim(documentType.Icon);
             entity.ListOrder = documentType.ListOrder;
             entity.PriceMultiplier = documentType.PriceMultiplier;
-            entity.BasePrice = documentType.BasePrice;
+            entity.BasePrice = documentType.BasePrice!.Value;
             if (documentType.Id == 0)
             {
                 repository.Add(entity);

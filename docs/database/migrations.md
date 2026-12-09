@@ -3,6 +3,9 @@
 ## Inventory
 
 - **140 migrations** (counted 2026-10-08) in `src/Infrastructure/Infrastructure/Migrations/` (one `<Timestamp>_<Name>.cs` + one matching `<Timestamp>_<Name>.Designer.cs` per migration, plus one shared `ApplicationDBContextModelSnapshot.cs`).
+- `20261209143511_DropPastPaperFilePrices` — gives each `CurriculumDocumentTypes` row still without a `BasePrice` today's
+  price of its files' format (as `AddDocumentTypeBasePrice` did; a type with no files the PDF price), makes `BasePrice`
+  NOT NULL and drops `PastPaperFilePrices`. Its `Down` recreates the table empty. See `docs/business/past-papers.md`, "Prices".
 - `20261207111200_AddPracticeScenarioFeedback` — adds the nullable rewrite-comment columns `Feedback`, `FeedbackPriority`,
   `FeedbackUserId`, `FeedbackDate` to `PracticeScenarios` and the filtered rewrite-queue index. No data changes.
 - `20261207095518_AddPracticeScenario` — creates `PracticeScenarios` (a question told as a mission, see

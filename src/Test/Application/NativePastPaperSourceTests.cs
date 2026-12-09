@@ -365,11 +365,9 @@ namespace GamaEdtech.Test.Application
                 .Paper(Paper1, "Paper 1", 0, Biology)
                 .Paper(Paper2, "Paper 2", 0, Biology)
                 .Variant(Variant1, "1", 0, Cambridge)
-                .DocumentType(ConfidentialInstructions, "Confidental Instructions", multiplier: 0);
+                .DocumentType(ConfidentialInstructions, "Confidental Instructions", multiplier: 0, basePrice: 50)
+                .PaperFileTypes();
             _ = context.Set<ApplicationUser>().Add(new() { Id = 56, UserName = "owner@example.test", NormalizedUserName = "OWNER@EXAMPLE.TEST", FirstName = "Ethan", LastName = "Carter", Handle = "ethan", Gender = GenderType.Male, ProfileVisibility = ProfileVisibility.Private, Enabled = true });
-            context.Set<PastPaperFilePrice>().AddRange(
-                new PastPaperFilePrice { Id = 1, CoreType = 1, Extensions = "pdf", BasePrice = 50, SyncDate = DateTimeOffset.UtcNow },
-                new PastPaperFilePrice { Id = 2, CoreType = 1, Extensions = "doc,docx", BasePrice = 100, SyncDate = DateTimeOffset.UtcNow });
 
             // Paper 45830 as gama-api shows it, and three papers of a subject for the directory's order.
             var predicted = AddPaper(45830, subject: Biology, paperType: Predicted, year: 2026, title: "Predicted Paper Biology 9700 Paper 3 Advanced Practical Skills 1 for Oct/Nov 2026", isPaper: false);
