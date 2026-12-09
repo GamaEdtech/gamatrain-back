@@ -535,7 +535,7 @@ Every paper, in gama-api's old shape. See `docs/business/past-papers.md`, "Admin
 
 | Verb | Route | Purpose | Request model | Response model |
 |---|---|---|---|---|
-| GET | `` | Questions, latest change first | query: `status`, `boardId`, `subjectId`, `topicId`, `type`, `ownerUserId`, `text`, `page`, `pageSize` (max 100) | `ExamQuestionAdminListDto` |
+| GET | `` | Questions, latest change first; each item carries its `level` (difficulty, since 2026-12-09) | query: `status`, `boardId`, `subjectId`, `topicId`, `type`, `level` (1 easy, 2 medium, 3 hard), `ownerUserId`, `text`, `page`, `pageSize` (max 100) | `ExamQuestionAdminListDto` |
 | GET | `{id:long}` | One question for the edit form | route | `ExamQuestionAdminDto` |
 | POST | `` | Add a question owned by the caller; answers its id | `ExamQuestionRequestViewModel` | `long` |
 | PUT | `{id:long}` | Edit it | `ExamQuestionRequestViewModel` | `bool` |
