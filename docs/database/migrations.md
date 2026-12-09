@@ -3,6 +3,10 @@
 ## Inventory
 
 - **140 migrations** (counted 2026-10-08) in `src/Infrastructure/Infrastructure/Migrations/` (one `<Timestamp>_<Name>.cs` + one matching `<Timestamp>_<Name>.Designer.cs` per migration, plus one shared `ApplicationDBContextModelSnapshot.cs`).
+- `20261209144503_MoveExamSubmissionIntoAttempt` — adds nullable `ExamAttempts.PointsDate` and `TimeSpentSeconds`, copies each `ExamSubmissions` row's
+  `CreationDate` and `TimeTakenSeconds` onto its attempt (the submission's `ExamId` is the attempt's id), points the exam
+  points' `Transactions` (types 3 and 10) at the attempt instead of the submission row, and drops `ExamSubmissions`. Its
+  `Down` recreates the table empty. See `docs/business/exams-and-content.md`, "Exam points".
 - `20261209143511_DropPastPaperFilePrices` — gives each `CurriculumDocumentTypes` row still without a `BasePrice` today's
   price of its files' format (as `AddDocumentTypeBasePrice` did; a type with no files the PDF price), makes `BasePrice`
   NOT NULL and drops `PastPaperFilePrices`. Its `Down` recreates the table empty. See `docs/business/past-papers.md`, "Prices".

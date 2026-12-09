@@ -6,7 +6,7 @@ Business logic: `src/Application/Service/BoardService.cs`, `GradeService.cs`,
 `GameSerivce.cs`, `PostService.cs`, `ExamImportService.cs` (+ `ExamImportRules.cs`,
 `ExamImportText.cs`). Entities in `src/Domain/Entity/`:
 `Board.cs`, `Grade.cs`, `Subject.cs`, `Topic.cs`, `Question.cs`,
-`QuestionOption.cs`, `ExamSubmission.cs`, `TestSubmission.cs`, `Post.cs`,
+`QuestionOption.cs`, `ExamAttempt.cs`, `TestSubmission.cs`, `Post.cs`,
 `PostComment.cs`, `PostTag.cs`, `Tag.cs`.
 
 ## Curriculum hierarchy
@@ -1016,7 +1016,7 @@ alignment (2026-09-24): an inline picture sits on the text baseline, so the
 (`w:position="3"`). `w:position` on the picture run itself was tried first,
 but LibreOffice ignores it on inline drawings, so it goes on the text run.
 
-## ExamSubmission vs TestSubmission
+## Exam points (ExamAttempt) vs TestSubmission
 
 These record two different kinds of user activity, both written from
 `GameSerivce.cs`:
@@ -1029,12 +1029,16 @@ These record two different kinds of user activity, both written from
   `IExamSource.ValidateTestAsync`, and immediately awards/deducts a small
   fixed point amount (`TransactionType.CorrectTestTimeSubmission` /
   `IncorrectTestTimeSubmission`).
-- **`ExamSubmission`** (`UserId`, `ExamId`, aggregate `Valid`/`Invalid`/`NoAnswer` counts and, since 2026-11-15,
-  `Percent`, `ExamTitle`, `TimeTakenSeconds`; unique on `(UserId, ExamId)`) — one row per user per **finished online
-  exam**. Written by `GameService.RecordExamSubmissionAsync`, which awards points in the same transaction:
+- **Exam points on `ExamAttempt`** (since 2026-12-09) — one finished attempt at an **online exam** gives its points once.
+  `GameService.RecordExamSubmissionAsync` finds the caller's attempt by the result id (the result's id is the attempt's),
+  sets its `PointsDate` and the countdown's `TimeSpentSeconds`, and awards points in the same transaction:
   `Valid × ExamCorrectTestSubmissionPoints − Invalid × ExamIncorrectTestSubmissionPoints / 3`
-  (`TransactionType.CorrectExamSubmission` / `IncorrectExamSubmission`). Once per user and exam: a revisit or retake is a
-  `Duplicate` (the unique index also settles two simultaneous calls), so the first attempt is what is kept and paid.
+  (`TransactionType.CorrectExamSubmission` / `IncorrectExamSubmission`, `IdentifierId` = the attempt's id). Once per attempt:
+  an attempt with a `PointsDate` is a `Duplicate`, and `PointsDate` is a concurrency token, so of two requests at once only
+  one saves it and pays. Until 2026-12-09 a separate `ExamSubmission` table (one row per user and result, with
+  `Valid`/`Invalid`/`NoAnswer`, `Percent`, `ExamTitle`, `TimeTakenSeconds`) held this; it repeated what the attempt and its
+  answer sheet already hold, so the migration `MoveExamSubmissionIntoAttempt` moved its date and time onto the attempts,
+  pointed the points' transactions at the attempts and dropped it.
 
   **Recorded by the result proxy, not by the browser.** Exams still run on gama-api; the frontend goes straight to the result
   page after the submit, and that page loads `GET exams/{id}/result`, which fetches the result from gama-api. That proxy
@@ -1044,8 +1048,8 @@ These record two different kinds of user activity, both written from
   then and 2026-11-15 were neither recorded nor paid. The endpoint was removed on 2026-11-15. When exams move to this backend,
   the native submit writes the same row.
 
-  `ExamSubmission.ExamId` holds **gama-api's result id** (what the result page and `exams/result/{id}` use), not the exam's
-  id; the old `games/exams/points` flow did the same. Since 2026-11-15 the exam is normally recorded earlier, by the submit
+  The id recorded is the **result id** (what the result page and `exams/result/{id}` use), which is the attempt's id, not
+  the exam's; the old `games/exams/points` flow did the same. Since 2026-11-15 the exam is normally recorded earlier, by the submit
   proxy below; the result proxy is the fallback.
 
 ### Time spent on an exam (2026-11-15)
@@ -1059,7 +1063,7 @@ actually spent.
 - **Submit proxy** `POST exams/{id}/end` (`GameService.EndExamAsync`): the exam page submits here instead of gama-api's
   `exams/end/{id}` (`Core:ExamEnd`), sending gama-api's body unchanged (`startID`, `answers`) plus `timeSpentSeconds`
   (duration minus what the countdown had left). The body goes to gama-api with the student's token; once accepted, the
-  backend reads the result (one server-to-server call) and records the `ExamSubmission` with its points and the time spent,
+  backend reads the result (one server-to-server call) and records the attempt's points and the time spent,
   kept at most the exam's duration (`ExamTiming.FromStudent`). The time spent is the browser's, so it is display only:
   nothing is paid on it. Recording never fails the submit; the response's `id` is the result to open, also when gama-api
   refuses an exam already submitted.

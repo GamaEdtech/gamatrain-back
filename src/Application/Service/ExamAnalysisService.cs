@@ -266,9 +266,9 @@ namespace GamaEdtech.Application.Service
 
         /// <summary>The time spent this backend recorded for the result, if any (see <see cref="ExamTiming"/>).</summary>
         private async Task<int?> RecordedTimeTakenAsync(long userId, long examId) =>
-            await UnitOfWorkProvider.Value.CreateUnitOfWork().GetRepository<ExamSubmission>()
-                .GetManyQueryable(t => t.UserId == userId && t.ExamId == examId)
-                .Select(t => t.TimeTakenSeconds).FirstOrDefaultAsync();
+            await UnitOfWorkProvider.Value.CreateUnitOfWork().GetRepository<ExamAttempt>()
+                .GetManyQueryable(t => t.UserId == userId && t.Id == examId)
+                .Select(t => t.TimeSpentSeconds).FirstOrDefaultAsync();
 
         /// <summary>
         /// Puts the time spent into gama-api's <c>userData.submit_time</c> (seconds, as text, as gama-api sends it), or removes it

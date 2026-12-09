@@ -40,9 +40,9 @@ controller layer for comments. Detail:
 A curriculum hierarchy (`Board` → `Grade` and `Subject` in a many-to-many
 relationship, `Subject` ↔ `Topic` also many-to-many) backs a `Question`
 bank and two distinct submission-tracking mechanisms: `TestSubmission`
-(one graded answer to one practice question) and `ExamSubmission` (one
-aggregate valid/invalid/no-answer tally per user per formal exam, sourced
-from an external "Core"/Game exam system). Detail:
+(one graded answer to one practice question) and `ExamAttempt` (one
+attempt at an exam with its score, time and, once given, its points
+(`PointsDate`); `ExamSubmission` held the points until 2026-12-09). Detail:
 `docs/business/exams-and-content.md`.
 
 ## Gamification & Points
