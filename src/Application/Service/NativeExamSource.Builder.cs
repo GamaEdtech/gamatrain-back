@@ -115,6 +115,24 @@ namespace GamaEdtech.Application.Service
                     query = query.Where(t => statuses.Contains(t.Status));
                 }
 
+                // The filters' old ids as curriculum rows; one the curriculum doesn't know matches nothing.
+                var place = await CurriculumLinking.PlaceAsync(uow, requestDto.BoardId, requestDto.GradeId, requestDto.SubjectId, null);
+                query = place.None ? query.Where(t => false) : query;
+                if (place.Board is int board)
+                {
+                    query = query.Where(t => t.CurriculumBoardId == board);
+                }
+
+                if (place.Level is int grade)
+                {
+                    query = query.Where(t => t.CurriculumQualificationId == grade);
+                }
+
+                if (place.Syllabus is int subject)
+                {
+                    query = query.Where(t => t.CurriculumSyllabusId == subject);
+                }
+
                 var size = Math.Clamp(requestDto.PageSize, 1, MaxPerPage);
                 var total = await query.CountAsync();
                 var exams = await query.OrderByDescending(t => t.Id).Skip((Math.Max(requestDto.Page, 1) - 1) * size).Take(size).ToListAsync();
@@ -662,6 +680,8 @@ namespace GamaEdtech.Application.Service
                 QuestionIds = [.. ContentFields.QuestionIdsOf(exam.QuestionIds)],
                 Topics = [.. TopicIds(place.Topics).Select(t => new ExamImportOptionDto { Id = t, Title = Title(t) })],
                 Owner = exam.OwnerUserId == userId,
+                ParticipantCount = exam.ParticipantCount,
+                CreationDate = exam.CreationDate,
                 Status = exam.Status,
             };
         }

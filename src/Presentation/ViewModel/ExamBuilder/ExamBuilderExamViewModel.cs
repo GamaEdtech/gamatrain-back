@@ -43,6 +43,11 @@ namespace GamaEdtech.Presentation.ViewModel.ExamBuilder
         /// <summary>The exam's topics, in order.</summary>
         public IReadOnlyList<ExamBuilderTopicViewModel> Topics { get; set; } = [];
 
+        /// <summary>How many have taken it.</summary>
+        public int ParticipantCount { get; set; }
+
+        public DateTimeOffset? CreationDate { get; set; }
+
         /// <summary>The caller owns it.</summary>
         public bool Owner { get; set; }
 

@@ -304,6 +304,21 @@ namespace GamaEdtech.Test.Application
         }
 
         [Fact]
+        public async Task TheCallersExamsFilterByBoardGradeAndSubjectWithTheirParticipants()
+        {
+            var biology = (await source.SaveExamAsync(Draft(57))).Data;
+            var mine = (await source.GetExamsAsync(new() { SecretKey = "t", UserId = 57 })).Data!;
+            Assert.Equal([biology], mine.List!.Select(t => t.Id));
+            Assert.True(mine.List!.Single() is { ParticipantCount: 0, CreationDate: not null });
+
+            Assert.Equal([biology], (await source.GetExamsAsync(new() { SecretKey = "t", UserId = 57, BoardId = Board, SubjectId = Biology })).Data!.List!.Select(t => t.Id));
+            Assert.Empty((await source.GetExamsAsync(new() { SecretKey = "t", UserId = 57, SubjectId = Chemistry })).Data!.List!);
+
+            // A filter the curriculum doesn't know matches nothing.
+            Assert.Empty((await source.GetExamsAsync(new() { SecretKey = "t", UserId = 57, SubjectId = 999999 })).Data!.List!);
+        }
+
+        [Fact]
         public async Task TheBankHasPublishedQuestionsAndTheCallersOwn()
         {
             var own = (await source.SaveExamTestAsync(new()

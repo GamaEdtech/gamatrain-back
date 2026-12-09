@@ -36,12 +36,14 @@ namespace GamaEdtech.Presentation.Api.Controllers
         public Task<IActionResult<long?>> GetCurrentDraft() =>
             AnswerAsync(token => examBuilderService.Value.GetCurrentDraftAsync(User.UserId(), token));
 
-        /// <summary>The caller's exams, newest first; <c>statuses</c> (gama-api's: 6 draft, 7 published, 1 confirmed...) filters.</summary>
+        /// <summary>The caller's exams, newest first; <c>statuses</c> (gama-api's: 6 draft, 7 published, 1 confirmed...) and the
+        /// board, grade and subject filter.</summary>
         [HttpGet("exams"), Produces<ApiResponse<ListDataSource<ExamBuilderExamViewModel>>>()]
-        public Task<IActionResult<ListDataSource<ExamBuilderExamViewModel>>> GetExams([FromQuery] int[]? statuses, [FromQuery] int page = 1, [FromQuery] int pageSize = 20) =>
+        public Task<IActionResult<ListDataSource<ExamBuilderExamViewModel>>> GetExams([FromQuery] int[]? statuses, [FromQuery] int? boardId,
+            [FromQuery] int? gradeId, [FromQuery] int? subjectId, [FromQuery] int page = 1, [FromQuery] int pageSize = 20) =>
             AnswerAsync(async token =>
             {
-                var result = await examBuilderService.Value.GetExamsAsync(User.UserId(), token, statuses ?? [], page, pageSize);
+                var result = await examBuilderService.Value.GetExamsAsync(User.UserId(), token, statuses ?? [], page, pageSize, boardId, gradeId, subjectId);
                 return new ResultData<ListDataSource<ExamBuilderExamViewModel>>(result.OperationResult)
                 {
                     Errors = result.Errors,
@@ -166,6 +168,8 @@ namespace GamaEdtech.Presentation.Api.Controllers
             PastPaperId = exam.PastPaperId,
             QuestionIds = exam.QuestionIds,
             Topics = [.. (exam.Topics ?? []).Select(t => new ExamBuilderTopicViewModel { Id = t.Id, Title = t.Title })],
+            ParticipantCount = exam.ParticipantCount,
+            CreationDate = exam.CreationDate,
             Owner = exam.Owner,
             Status = exam.Status,
         };

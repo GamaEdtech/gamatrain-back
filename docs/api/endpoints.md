@@ -104,7 +104,7 @@ string is parsed internally instead) — when `CoreId`, `id` is resolved against
 | Verb | Route | Purpose | Request | Response |
 |---|---|---|---|---|
 | GET | `current` | The caller's draft (one at a time), or null | none | `long?` |
-| GET | `exams` | The caller's exams, newest first, with `status` and `owner` | query: `statuses[]`, `page`, `pageSize` (≤ 50) | `ListDataSource<ExamBuilderExamViewModel>` |
+| GET | `exams` | The caller's exams, newest first, with `status`, `owner`, `participantCount` and `creationDate` (the last two since 2026-12-09) | query: `statuses[]`, `boardId`, `gradeId`, `subjectId` (since 2026-12-09; an id the curriculum doesn't know matches nothing), `page`, `pageSize` (≤ 50) | `ListDataSource<ExamBuilderExamViewModel>` |
 | GET | `exams/{id}` | One exam (theirs, or a public one), with its `topics` (id and title, in order; since 2026-12-09) | none | `ExamBuilderExamViewModel` |
 | POST | `exams` | Create the caller's draft (`alreadyInProgress` while one exists) | `ExamBuilderExamRequestViewModel` (body) | `long` (id) |
 | PUT | `exams/{id}` | Change the caller's exam; `topicIds` left out keeps its topics, empty clears them (since 2026-12-09) | `ExamBuilderExamRequestViewModel` (body) | `long` |
