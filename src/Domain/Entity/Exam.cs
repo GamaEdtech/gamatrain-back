@@ -18,7 +18,7 @@ namespace GamaEdtech.Domain.Entity
     /// the order of <see cref="QuestionIds"/>.
     /// </summary>
     [Table(nameof(Exam))]
-    public class Exam : IEntity<Exam, long>
+    public class Exam : IEntity<Exam, long>, Curriculum.ICurriculumPlaced
     {
         /// <summary>gama-api's <c>azmoons.id</c>.</summary>
         [System.ComponentModel.DataAnnotations.Key]

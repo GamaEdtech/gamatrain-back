@@ -117,21 +117,7 @@ namespace GamaEdtech.Application.Service
 
                 // The filters' old ids as curriculum rows; one the curriculum doesn't know matches nothing.
                 var place = await CurriculumLinking.PlaceAsync(uow, requestDto.BoardId, requestDto.GradeId, requestDto.SubjectId, null);
-                query = place.None ? query.Where(t => false) : query;
-                if (place.Board is int board)
-                {
-                    query = query.Where(t => t.CurriculumBoardId == board);
-                }
-
-                if (place.Level is int grade)
-                {
-                    query = query.Where(t => t.CurriculumQualificationId == grade);
-                }
-
-                if (place.Syllabus is int subject)
-                {
-                    query = query.Where(t => t.CurriculumSyllabusId == subject);
-                }
+                query = CurriculumLinking.InPlace(query, place);
 
                 var size = Math.Clamp(requestDto.PageSize, 1, MaxPerPage);
                 var total = await query.CountAsync();
@@ -450,8 +436,9 @@ namespace GamaEdtech.Application.Service
                 exam.Metadata = WithPaper(exam.Metadata, requestDto.PastPaperId);
                 if (requestDto.TopicIds is { } topicIds)
                 {
-                    // Written with the save, as old topic ids ("" clears them).
-                    exam.TopicsInput = new(string.Join('+', topicIds.Where(t => t > 0).Distinct().Select(t => t.ToString(CultureInfo.InvariantCulture))));
+                    // Written with the save, as old topic ids (none clears them).
+                    var ids = topicIds.Where(t => t > 0).Distinct().Select(t => t.ToString(CultureInfo.InvariantCulture)).ToList();
+                    exam.TopicsInput = new(ids.Count > 0 ? string.Join('+', ids) : null);
                 }
 
                 exam.LastModifyDate = now;
@@ -588,21 +575,7 @@ namespace GamaEdtech.Application.Service
                     : uow.GetRepository<ExamQuestion>().GetManyQueryable(t => t.Status == 1 || t.OwnerUserId == requestDto.UserId);
                 // The filters' old ids as curriculum rows; one the curriculum doesn't know matches nothing.
                 var place = await CurriculumLinking.PlaceAsync(uow, requestDto.BoardId, requestDto.GradeId, requestDto.SubjectId, null);
-                query = place.None ? query.Where(t => false) : query;
-                if (place.Board is int board)
-                {
-                    query = query.Where(t => t.CurriculumBoardId == board);
-                }
-
-                if (place.Level is int grade)
-                {
-                    query = query.Where(t => t.CurriculumQualificationId == grade);
-                }
-
-                if (place.Syllabus is int subject)
-                {
-                    query = query.Where(t => t.CurriculumSyllabusId == subject);
-                }
+                query = CurriculumLinking.InPlace(query, place);
 
                 if (requestDto.TopicId is int topic)
                 {
