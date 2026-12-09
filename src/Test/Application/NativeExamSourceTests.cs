@@ -239,6 +239,25 @@ namespace GamaEdtech.Test.Application
         }
 
         [Fact]
+        public async Task ATeachersQuestionKeepsAtMostTheSourceTheColumnHolds()
+        {
+            // The builder cut it at 250 before 2026-12-09, and the column holds 200: a longer source failed to save.
+            var id = (await source.SaveExamTestAsync(new()
+            {
+                SecretKey = "t",
+                UserId = 57,
+                SubjectId = Biology,
+                Type = "fourchoice",
+                QuestionHtml = "<p>Which?</p>",
+                OptionsHtml = ["A", "B", "C", "D"],
+                CorrectOption = 1,
+                Resource = new string('s', 230),
+            })).Data;
+
+            Assert.Equal(200, context.Set<ExamQuestion>().Single(t => t.Id == id).Resource!.Length);
+        }
+
+        [Fact]
         public async Task ATeacherBuildsAndPublishesADraftHere()
         {
             // One draft at a time: 56 already has 2541.

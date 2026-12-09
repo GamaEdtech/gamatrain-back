@@ -9,7 +9,6 @@ namespace GamaEdtech.Application.Service
     using GamaEdtech.Common.Core;
     using GamaEdtech.Common.Data;
     using GamaEdtech.Common.DataAccess.UnitOfWork;
-    using GamaEdtech.Common.Security;
     using GamaEdtech.Data.Dto.ExamBuilder;
     using GamaEdtech.Data.Dto.ExamImport;
     using GamaEdtech.Domain.Entity;
@@ -295,7 +294,7 @@ namespace GamaEdtech.Application.Service
                     {
                         CoreOwnerId = coreId ?? 0,
                         OwnerUserId = requestDto.UserId,
-                        Code = await NewCodeAsync(uow.GetRepository<ExamQuestion>().GetManyQueryable(t => true).Select(t => t.Code)),
+                        Code = await ExamQuestionWrites.NewCodeAsync(uow.GetRepository<ExamQuestion>().GetManyQueryable(t => true).Select(t => t.Code)),
                         Direction = "ltr",
 
                         // Waiting: an admin confirming the exam publishes it (docs/business/exams-migration.md).
@@ -304,21 +303,9 @@ namespace GamaEdtech.Application.Service
                     };
                 }
 
-                // The place and topic as old ids (courses are gone); the save turns them into the question's curriculum keys.
-                question.PlaceInput = new(Positive(requestDto.BoardId), Positive(requestDto.GradeId), requestDto.SubjectId);
-                question.TopicsInput = new(requestDto.TopicId is > 0 ? requestDto.TopicId.Value.ToString(CultureInfo.InvariantCulture) : null);
-                question.Level = requestDto.Level is > 0 and <= byte.MaxValue ? (byte)requestDto.Level : null;
-                question.Type = type;
-                question.Question = requestDto.QuestionHtml.SanitizeHtml();
-                question.AnswerFull = requestDto.AnswerHtml.SanitizeHtml();
-                question.Resource = Cut(requestDto.Resource?.Trim(), 250);
-                question.TrueAnswer = requestDto.CorrectOption is >= 1 and <= 4 ? (byte)requestDto.CorrectOption : null;
-                string?[] options = [.. Enumerable.Range(0, 4).Select(i => i < requestDto.OptionsHtml.Count ? requestDto.OptionsHtml[i].SanitizeHtml() : null)];
-                (question.AnswerA, question.AnswerB, question.AnswerC, question.AnswerD) = (options[0], options[1], options[2], options[3]);
-
-                // The options' layout (4 in one row, 2 per row, 1 per row), worked out from the question on every save as gama-api
-                // does; whether the options are images is FileA. (Until 2026-11-23 this wrote "image options ? 1 : 0".)
-                question.AnswerViewType = ExamQuestionLayout.For(type, requestDto.ImageOptions, options);
+                ExamQuestionWrites.Apply(question, new(requestDto.BoardId, requestDto.GradeId, requestDto.SubjectId,
+                    requestDto.TopicId is > 0 ? [requestDto.TopicId.Value] : [], requestDto.Level, type, requestDto.QuestionHtml, requestDto.OptionsHtml,
+                    requestDto.CorrectOption, requestDto.AnswerHtml, requestDto.Resource, requestDto.ImageOptions));
 
                 // An image left out keeps the question's image.
                 question.QuestionFile = requestDto.QuestionFile ?? question.QuestionFile;
@@ -418,7 +405,7 @@ namespace GamaEdtech.Application.Service
                         UserType = user?.Group is > 0 and <= byte.MaxValue ? (byte)user.Group : null,
                         Type = OnlineExamType,
                         Status = DraftStatus,
-                        Code = await NewCodeAsync(uow.GetRepository<Exam>().GetManyQueryable(t => true).Select(t => t.Code)),
+                        Code = await ExamQuestionWrites.NewCodeAsync(uow.GetRepository<Exam>().GetManyQueryable(t => true).Select(t => t.Code)),
                         QuestionIds = string.Empty,
                         CreationDate = now,
                     };
@@ -756,25 +743,6 @@ namespace GamaEdtech.Application.Service
         }
 
         /// <summary>gama-api's short public code (6 letters and digits), one no row has.</summary>
-        private static async Task<string> NewCodeAsync(IQueryable<string?> codes)
-        {
-            const string alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-            while (true)
-            {
-                var code = string.Create(6, alphabet, (span, letters) =>
-                {
-                    for (var i = 0; i < span.Length; i++)
-                    {
-                        span[i] = letters[System.Security.Cryptography.RandomNumberGenerator.GetInt32(letters.Length)];
-                    }
-                });
-                if (!await codes.AnyAsync(t => t == code))
-                {
-                    return code;
-                }
-            }
-        }
-
         /// <summary>gama-api's title rules: no slash, single spaces, at most 200 characters.</summary>
         private static string SafeTitle(string? title)
         {
@@ -782,7 +750,6 @@ namespace GamaEdtech.Application.Service
             return safe.Length > MaxTitleLength ? safe[..MaxTitleLength] : safe;
         }
 
-        private static string? Cut(string? value, int length) => string.IsNullOrEmpty(value) ? null : value[..Math.Min(length, value.Length)];
 
         private static int? Positive(int? value) => value is > 0 ? value : null;
 
