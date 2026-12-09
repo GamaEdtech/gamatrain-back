@@ -348,6 +348,9 @@ namespace GamaEdtech.Test.Application
             Assert.Equal("Biology", cells.Subject);
             Assert.Equal(["Cells"], cells.TopicTitles);
             Assert.Empty(bank.List!.Single(t => t.Id == 77449).TopicTitles);
+
+            // "My own tests": only the caller's.
+            Assert.Equal([own], (await source.SearchBankAsync(new() { UserId = 57, SubjectId = Biology, Mine = true })).Data!.List!.Select(t => t.Id));
             Assert.Equal("signInExpired", (await source.SearchBankAsync(new())).Errors!.Single().Reference);
         }
 

@@ -92,10 +92,11 @@ namespace GamaEdtech.Presentation.Api.Controllers
         public Task<IActionResult<Void>> PublishExam([FromRoute] long id) =>
             AnswerAsync(token => examBuilderService.Value.PublishExamAsync(User.UserId(), token, id));
 
-        /// <summary>The question bank: published questions and the caller's own, newest first, with the correct option.</summary>
+        /// <summary>The question bank: published questions and the caller's own (<c>mine</c>: only theirs), newest first, with the
+        /// correct option.</summary>
         [HttpGet("questions"), Produces<ApiResponse<ListDataSource<ExamBankQuestionDto>>>()]
         public Task<IActionResult<ListDataSource<ExamBankQuestionDto>>> SearchQuestions([FromQuery] int? boardId, [FromQuery] int? gradeId,
-            [FromQuery] int? subjectId, [FromQuery] int? topicId, [FromQuery] int page = 1, [FromQuery] int pageSize = 20) =>
+            [FromQuery] int? subjectId, [FromQuery] int? topicId, [FromQuery] bool mine = false, [FromQuery] int page = 1, [FromQuery] int pageSize = 20) =>
             AnswerAsync(token => examBuilderService.Value.SearchBankAsync(new()
             {
                 SecretKey = token,
@@ -104,6 +105,7 @@ namespace GamaEdtech.Presentation.Api.Controllers
                 GradeId = gradeId,
                 SubjectId = subjectId,
                 TopicId = topicId,
+                Mine = mine,
                 Page = page,
                 PageSize = pageSize,
             }));

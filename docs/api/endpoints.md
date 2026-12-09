@@ -112,7 +112,7 @@ string is parsed internally instead) — when `CoreId`, `id` is resolved against
 | GET | `exams/{id}/questions` | The exam's questions in order | none | `IEnumerable<ExamImportDraftQuestionDto>` |
 | PUT | `exams/{id}/questions` | Replace the question list, in order | `ExamBuilderQuestionsRequestViewModel` (body) | `Void` |
 | POST | `exams/{id}/publish` | Publish (status 7, public at once) | none | `Void` |
-| GET | `questions` | The bank: published questions and the caller's own, with the correct option, the written answer, the question/option/answer image links, and the subject and topic names (since 2026-12-09) | query: `boardId`, `gradeId`, `subjectId`, `topicId`, `page`, `pageSize` (≤ 100) | `ListDataSource<ExamBankQuestionDto>` |
+| GET | `questions` | The bank: published questions and the caller's own, with the correct option, the written answer, the question/option/answer image links, and the subject and topic names (since 2026-12-09) | query: `boardId`, `gradeId`, `subjectId`, `topicId`, `mine` (only the caller's own; since 2026-12-09), `page`, `pageSize` (≤ 100) | `ListDataSource<ExamBankQuestionDto>` |
 | GET | `questions/{id}` | One of the caller's own questions with every field a change takes (image keys and links, and `viewType`, the options' layout, which a save works out itself), to send back changed; `accessDenied` for anyone else's (since 2026-11-23) | none | `ExamBuilderQuestionDto` |
 | POST | `questions` | Add a question (the caller's, waiting) | `ExamBuilderQuestionRequestViewModel` (body) | `long` |
 | PUT | `questions/{id}` | Change the caller's question | `ExamBuilderQuestionRequestViewModel` (body) | `long` |

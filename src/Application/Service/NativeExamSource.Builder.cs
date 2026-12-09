@@ -583,7 +583,9 @@ namespace GamaEdtech.Application.Service
 
                 // Published questions, and the caller's own whatever their status.
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
-                var query = uow.GetRepository<ExamQuestion>().GetManyQueryable(t => t.Status == 1 || t.OwnerUserId == requestDto.UserId);
+                var query = requestDto.Mine
+                    ? uow.GetRepository<ExamQuestion>().GetManyQueryable(t => t.OwnerUserId == requestDto.UserId)
+                    : uow.GetRepository<ExamQuestion>().GetManyQueryable(t => t.Status == 1 || t.OwnerUserId == requestDto.UserId);
                 // The filters' old ids as curriculum rows; one the curriculum doesn't know matches nothing.
                 var place = await CurriculumLinking.PlaceAsync(uow, requestDto.BoardId, requestDto.GradeId, requestDto.SubjectId, null);
                 query = place.None ? query.Where(t => false) : query;

@@ -20,6 +20,9 @@ namespace GamaEdtech.Data.Dto.ExamBuilder
 
         public int Page { get; set; } = 1;
 
+        /// <summary>Only the caller's own questions.</summary>
+        public bool Mine { get; set; }
+
         public int PageSize { get; set; } = 20;
     }
 }

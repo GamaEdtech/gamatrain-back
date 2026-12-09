@@ -166,7 +166,8 @@ takes and returns its topics (`topicIds` on a save, old topic ids written throug
 left out keeps them, empty clears them; `topics` with titles on a read), and a bank question carries its written answer,
 image links and its subject and topic names, which the test maker's question list shows. The caller's exam list (the
 website's "My exams") filters by board, grade and subject and gives each exam's participant count and creation date
-(hidden from the MCP, like its status and owner). The test maker's old "source
+(hidden from the MCP, like its status and owner). The bank takes `mine` (the test maker's "My own tests"). Its "Video
+analysis" filter has no data here and was dropped. The test maker's old "source
 file" (an exam's original PDF) and holding fields (state, area, school, holding level) have no counterpart and were
 dropped from the website.
 
