@@ -59,6 +59,13 @@ namespace GamaEdtech.Presentation.Api.Controllers
         public Task<IActionResult<CurriculumAnswerDto<IReadOnlyList<CurriculumPublicItemDto>>>> GetTypeList([FromQuery] string type, [FromQuery] int parent) =>
             AnswerAsync(() => service.Value.GetTypeListAsync(type, parent));
 
+        /// <summary>A search list's next step for today's search ids: a level's subjects (<c>base</c> given) or a board's levels
+        /// (<c>section</c>), only those with content of <c>type</c> (paper, study-materials, quizhub, tutorial), with counts.</summary>
+        [HttpGet("browse"), Produces<ApiResponse<CurriculumAnswerDto<IReadOnlyList<CurriculumPublicItemDto>>>>()]
+        [ResponseCache(Location = ResponseCacheLocation.Any, Duration = CacheSeconds)]
+        public Task<IActionResult<CurriculumAnswerDto<IReadOnlyList<CurriculumPublicItemDto>>>> GetBrowse([FromQuery] string? type, [FromQuery] int section,
+            [FromQuery(Name = "base")] int? level) => AnswerAsync(() => service.Value.GetBrowseAsync(type, section, level));
+
         /// <summary>A board's filter panel for today's search ids (<c>section</c>, <c>base</c>, <c>lesson</c>), with counts;
         /// <c>isPaper</c> false for the study materials tab.</summary>
         [HttpGet("filters"), Produces<ApiResponse<CurriculumAnswerDto<IReadOnlyList<CurriculumPublicFilterDto>>>>()]

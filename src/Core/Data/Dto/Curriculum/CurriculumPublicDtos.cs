@@ -36,6 +36,9 @@ namespace GamaEdtech.Data.Dto.Curriculum
         public bool IsMaster { get; set; }
         public bool IsDefault { get; set; }
         public int ListOrder { get; set; }
+
+        /// <summary>How much content of the asked type it has: only in <c>curriculum/browse</c>, null elsewhere.</summary>
+        public int? Count { get; set; }
     }
 
     /// <summary>One option of a filter: <see cref="Value"/> is what the search's <c>param</c> takes, with how many papers

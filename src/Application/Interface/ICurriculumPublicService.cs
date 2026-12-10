@@ -25,6 +25,11 @@ namespace GamaEdtech.Application.Interface
         /// subjects, topic = a subject's topics), only the rows that have one, so a form saves the same ids as before.</summary>
         Task<ResultData<CurriculumAnswerDto<IReadOnlyList<CurriculumPublicItemDto>>>> GetTypeListAsync(string type, int parentLegacyId);
 
+        /// <summary>A search list's next step, by the ids today's search takes: a level's subjects (<paramref name="levelLegacyId"/>
+        /// given) or a board's levels, only those with content of <paramref name="type"/> (paper, study-materials, quizhub or exam,
+        /// tutorial), each with its count, in the curriculum's order. Empty for another type or an unknown board or level.</summary>
+        Task<ResultData<CurriculumAnswerDto<IReadOnlyList<CurriculumPublicItemDto>>>> GetBrowseAsync(string? type, int boardLegacyId, int? levelLegacyId);
+
         /// <summary>The panel for a board, and level and subject when chosen (the ids today's search takes), with counts of
         /// the papers (<paramref name="isPaper"/>: past papers, or the other resources).</summary>
         Task<ResultData<CurriculumAnswerDto<IReadOnlyList<CurriculumPublicFilterDto>>>> GetFiltersAsync(int boardLegacyId, int? levelLegacyId, int? subjectLegacyId, bool isPaper);
