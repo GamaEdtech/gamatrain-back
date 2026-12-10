@@ -190,6 +190,196 @@ namespace GamaEdtech.Application.Service
             }
         }
 
+        public async Task<ResultData<GooglePlaySyncOutcome>> SyncPurchaseAsync([NotNull] string purchaseToken)
+        {
+            try
+            {
+                var store = storeFactory.Value.GetProvider(PaymentGateway.GooglePlay);
+                if (store is null)
+                {
+                    return SyncError(OperationResult.Failed, "GooglePlayUnavailable");
+                }
+
+                // The notification only says which purchase changed; what changed is read from Google.
+                var read = await store.GetSubscriptionPurchaseAsync(purchaseToken);
+                if (read.OperationResult is not OperationResult.Succeeded || read.Data is null)
+                {
+                    return new(read.OperationResult) { Errors = read.Errors };
+                }
+
+                var purchase = read.Data;
+                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+                var local = await uow.GetRepository<UserSubscription>()
+                    .GetManyQueryable(t => t.ExternalSubscriptionId == purchaseToken && t.Payments.Any(p => p.Gateway == PaymentGateway.GooglePlay))
+                    .Select(t => new { t.Id, t.UserId, t.Status, t.ExpirationDate, t.CancelAtPeriodEnd, t.LastPaymentFailedDate })
+                    .FirstOrDefaultAsync();
+                if (local is null)
+                {
+                    return await GrantReplacementAsync(purchase, purchaseToken);
+                }
+
+                var now = DateTimeOffset.UtcNow;
+                var paid = purchase.State is StoreSubscriptionState.Active or StoreSubscriptionState.Canceled;
+                if (local.Status == UserSubscriptionStatus.Expired && paid && purchase.IsEntitled(now))
+                {
+                    // Ended while on hold, then paid after all (the user fixed the payment method in Google Play).
+                    var reactivated = await ReactivateAsync(local.Id, local.UserId);
+                    if (!reactivated)
+                    {
+                        return Unchanged();
+                    }
+                }
+                else if (local.Status != UserSubscriptionStatus.Active)
+                {
+                    // Pending, cancelled (replaced, or ended by an admin) or expired and still not paid: nothing to follow.
+                    return Unchanged();
+                }
+
+                if (!purchase.IsEntitled(now))
+                {
+                    if (purchase.State is StoreSubscriptionState.Pending or StoreSubscriptionState.Unknown)
+                    {
+                        // Never end a subscription on a state that can't be read.
+                        return Unchanged();
+                    }
+
+                    // Expired, revoked (refunded), on hold or paused: Google gives no access now, so neither do we.
+                    var ended = await uow.GetRepository<UserSubscription>().GetAsync(local.Id);
+                    ended!.Status = UserSubscriptionStatus.Expired;
+                    _ = await uow.SaveChangesAsync();
+                    return new(OperationResult.Succeeded) { Data = GooglePlaySyncOutcome.Ended };
+                }
+
+                var outcome = GooglePlaySyncOutcome.Unchanged;
+                if (paid && purchase.ExpiryTime is { } expiry && expiry > (local.ExpirationDate ?? DateTimeOffset.MinValue))
+                {
+                    // Same path as the expiry job's check: a renewal order is recorded once (keyed by its order id) and moves
+                    // the expiry; the first order was already recorded when the purchase was confirmed.
+                    var synced = await subscriptionQuotaService.Value.SyncExpirationFromGatewayAsync(local.Id, expiry, purchase.LatestOrderId,
+                        invoiceIsRenewal: purchase.LatestOrderId?.Contains("..", StringComparison.Ordinal) == true,
+                        invoiceIsPaid: true,
+                        invoiceAmountPaid: purchase.TestPurchase ? 0m : null);
+                    if (synced.Data)
+                    {
+                        outcome = GooglePlaySyncOutcome.Renewed;
+                    }
+                }
+
+                if (purchase.State is StoreSubscriptionState.Canceled && !local.CancelAtPeriodEnd)
+                {
+                    _ = await subscriptionQuotaService.Value.RequestCancellationAsync(local.Id);
+                    outcome = outcome is GooglePlaySyncOutcome.Unchanged ? GooglePlaySyncOutcome.CancelAtPeriodEnd : outcome;
+                }
+                else if (purchase.State is StoreSubscriptionState.Active && local.CancelAtPeriodEnd)
+                {
+                    _ = await subscriptionQuotaService.Value.ResumeSubscriptionAsync(local.Id);
+                    outcome = outcome is GooglePlaySyncOutcome.Unchanged ? GooglePlaySyncOutcome.Resumed : outcome;
+                }
+                else if (purchase.State is StoreSubscriptionState.InGracePeriod && local.LastPaymentFailedDate is null)
+                {
+                    // Access stays while Google retries the charge; the flag lets the app ask the user to fix the payment.
+                    var failing = await uow.GetRepository<UserSubscription>().GetAsync(local.Id);
+                    failing!.LastPaymentFailedDate = now;
+                    _ = await uow.SaveChangesAsync();
+                    outcome = GooglePlaySyncOutcome.GracePeriod;
+                }
+
+                return new(OperationResult.Succeeded) { Data = outcome };
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return SyncError(OperationResult.Failed, "GeneralError");
+            }
+        }
+
+        public async Task<ResultData<GooglePlaySyncOutcome>> RecordRefundAsync([NotNull] string purchaseToken, string? orderId)
+        {
+            try
+            {
+                if (orderId is not null)
+                {
+                    var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+                    var payment = await uow.GetRepository<Payment>().GetAsync(t => t.TransactionId == orderId && t.Gateway == PaymentGateway.GooglePlay);
+                    if (payment is not null)
+                    {
+                        payment.Comment = string.IsNullOrEmpty(payment.Comment) ? RefundNote : $"{payment.Comment}; {RefundNote}";
+                        _ = await uow.SaveChangesAsync();
+                    }
+
+                    Logger.Value.LogWarning("Google Play order refunded or charged back (payment {PaymentId})", payment?.Id);
+                }
+
+                return await SyncPurchaseAsync(purchaseToken);
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return SyncError(OperationResult.Failed, "GeneralError");
+            }
+        }
+
+        private const string RefundNote = "Refunded or charged back in Google Play";
+
+        /// <summary>
+        /// A token this backend hasn't granted. Granted here only when it replaces one of this backend's Play subscriptions
+        /// (a plan change or resubscribe in Google Play, which names the old token): the owner of that token is known, so the
+        /// purchase goes through the same confirmation as the app's, one-active-subscription rule included. Any other new
+        /// purchase is left to the app, which knows the account; if it never reports it, Google refunds it in 3 days.
+        /// </summary>
+        private async Task<ResultData<GooglePlaySyncOutcome>> GrantReplacementAsync(StoreSubscriptionPurchaseDto purchase, string purchaseToken)
+        {
+            if (purchase.LinkedPurchaseToken is null)
+            {
+                return Unchanged();
+            }
+
+            var owner = await FindByTokenAsync(purchase.LinkedPurchaseToken);
+            if (owner is null)
+            {
+                return Unchanged();
+            }
+
+            var granted = await ConfirmPurchaseAsync(new()
+            {
+                UserId = owner.UserId,
+                ProductId = purchase.ProductId,
+                PurchaseToken = purchaseToken,
+            });
+            if (granted.OperationResult is not OperationResult.Succeeded)
+            {
+                Logger.Value.LogWarning("Google Play replacement purchase for user {UserId} not granted: {Error}", owner.UserId, granted.Errors?.FirstOrDefault().Message);
+                return Unchanged();
+            }
+
+            return new(OperationResult.Succeeded) { Data = granted.Data!.AlreadyConfirmed ? GooglePlaySyncOutcome.Unchanged : GooglePlaySyncOutcome.Granted };
+        }
+
+        /// <summary>Back to Active, unless the account has another active subscription meanwhile (then it is logged for an admin).</summary>
+        private async Task<bool> ReactivateAsync(long userSubscriptionId, long userId)
+        {
+            var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+            var other = await uow.GetRepository<UserSubscription>()
+                .GetManyQueryable(t => t.UserId == userId && t.Status == UserSubscriptionStatus.Active && t.Id != userSubscriptionId)
+                .Select(t => (long?)t.Id)
+                .FirstOrDefaultAsync();
+            if (other is not null)
+            {
+                Logger.Value.LogError("Google Play subscription {UserSubscriptionId} was paid again but user {UserId} has subscription {OtherId} active: refund it in the Play Console", userSubscriptionId, userId, other);
+                return false;
+            }
+
+            var subscription = await uow.GetRepository<UserSubscription>().GetAsync(userSubscriptionId);
+            subscription!.Status = UserSubscriptionStatus.Active;
+            _ = await uow.SaveChangesAsync();
+            return true;
+        }
+
+        private static ResultData<GooglePlaySyncOutcome> Unchanged() => new(OperationResult.Succeeded) { Data = GooglePlaySyncOutcome.Unchanged };
+
+        private ResultData<GooglePlaySyncOutcome> SyncError(OperationResult result, string key) =>
+            new(result) { Errors = [new() { Message = Localizer.Value[key] }] };
+
         private async Task<ConfirmedPurchase?> FindByTokenAsync(string purchaseToken) =>
             await UnitOfWorkProvider.Value.CreateUnitOfWork().GetRepository<UserSubscription>()
                 .GetManyQueryable(t => t.ExternalSubscriptionId == purchaseToken && t.Payments.Any(p => p.Gateway == PaymentGateway.GooglePlay))

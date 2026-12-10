@@ -21,7 +21,8 @@ namespace GamaEdtech.Test.Application
                 new(() => Microsoft.Extensions.Logging.Abstractions.NullLogger<PaymentService>.Instance), Unused<GamaEdtech.Common.Service.Factory.IGenericFactory<GamaEdtech.Infrastructure.Interface.IPaymentGatewayProvider, PaymentGateway>>(),
                 Unused<Microsoft.Extensions.Configuration.IConfiguration>(), Unused<GamaEdtech.Application.Interface.ITransactionService>(), Unused<GamaEdtech.Application.Interface.IIdentityService>(),
                 Unused<GamaEdtech.Common.Service.Factory.IGenericFactory<GamaEdtech.Infrastructure.Interface.ICurrencyConverterProvider, Currency>>(), Unused<GamaEdtech.Application.Interface.ISubscriptionQuotaService>(),
-                Unused<GamaEdtech.Common.Service.Factory.IGenericFactory<GamaEdtech.Infrastructure.Interface.IRecurringPaymentGatewayProvider, PaymentGateway>>());
+                Unused<GamaEdtech.Common.Service.Factory.IGenericFactory<GamaEdtech.Infrastructure.Interface.IRecurringPaymentGatewayProvider, PaymentGateway>>(),
+                Unused<GamaEdtech.Application.Interface.IGooglePlayPurchaseService>());
 
             var result = await service.CreatePaymentAsync(new() { UserId = 1, Amount = 10, Currency = Currency.USD, Gateway = PaymentGateway.GooglePlay });
 

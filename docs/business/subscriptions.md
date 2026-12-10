@@ -1593,17 +1593,48 @@ installed from Play does `getDigitalGoodsService('https://play.google.com/billin
   path, which the Play provider answers with `ManagedInGooglePlay`: plan changes and resuming a cancellation happen in
   Google Play. Cancelling from the website works (Play `subscriptionsv2.cancel`, user-requested: auto-renew off, the paid
   period stays).
-- **Renewals without notifications yet.** Google's real-time notifications are not handled yet (the next step). Until
-  then a Play subscription renews through the expiry job's gateway check (see "Follow-up: reconciling against the
-  gateway before expiring"): when its local `ExpirationDate` passes, the job reads it from Google, and if it is paid
-  through a later expiry it syncs to it and records the renewal `Payment` under the new order id (a renewal order is
+- **Real-time notifications (since 2026-12-10, step 2).** Google Play sends a developer notification for every change to a
+  subscription (renewed, cancelled, grace period, on hold, paused, expired, revoked) and for a refund or chargeback, through
+  a Google Cloud Pub/Sub push subscription to `POST payments/webhooks/GooglePlay` (the route Stripe's webhook already uses).
+  - **Who may post:** the push carries a Google-signed OIDC token. `GooglePlayPaymentGatewayProvider.ParseWebhookEventAsync`
+    accepts it only with a valid signature, `aud` = `PaymentGateway:GooglePlay:NotificationAudience` and a verified `email`
+    = `PaymentGateway:GooglePlay:NotificationServiceAccount` (the push subscription's service account), and only for our
+    package. Without those settings every notification is refused (fail closed).
+  - **The notification is only a hint.** It names the purchase token; `GooglePlayPurchaseService.SyncPurchaseAsync` reads
+    the purchase from Google and brings the local row in line with what Google says now, so a replayed, late or
+    out-of-order notification can't do anything a fresh read wouldn't:
+    - paid (active, or cancelled before its expiry) through a later expiry: the renewal is recorded under its order id and
+      the expiry moved, through `SyncExpirationFromGatewayAsync` (same path, and the same `(TransactionId, Gateway)`
+      guard, as the expiry job's check, so the job and the notification never record one order twice);
+    - auto-renew turned off in Google Play: `CancelAtPeriodEnd` (access until the expiry); turned back on: cleared;
+    - grace period: access kept, `LastPaymentFailedDate` set so the app can ask the user to fix the payment;
+    - expired, revoked, on hold or paused: Google gives no access, so the row is `Expired` at once. An unreadable state
+      never ends a subscription;
+    - paid again after an account hold (the user fixed the payment method): the `Expired` row is made `Active` again and
+      renewed, unless the account has another active subscription by then (logged as an error, for a refund in the Play
+      Console);
+    - a token not granted here: granted only when its `linkedPurchaseToken` is one of our Play subscriptions (a plan
+      change or resubscribe in Google Play the app didn't report), to that subscription's owner, through the same
+      `ConfirmPurchaseAsync` as the app (one-active rule and acknowledgement included). Any other new purchase is left to
+      the app, which knows the account; if it never reports it, Google refunds it in 3 days.
+  - **Refund or chargeback** (`voidedPurchaseNotification`, subscriptions only): the order's `Payment` gets a note in its
+    `Comment` (there is no refunded payment status; Stripe refunds aren't recorded either), it is logged, and the
+    subscription is synced, which ends it when the refund revoked access.
+  - The webhook always answers 200, so Pub/Sub doesn't retry a failed one. A missed renewal is still caught by the expiry
+    job's gateway check below.
+- **Renewals through the expiry job (safety net).** When a Play subscription's local `ExpirationDate` passes, the expiry
+  job's gateway check (see "Follow-up: reconciling against the gateway before expiring") reads it from Google, and if it is
+  paid through a later expiry it syncs to it and records the renewal `Payment` under the new order id (a renewal order is
   the first order id plus `..N`). Google's grace period counts as active but not paid, so the job neither expires nor
   renews it until Google settles it. Anything else (on hold, expired) is stopped and expired. **Terminate** (the job,
   admin revoke) only stops the renewals: Play's revoke refunds the user, so refunds are done in the Play Console.
 - **Configuration:** `PaymentGateway:GooglePlay:PackageName` and `PaymentGateway:GooglePlay:ServiceAccountKeyFile` (the
   path to the service account's JSON key on the server; the key never goes in a settings file or the repository). The
   service account needs access to the app in the Play Console (view financial data, manage orders and subscriptions).
-  Without them every Play call fails closed (`GooglePlayUnavailable`), nothing is granted.
+  Without them every Play call fails closed (`GooglePlayUnavailable`), nothing is granted. Notifications also need
+  `NotificationAudience` (the value set as the push subscription's audience) and `NotificationServiceAccount` (the
+  service account the push authenticates as). In the Play Console, "Monetization setup" names the Pub/Sub topic; the
+  topic gets a push subscription to `/api/v1/payments/webhooks/GooglePlay` with authentication on.
 
 ## Deliberately out of scope for this phase
 

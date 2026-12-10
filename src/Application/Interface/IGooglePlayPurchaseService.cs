@@ -20,5 +20,21 @@ namespace GamaEdtech.Application.Interface
         /// active subscription from any store: that purchase is left unacknowledged, so Google refunds it.
         /// </summary>
         Task<ResultData<ConfirmGooglePlayPurchaseResponseDto>> ConfirmPurchaseAsync([NotNull] ConfirmGooglePlayPurchaseRequestDto requestDto);
+
+        /// <summary>
+        /// Brings the subscription with this purchase token in line with what Google reports now (on a real-time notification):
+        /// a paid renewal is recorded and extends it, auto-renew off/on is mirrored, a grace period is flagged, and a purchase
+        /// that no longer gives access (expired, on hold, paused, revoked) ends it. A token not granted here yet is granted only
+        /// when it replaces this backend's own Play subscription (a plan change the app didn't report); any other one waits for
+        /// the app. Returns what was done, for the log.
+        /// </summary>
+        Task<ResultData<GooglePlaySyncOutcome>> SyncPurchaseAsync([NotNull] string purchaseToken);
+
+        /// <summary>
+        /// A refund or chargeback of one order: noted on that order's payment (there is no refunded payment status; a Stripe
+        /// refund isn't recorded either), logged, and the subscription synced with Google, which ends it when the refund
+        /// revoked access.
+        /// </summary>
+        Task<ResultData<GooglePlaySyncOutcome>> RecordRefundAsync([NotNull] string purchaseToken, string? orderId);
     }
 }

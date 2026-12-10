@@ -2,6 +2,8 @@ namespace GamaEdtech.Infrastructure.Provider.PaymentGateway
 {
     using System;
     using System.Diagnostics.CodeAnalysis;
+    using System.Text;
+    using System.Text.Json;
 
     using GamaEdtech.Common.Core;
     using GamaEdtech.Common.Data;
@@ -13,6 +15,7 @@ namespace GamaEdtech.Infrastructure.Provider.PaymentGateway
 
     using Google.Apis.AndroidPublisher.v3;
     using Google.Apis.AndroidPublisher.v3.Data;
+    using Google.Apis.Auth;
     using Google.Apis.Auth.OAuth2;
     using Google.Apis.Services;
 
@@ -123,9 +126,71 @@ namespace GamaEdtech.Infrastructure.Provider.PaymentGateway
         public Task<ResultData<CreateResponseDto>> CreateSubscriptionCheckoutAsync([NotNull] CreateSubscriptionCheckoutRequestDto requestDto) =>
             Task.FromResult(new ResultData<CreateResponseDto>(OperationResult.NotValid) { Errors = [new() { Message = Localizer.Value["GooglePlayPurchaseInApp"] }] });
 
-        /// <summary>Google Play's real-time notifications are not handled yet; renewals are caught by the expiry job's status check.</summary>
-        public Task<ResultData<RecurringWebhookEventDto>> ParseWebhookEventAsync([NotNull] HttpRequest request) =>
-            Task.FromResult(new ResultData<RecurringWebhookEventDto>(OperationResult.NotValid) { Errors = [new() { Message = Localizer.Value["GooglePlayNotificationsNotSupported"] }] });
+        /// <summary>
+        /// Google Play's real-time developer notifications, pushed by a Google Cloud Pub/Sub push subscription to
+        /// <c>payments/webhooks/GooglePlay</c>. The push carries a Google-signed OIDC token: it is accepted only with a valid
+        /// signature, the configured audience and the configured push service account, so nobody else can post one. The
+        /// notification is only a hint of which purchase changed; the caller reads the purchase itself from Google.
+        /// </summary>
+        public async Task<ResultData<RecurringWebhookEventDto>> ParseWebhookEventAsync([NotNull] HttpRequest request)
+        {
+            try
+            {
+                var audience = configuration.Value.GetValue<string>("PaymentGateway:GooglePlay:NotificationAudience");
+                var pushAccount = configuration.Value.GetValue<string>("PaymentGateway:GooglePlay:NotificationServiceAccount");
+                if (string.IsNullOrWhiteSpace(audience) || string.IsNullOrWhiteSpace(pushAccount) || string.IsNullOrWhiteSpace(PackageName))
+                {
+                    Logger.Value.LogError("Google Play notification refused: PaymentGateway:GooglePlay notification settings are not configured");
+                    return InvalidNotification();
+                }
+
+                var authorization = request.Headers.Authorization.ToString();
+                if (!authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+                {
+                    Logger.Value.LogWarning("Google Play notification refused: no bearer token");
+                    return InvalidNotification();
+                }
+
+                GoogleJsonWebSignature.Payload payload;
+                try
+                {
+                    payload = await GoogleJsonWebSignature.ValidateAsync(authorization["Bearer ".Length..].Trim(), new GoogleJsonWebSignature.ValidationSettings
+                    {
+                        Audience = [audience],
+                    });
+                }
+                catch (InvalidJwtException exc)
+                {
+                    Logger.Value.LogWarning(exc, "Google Play notification refused: invalid push token");
+                    return InvalidNotification();
+                }
+
+                if (!payload.EmailVerified || !string.Equals(payload.Email, pushAccount, StringComparison.OrdinalIgnoreCase))
+                {
+                    Logger.Value.LogWarning("Google Play notification refused: pushed by an unexpected account");
+                    return InvalidNotification();
+                }
+
+                using var reader = new StreamReader(request.Body);
+                var body = await reader.ReadToEndAsync();
+                var data = GooglePlayNotificationParsing.Parse(body, PackageName);
+                if (data is null)
+                {
+                    Logger.Value.LogWarning("Google Play notification ignored: unreadable or for another app");
+                    return new(OperationResult.Succeeded) { Data = new() { EventType = RecurringWebhookEventType.Ignored } };
+                }
+
+                return new(OperationResult.Succeeded) { Data = data };
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return new(OperationResult.Failed) { Errors = [new() { Message = Localizer.Value["GooglePlayUnavailable"] }] };
+            }
+        }
+
+        private ResultData<RecurringWebhookEventDto> InvalidNotification() =>
+            new(OperationResult.NotValid) { Errors = [new() { Message = Localizer.Value["InvalidSignature"] }] };
 
         private async Task<ResultData<bool>> CancelAsync(string purchaseToken, string cancellationType)
         {
@@ -234,5 +299,54 @@ namespace GamaEdtech.Infrastructure.Provider.PaymentGateway
                 LatestInvoiceIsPaid = paid,
             };
         }
+    }
+    /// <summary>
+    /// Reads a Pub/Sub push body holding a Google Play developer notification. Pure, so it is tested on its own. Returns null
+    /// for an unreadable body or another app's notification; a test notification or a kind this app doesn't sell is Ignored.
+    /// </summary>
+    internal static class GooglePlayNotificationParsing
+    {
+        internal static RecurringWebhookEventDto? Parse(string body, string packageName)
+        {
+            try
+            {
+                using var push = JsonDocument.Parse(body);
+                if (!push.RootElement.TryGetProperty("message", out var message) || !message.TryGetProperty("data", out var data)
+                    || data.GetString() is not { Length: > 0 } encoded)
+                {
+                    return null;
+                }
+
+                using var notification = JsonDocument.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(encoded)));
+                var root = notification.RootElement;
+                if (!root.TryGetProperty("packageName", out var package) || !string.Equals(package.GetString(), packageName, StringComparison.Ordinal))
+                {
+                    return null;
+                }
+
+                if (root.TryGetProperty("subscriptionNotification", out var subscription) && Text(subscription, "purchaseToken") is { } token)
+                {
+                    return new() { EventType = RecurringWebhookEventType.StoreSubscriptionChanged, ExternalSubscriptionId = token };
+                }
+
+                // productType 1 is a subscription; a one-time product is not sold in this app.
+                return root.TryGetProperty("voidedPurchaseNotification", out var voided) && Text(voided, "purchaseToken") is { } voidedToken
+                    && voided.TryGetProperty("productType", out var productType) && productType.ValueKind == JsonValueKind.Number && productType.GetInt32() == 1
+                    ? new()
+                    {
+                        EventType = RecurringWebhookEventType.StorePurchaseRefunded,
+                        ExternalSubscriptionId = voidedToken,
+                        ExternalTransactionId = Text(voided, "orderId"),
+                    }
+                    : new() { EventType = RecurringWebhookEventType.Ignored };
+            }
+            catch (Exception exc) when (exc is JsonException or FormatException or InvalidOperationException)
+            {
+                return null;
+            }
+        }
+
+        private static string? Text(JsonElement element, string name) =>
+            element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String && value.GetString() is { Length: > 0 } text ? text : null;
     }
 }

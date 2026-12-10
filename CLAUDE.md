@@ -238,7 +238,9 @@ Non-negotiable build hygiene: `TreatWarningsAsErrors` + full analyzer set is on 
   `GooglePlay` gateway mapping, never from the client. Google refunds what isn't acknowledged within 3 days, which is how a
   purchase is turned away: never acknowledge one that wasn't granted (an account with an active subscription from any
   store, a token another account used). The website checkout must keep refusing `GooglePlay`. Play's revoke refunds the
-  user, so `TerminateSubscriptionAsync` only stops renewals. See `docs/business/subscriptions.md`, "Google Play subscriptions".
+  user, so `TerminateSubscriptionAsync` only stops renewals. A Play notification (`payments/webhooks/GooglePlay`) is
+  accepted only with Google's signed push token, and is only a hint: act on the purchase as read from Google, never on the
+  notification's own type. See `docs/business/subscriptions.md`, "Google Play subscriptions".
 
 - **Every quota refund goes through `SubscriptionQuotaService.RefundQuotaAsync`, and a charge is refunded once.**
   (Since 2026-11-07.) The refund row links the charge it reverses (`SubscriptionQuotaConsumptionLog.RefundOfLogId`,

@@ -1,5 +1,6 @@
 namespace GamaEdtech.Test.Application
 {
+    using System.Collections.ObjectModel;
     using System.Diagnostics.CodeAnalysis;
     using System.Reflection;
 
@@ -72,6 +73,17 @@ namespace GamaEdtech.Test.Application
                 row.Status = UserSubscriptionStatus.Active;
                 row.ExternalSubscriptionId = request.ExternalSubscriptionId;
                 row.ExpirationDate = request.ExpirationDate;
+                _ = context.SaveChanges();
+            };
+            ((QuotaProxy)(object)quota).Sync = (id, end) =>
+            {
+                var row = context.Set<UserSubscription>().Single(t => t.Id == id);
+                row.ExpirationDate = end;
+                _ = context.SaveChanges();
+            };
+            ((QuotaProxy)(object)quota).SetCancelAtPeriodEnd = (id, value) =>
+            {
+                context.Set<UserSubscription>().Single(t => t.Id == id).CancelAtPeriodEnd = value;
                 _ = context.SaveChanges();
             };
         }
@@ -261,6 +273,213 @@ namespace GamaEdtech.Test.Application
             Assert.Equal(0, store.Acknowledgements);
         }
 
+        [Fact]
+        public async Task ARenewalNotificationRecordsTheOrderAndMovesTheExpiry()
+        {
+            var id = await GrantAsync();
+            var renewedUntil = store.Purchase.ExpiryTime!.Value.AddDays(30);
+            store.Purchase.ExpiryTime = renewedUntil;
+            store.Purchase.LatestOrderId = OrderId + "..0";
+
+            var result = await CreateService().SyncPurchaseAsync(Token);
+
+            Assert.Equal(GooglePlaySyncOutcome.Renewed, result.Data);
+            var sync = Assert.Single(QuotaCalls.Syncs);
+            Assert.Equal((id, renewedUntil, OrderId + "..0", true, null), sync);
+            Assert.Equal(renewedUntil, context.Set<UserSubscription>().Single().ExpirationDate);
+        }
+
+        [Fact]
+        public async Task ATestersRenewalIsRecordedAtZero()
+        {
+            _ = await GrantAsync();
+            store.Purchase.TestPurchase = true;
+            store.Purchase.ExpiryTime = store.Purchase.ExpiryTime!.Value.AddMinutes(5);
+            store.Purchase.LatestOrderId = OrderId + "..0";
+
+            _ = await CreateService().SyncPurchaseAsync(Token);
+
+            Assert.Equal(0m, Assert.Single(QuotaCalls.Syncs).Amount);
+        }
+
+        [Fact]
+        public async Task ANotificationWithNothingNewChangesNothing()
+        {
+            _ = await GrantAsync();
+
+            var result = await CreateService().SyncPurchaseAsync(Token);
+
+            Assert.Equal(GooglePlaySyncOutcome.Unchanged, result.Data);
+            Assert.Empty(QuotaCalls.Syncs);
+        }
+
+        [Fact]
+        public async Task AutoRenewTurnedOffAndOnInGooglePlayIsMirrored()
+        {
+            _ = await GrantAsync();
+            var service = CreateService();
+
+            store.Purchase.State = StoreSubscriptionState.Canceled;
+            var cancelled = await service.SyncPurchaseAsync(Token);
+            var flaggedAfterCancel = context.Set<UserSubscription>().Single().CancelAtPeriodEnd;
+            store.Purchase.State = StoreSubscriptionState.Active;
+            var resumed = await service.SyncPurchaseAsync(Token);
+
+            Assert.Equal(GooglePlaySyncOutcome.CancelAtPeriodEnd, cancelled.Data);
+            Assert.True(flaggedAfterCancel);
+            Assert.Equal(GooglePlaySyncOutcome.Resumed, resumed.Data);
+            Assert.False(context.Set<UserSubscription>().Single().CancelAtPeriodEnd);
+        }
+
+        [Fact]
+        public async Task AGracePeriodKeepsAccessAndFlagsTheFailedPayment()
+        {
+            _ = await GrantAsync();
+            store.Purchase.State = StoreSubscriptionState.InGracePeriod;
+
+            var result = await CreateService().SyncPurchaseAsync(Token);
+
+            Assert.Equal(GooglePlaySyncOutcome.GracePeriod, result.Data);
+            var subscription = context.Set<UserSubscription>().Single();
+            Assert.Equal(UserSubscriptionStatus.Active, subscription.Status);
+            _ = Assert.NotNull(subscription.LastPaymentFailedDate);
+            Assert.Empty(QuotaCalls.Syncs);
+        }
+
+        [Theory]
+        [InlineData(StoreSubscriptionState.Expired)]
+        [InlineData(StoreSubscriptionState.OnHold)]
+        [InlineData(StoreSubscriptionState.Paused)]
+        public async Task APurchaseGoogleGivesNoAccessForEndsTheSubscription(StoreSubscriptionState state)
+        {
+            _ = await GrantAsync();
+            store.Purchase.State = state;
+
+            var result = await CreateService().SyncPurchaseAsync(Token);
+
+            Assert.Equal(GooglePlaySyncOutcome.Ended, result.Data);
+            Assert.Equal(UserSubscriptionStatus.Expired, context.Set<UserSubscription>().Single().Status);
+        }
+
+        [Fact]
+        public async Task AStateThatCannotBeReadNeverEndsTheSubscription()
+        {
+            _ = await GrantAsync();
+            store.Purchase.State = StoreSubscriptionState.Unknown;
+
+            var result = await CreateService().SyncPurchaseAsync(Token);
+
+            Assert.Equal(GooglePlaySyncOutcome.Unchanged, result.Data);
+            Assert.Equal(UserSubscriptionStatus.Active, context.Set<UserSubscription>().Single().Status);
+        }
+
+        [Fact]
+        public async Task PaidAfterAnAccountHoldTheSubscriptionComesBack()
+        {
+            _ = await GrantAsync();
+            var service = CreateService();
+            store.Purchase.State = StoreSubscriptionState.OnHold;
+            _ = await service.SyncPurchaseAsync(Token);
+
+            store.Purchase.State = StoreSubscriptionState.Active;
+            store.Purchase.ExpiryTime = store.Purchase.ExpiryTime!.Value.AddDays(30);
+            store.Purchase.LatestOrderId = OrderId + "..0";
+            var result = await service.SyncPurchaseAsync(Token);
+
+            Assert.Equal(GooglePlaySyncOutcome.Renewed, result.Data);
+            Assert.Equal(UserSubscriptionStatus.Active, context.Set<UserSubscription>().Single().Status);
+        }
+
+        [Fact]
+        public async Task PaidAfterAnAccountHoldIsNotReactivatedNextToAnotherActiveSubscription()
+        {
+            _ = await GrantAsync();
+            var service = CreateService();
+            store.Purchase.State = StoreSubscriptionState.OnHold;
+            _ = await service.SyncPurchaseAsync(Token);
+            await AddSubscriptionAsync(60, "sub_stripe");
+
+            store.Purchase.State = StoreSubscriptionState.Active;
+            store.Purchase.ExpiryTime = store.Purchase.ExpiryTime!.Value.AddDays(30);
+            var result = await service.SyncPurchaseAsync(Token);
+
+            Assert.Equal(GooglePlaySyncOutcome.Unchanged, result.Data);
+            Assert.Equal(UserSubscriptionStatus.Expired, context.Set<UserSubscription>().Single(t => t.ExternalSubscriptionId == Token).Status);
+        }
+
+        [Fact]
+        public async Task ANewPurchaseTheAppHasNotReportedIsLeftToTheApp()
+        {
+            await SeedPlanAsync();
+
+            var result = await CreateService().SyncPurchaseAsync(Token);
+
+            Assert.Equal(GooglePlaySyncOutcome.Unchanged, result.Data);
+            Assert.Empty(context.Set<UserSubscription>());
+            Assert.Equal(0, store.Acknowledgements);
+        }
+
+        [Fact]
+        public async Task APlanChangeTheAppDidNotReportIsGrantedToTheOwnerOfTheOldToken()
+        {
+            _ = await GrantAsync();
+            const string newToken = "play-token-2";
+            store.Others[newToken] = new()
+            {
+                State = StoreSubscriptionState.Active,
+                ProductId = ProductId,
+                BasePlanId = BasePlanId,
+                ExpiryTime = DateTimeOffset.UtcNow.AddDays(30),
+                LatestOrderId = "GPA.5555-6666-7777-88888",
+                LinkedPurchaseToken = Token,
+            };
+
+            var result = await CreateService().SyncPurchaseAsync(newToken);
+
+            Assert.Equal(GooglePlaySyncOutcome.Granted, result.Data);
+            var replacement = context.Set<UserSubscription>().Single(t => t.ExternalSubscriptionId == newToken);
+            Assert.Equal(UserId, replacement.UserId);
+            Assert.Equal(UserSubscriptionStatus.Active, replacement.Status);
+            Assert.Equal(UserSubscriptionStatus.Cancelled, context.Set<UserSubscription>().Single(t => t.ExternalSubscriptionId == Token).Status);
+            Assert.True(store.Others[newToken].Acknowledged);
+        }
+
+        [Fact]
+        public async Task ARefundIsNotedOnItsPaymentAndARevokedSubscriptionEnds()
+        {
+            _ = await GrantAsync();
+            store.Purchase.State = StoreSubscriptionState.Expired;
+
+            var result = await CreateService().RecordRefundAsync(Token, OrderId);
+
+            Assert.Equal(GooglePlaySyncOutcome.Ended, result.Data);
+            Assert.Contains("Refunded", context.Set<Payment>().Single().Comment, StringComparison.Ordinal);
+            Assert.Equal(UserSubscriptionStatus.Expired, context.Set<UserSubscription>().Single().Status);
+        }
+
+        private async Task<long> GrantAsync()
+        {
+            await SeedPlanAsync();
+            var granted = await CreateService().ConfirmPurchaseAsync(Request());
+            return granted.Data!.UserSubscriptionId;
+        }
+
+        private async Task AddSubscriptionAsync(long id, string externalId)
+        {
+            _ = context.Set<UserSubscription>().Add(new()
+            {
+                Id = id,
+                UserId = UserId,
+                SubscriptionPlanId = PlanId,
+                Status = UserSubscriptionStatus.Active,
+                CreationDate = DateTimeOffset.UtcNow,
+                Currency = Currency.USD,
+                BillingInterval = BillingInterval.Monthly,
+                ExternalSubscriptionId = externalId,
+            });
+            _ = await context.SaveChangesAsync();
+        }
+
         private static ConfirmGooglePlayPurchaseRequestDto Request(long userId = UserId) => new() { UserId = userId, ProductId = ProductId, PurchaseToken = Token };
 
         private GooglePlayPurchaseService CreateService() => new(
@@ -290,16 +509,21 @@ namespace GamaEdtech.Test.Application
                 LatestOrderId = OrderId,
             };
 
+            public Dictionary<string, StoreSubscriptionPurchaseDto> Others { get; } = [];
+
             public int Acknowledgements { get; private set; }
 
             public bool AcknowledgeFails { get; set; }
 
             public PaymentGateway ProviderType => PaymentGateway.GooglePlay;
 
-            public Task<ResultData<StoreSubscriptionPurchaseDto>> GetSubscriptionPurchaseAsync([NotNull] string purchaseToken) =>
-                Task.FromResult(purchaseToken == Token
-                    ? new ResultData<StoreSubscriptionPurchaseDto>(OperationResult.Succeeded) { Data = Purchase }
+            public Task<ResultData<StoreSubscriptionPurchaseDto>> GetSubscriptionPurchaseAsync([NotNull] string purchaseToken)
+            {
+                var purchase = purchaseToken == Token ? Purchase : Others.GetValueOrDefault(purchaseToken);
+                return Task.FromResult(purchase is not null
+                    ? new ResultData<StoreSubscriptionPurchaseDto>(OperationResult.Succeeded) { Data = purchase }
                     : new ResultData<StoreSubscriptionPurchaseDto>(OperationResult.NotValid) { Errors = [new() { Message = "GooglePlayPurchaseNotFound" }] });
+            }
 
             public Task<ResultData<bool>> AcknowledgeSubscriptionAsync([NotNull] string productId, [NotNull] string purchaseToken)
             {
@@ -309,7 +533,7 @@ namespace GamaEdtech.Test.Application
                 }
 
                 Acknowledgements++;
-                Purchase.Acknowledged = true;
+                (purchaseToken == Token ? Purchase : Others[purchaseToken]).Acknowledged = true;
                 return Task.FromResult(new ResultData<bool>(OperationResult.Succeeded) { Data = true });
             }
         }
@@ -323,23 +547,42 @@ namespace GamaEdtech.Test.Application
             public IEnumerable<LocalizedString> GetAllStrings(bool includeParentCultures) => [];
         }
 
-        /// <summary>Counts activations; any other quota call fails the test.</summary>
+        /// <summary>Records the quota calls the Play service makes; a call it has no handler for fails the test.</summary>
         public class QuotaProxy : DispatchProxy
         {
             public Action<ActivateUserSubscriptionRequestDto>? Activate { get; set; }
 
+            public Action<long, DateTimeOffset>? Sync { get; set; }
+
+            public Action<long, bool>? SetCancelAtPeriodEnd { get; set; }
+
             public int Activations { get; private set; }
+
+            public Collection<(long Id, DateTimeOffset End, string? OrderId, bool IsRenewal, decimal? Amount)> Syncs { get; } = [];
 
             protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
             {
                 ArgumentNullException.ThrowIfNull(args);
-                if (targetMethod?.Name != nameof(ISubscriptionQuotaService.ActivateSubscriptionAsync))
+                switch (targetMethod?.Name)
                 {
-                    throw new InvalidOperationException($"{targetMethod?.Name} must not be called.");
+                    case nameof(ISubscriptionQuotaService.ActivateSubscriptionAsync):
+                        Activations++;
+                        Activate?.Invoke((ActivateUserSubscriptionRequestDto)args[0]!);
+                        break;
+                    case nameof(ISubscriptionQuotaService.SyncExpirationFromGatewayAsync):
+                        Syncs.Add(((long)args[0]!, (DateTimeOffset)args[1]!, (string?)args[2], (bool)args[3]!, (decimal?)args[5]));
+                        Sync?.Invoke((long)args[0]!, (DateTimeOffset)args[1]!);
+                        break;
+                    case nameof(ISubscriptionQuotaService.RequestCancellationAsync):
+                        SetCancelAtPeriodEnd?.Invoke((long)args[0]!, true);
+                        break;
+                    case nameof(ISubscriptionQuotaService.ResumeSubscriptionAsync):
+                        SetCancelAtPeriodEnd?.Invoke((long)args[0]!, false);
+                        break;
+                    default:
+                        throw new InvalidOperationException($"{targetMethod?.Name} must not be called.");
                 }
 
-                Activations++;
-                Activate?.Invoke((ActivateUserSubscriptionRequestDto)args[0]!);
                 return Task.FromResult(new ResultData<bool>(OperationResult.Succeeded) { Data = true });
             }
         }
