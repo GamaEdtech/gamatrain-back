@@ -19,7 +19,7 @@ namespace GamaEdtech.Application.Interface
     {
         Task<ResultData<long?>> GetCurrentDraftAsync(long userId, string? token);
 
-        Task<ResultData<ListDataSource<ExamImportDraftDto>>> GetExamsAsync(long userId, string? token, IReadOnlyList<int> statuses, int page, int pageSize);
+        Task<ResultData<ListDataSource<ExamImportDraftDto>>> GetExamsAsync(long userId, string? token, IReadOnlyList<int> statuses, int page, int pageSize, int? boardId = null, int? gradeId = null, int? subjectId = null);
 
         Task<ResultData<ExamImportDraftDto>> GetExamAsync(long userId, string? token, long examId);
 

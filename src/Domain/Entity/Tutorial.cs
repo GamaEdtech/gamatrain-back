@@ -19,7 +19,7 @@ namespace GamaEdtech.Domain.Entity
     /// topics are <c>CurriculumContentTopics</c> rows. The owner is this backend's user, matched by <c>CoreId</c> during the copy only.
     /// </summary>
     [Table(nameof(Tutorial))]
-    public class Tutorial : IEntity<Tutorial, long>
+    public class Tutorial : IEntity<Tutorial, long>, Curriculum.ICurriculumPlaced
     {
         [System.ComponentModel.DataAnnotations.Key]
         [Column(nameof(Id), DataType.Long)]

@@ -84,6 +84,13 @@ namespace GamaEdtech.Data.Dto.ExamImport
         [JsonIgnore]
         public bool Owner { get; set; }
 
+        /// <summary>How many have taken it (for the REST clients, like <see cref="Owner"/>).</summary>
+        [JsonIgnore]
+        public int ParticipantCount { get; set; }
+
+        [JsonIgnore]
+        public DateTimeOffset? CreationDate { get; set; }
+
         /// <summary>gama-api's exam status; 6 is a draft (not shown to the AI: <see cref="State"/> says it in words).</summary>
         [JsonIgnore]
         public int Status { get; set; }

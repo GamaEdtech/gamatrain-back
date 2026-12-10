@@ -19,12 +19,15 @@ namespace GamaEdtech.Application.Service
         public Task<ResultData<long?>> GetCurrentDraftAsync(long userId, string? token) =>
             ReadAsync(t => t.GetCurrentExamIdAsync(Request(userId, token, 0)));
 
-        public Task<ResultData<ListDataSource<ExamImportDraftDto>>> GetExamsAsync(long userId, string? token, IReadOnlyList<int> statuses, int page, int pageSize) =>
+        public Task<ResultData<ListDataSource<ExamImportDraftDto>>> GetExamsAsync(long userId, string? token, IReadOnlyList<int> statuses, int page, int pageSize, int? boardId = null, int? gradeId = null, int? subjectId = null) =>
             ReadAsync(t => t.GetExamsAsync(new()
             {
                 SecretKey = token ?? string.Empty,
                 UserId = userId,
                 Statuses = statuses,
+                BoardId = boardId,
+                GradeId = gradeId,
+                SubjectId = subjectId,
                 Page = Math.Max(page, 1),
                 PageSize = Math.Clamp(pageSize, 1, MaxPageSize),
             }));

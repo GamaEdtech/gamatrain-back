@@ -36,12 +36,14 @@ namespace GamaEdtech.Presentation.Api.Controllers
         public Task<IActionResult<long?>> GetCurrentDraft() =>
             AnswerAsync(token => examBuilderService.Value.GetCurrentDraftAsync(User.UserId(), token));
 
-        /// <summary>The caller's exams, newest first; <c>statuses</c> (gama-api's: 6 draft, 7 published, 1 confirmed...) filters.</summary>
+        /// <summary>The caller's exams, newest first; <c>statuses</c> (gama-api's: 6 draft, 7 published, 1 confirmed...) and the
+        /// board, grade and subject filter.</summary>
         [HttpGet("exams"), Produces<ApiResponse<ListDataSource<ExamBuilderExamViewModel>>>()]
-        public Task<IActionResult<ListDataSource<ExamBuilderExamViewModel>>> GetExams([FromQuery] int[]? statuses, [FromQuery] int page = 1, [FromQuery] int pageSize = 20) =>
+        public Task<IActionResult<ListDataSource<ExamBuilderExamViewModel>>> GetExams([FromQuery] int[]? statuses, [FromQuery] int? boardId,
+            [FromQuery] int? gradeId, [FromQuery] int? subjectId, [FromQuery] int page = 1, [FromQuery] int pageSize = 20) =>
             AnswerAsync(async token =>
             {
-                var result = await examBuilderService.Value.GetExamsAsync(User.UserId(), token, statuses ?? [], page, pageSize);
+                var result = await examBuilderService.Value.GetExamsAsync(User.UserId(), token, statuses ?? [], page, pageSize, boardId, gradeId, subjectId);
                 return new ResultData<ListDataSource<ExamBuilderExamViewModel>>(result.OperationResult)
                 {
                     Errors = result.Errors,
@@ -90,10 +92,11 @@ namespace GamaEdtech.Presentation.Api.Controllers
         public Task<IActionResult<Void>> PublishExam([FromRoute] long id) =>
             AnswerAsync(token => examBuilderService.Value.PublishExamAsync(User.UserId(), token, id));
 
-        /// <summary>The question bank: published questions and the caller's own, newest first, with the correct option.</summary>
+        /// <summary>The question bank: published questions and the caller's own (<c>mine</c>: only theirs), newest first, with the
+        /// correct option.</summary>
         [HttpGet("questions"), Produces<ApiResponse<ListDataSource<ExamBankQuestionDto>>>()]
         public Task<IActionResult<ListDataSource<ExamBankQuestionDto>>> SearchQuestions([FromQuery] int? boardId, [FromQuery] int? gradeId,
-            [FromQuery] int? subjectId, [FromQuery] int? topicId, [FromQuery] int page = 1, [FromQuery] int pageSize = 20) =>
+            [FromQuery] int? subjectId, [FromQuery] int? topicId, [FromQuery] bool mine = false, [FromQuery] int page = 1, [FromQuery] int pageSize = 20) =>
             AnswerAsync(token => examBuilderService.Value.SearchBankAsync(new()
             {
                 SecretKey = token,
@@ -102,6 +105,7 @@ namespace GamaEdtech.Presentation.Api.Controllers
                 GradeId = gradeId,
                 SubjectId = subjectId,
                 TopicId = topicId,
+                Mine = mine,
                 Page = page,
                 PageSize = pageSize,
             }));
@@ -165,6 +169,9 @@ namespace GamaEdtech.Presentation.Api.Controllers
             NegativeMarking = exam.NegativeMarking,
             PastPaperId = exam.PastPaperId,
             QuestionIds = exam.QuestionIds,
+            Topics = [.. (exam.Topics ?? []).Select(t => new ExamBuilderTopicViewModel { Id = t.Id, Title = t.Title })],
+            ParticipantCount = exam.ParticipantCount,
+            CreationDate = exam.CreationDate,
             Owner = exam.Owner,
             Status = exam.Status,
         };
@@ -186,6 +193,7 @@ namespace GamaEdtech.Presentation.Api.Controllers
             Year = request.Year,
             SessionMonth = request.SessionMonth,
             PastPaperId = request.PastPaperId,
+            TopicIds = request.TopicIds,
         };
 
         private SaveExamTestRequestDto QuestionRequest(string token, long? id, ExamBuilderQuestionRequestViewModel request) => new()
