@@ -183,6 +183,14 @@ row, 1 per row; the Word export reads it (whether the options are images is `Fil
 1. gama-api's separate admin override (`PUT examTests/{id}/viewType`) has no counterpart here yet. Before this, a save wrote
 "image options ? 1 : 0" into it; the 40 questions saved here on 2026-11-23 were recomputed with the rule.
 
+**One write for every question save (since 2026-12-09).** The builder (teachers and the MCP import,
+`NativeExamSource.SaveExamTestAsync`) and the admin (`ExamAdminService`) write a question's place, topics, texts, source and
+option layout through the same `ExamQuestionWrites.Apply`, and get new codes from its `NewCodeAsync` (checked against the
+codes in use). Each keeps its own checks and its own way of saving images. Before, each had its own copy and they had drifted:
+the builder cut the source at 250 characters while the column holds 200 (a longer one failed to save), the admin's saves
+never laid out the options (an admin-made question had no layout, an edited one kept the old one), and the admin's new codes
+weren't checked for clashes. A question an admin adds is now also `ltr`, like the builder's.
+
 ## Admin (`ExamAdminService`, step 4)
 
 Admins, and anyone granted the endpoints (both controllers are `[DelegablePermission]`: user management, "Admin access",

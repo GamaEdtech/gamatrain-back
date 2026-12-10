@@ -8,7 +8,6 @@ namespace GamaEdtech.Application.Service
     using GamaEdtech.Common.Core;
     using GamaEdtech.Common.Data;
     using GamaEdtech.Common.DataAccess.UnitOfWork;
-    using GamaEdtech.Common.Security;
     using GamaEdtech.Common.Service;
     using GamaEdtech.Data.Dto.ExamAdmin;
     using GamaEdtech.Data.Dto.Taxonomy;
@@ -380,7 +379,8 @@ namespace GamaEdtech.Application.Service
                 {
                     CoreOwnerId = coreId ?? 0,
                     OwnerUserId = userId,
-                    Code = NewCode(),
+                    Code = await ExamQuestionWrites.NewCodeAsync(uow.GetRepository<ExamQuestion>().GetManyQueryable(t => true).Select(t => t.Code)),
+                    Direction = "ltr",
                     Status = requestDto.Status ?? 0,
                     CreationDate = now,
                     LastModifyDate = now,
@@ -642,22 +642,10 @@ namespace GamaEdtech.Application.Service
                 : Invalid<bool>("wrongType", "A board, grade, subject or topic does not exist.");
         }
 
-        private static void Apply(ExamQuestion question, ExamQuestionEditDto edit)
-        {
-            // The place and topics as old ids; the save turns them into the question's curriculum keys.
-            question.PlaceInput = new(Positive(edit.BoardId), Positive(edit.GradeId), Positive(edit.SubjectId));
-            question.TopicsInput = new(string.IsNullOrWhiteSpace(edit.CoreTopicIds) ? null : edit.CoreTopicIds.Trim());
-            question.Level = edit.Level;
-            question.Type = edit.Type;
-            question.Question = edit.Question.SanitizeHtml();
-            question.AnswerA = edit.AnswerA.SanitizeHtml();
-            question.AnswerB = edit.AnswerB.SanitizeHtml();
-            question.AnswerC = edit.AnswerC.SanitizeHtml();
-            question.AnswerD = edit.AnswerD.SanitizeHtml();
-            question.AnswerFull = edit.AnswerFull.SanitizeHtml();
-            question.TrueAnswer = edit.TrueAnswer;
-            question.Resource = string.IsNullOrWhiteSpace(edit.Resource) ? null : edit.Resource.Trim()[..Math.Min(edit.Resource.Trim().Length, 200)];
-        }
+        private static void Apply(ExamQuestion question, ExamQuestionEditDto edit) => ExamQuestionWrites.Apply(question, new(edit.BoardId, edit.GradeId,
+            edit.SubjectId, ExamQuestionWrites.TopicIds(edit.CoreTopicIds), edit.Level, edit.Type ?? 0, edit.Question,
+            [edit.AnswerA, edit.AnswerB, edit.AnswerC, edit.AnswerD], edit.TrueAnswer, edit.AnswerFull, edit.Resource,
+            !string.IsNullOrEmpty(question.FileA)));
 
         private static async Task<bool> TypesExistAsync(IUnitOfWork uow, int? board, int? grade, int? subject, string? topics)
         {
@@ -777,19 +765,6 @@ namespace GamaEdtech.Application.Service
             data.CreationDate = question.CreationDate;
             data.LastModifyDate = question.LastModifyDate;
             return data;
-        }
-
-        // gama-api's short public code of a question (6 letters and digits).
-        private static string NewCode()
-        {
-            const string alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-            return string.Create(6, alphabet, (span, letters) =>
-            {
-                for (var i = 0; i < span.Length; i++)
-                {
-                    span[i] = letters[System.Security.Cryptography.RandomNumberGenerator.GetInt32(letters.Length)];
-                }
-            });
         }
 
         private static void Touch(Exam exam)
