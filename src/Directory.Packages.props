@@ -67,6 +67,9 @@
     <PackageVersion Include="xunit" Version="2.9.3" />
     <PackageVersion Include="Destructurama.Attributed" Version="5.3.0" />
     <PackageVersion Include="DynamicExpresso.Core" Version="2.19.3" />
+    <!-- Not used directly: overrides the 10.0.2 that Microsoft.Data.SqlClient brings in through Microsoft.IdentityModel.Tokens,
+         which has advisory GHSA-jhxf-6qff-p2jg (fixed in 10.0.16). -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageVersion Include="Mapster" Version="10.0.8" />
     <PackageVersion Include="Mapster.Async" Version="10.0.8" />
     <PackageVersion Include="Mapster.DependencyInjection" Version="10.0.8" />

@@ -4,6 +4,8 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer.NetTopologySuite" />
     <!-- Pins Microsoft.Data.SqlClient's System.Security.Cryptography.Pkcs above GHSA-846f-f764-76mx (<= 9.0.20 / 10.0.12). -->
     <PackageReference Include="System.Security.Cryptography.Pkcs" />
+    <!-- Pins Microsoft.Data.SqlClient's Microsoft.Bcl.Cryptography above GHSA-jhxf-6qff-p2jg (<= 10.0.15). -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
   </ItemGroup>
 
   <ItemGroup>
