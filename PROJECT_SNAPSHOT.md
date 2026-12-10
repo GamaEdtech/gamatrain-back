@@ -105,6 +105,9 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **New Google sign-ins work again (2026-12-10).** From 2026-11-18 every new account made by Google sign-in (and by the
+  admin create-user action) failed to save: `ApplicationUser.ProfileVisibility` was left unset and inserted as `NULL`. It
+  now starts as `Private` on the entity (issue #1267). See `docs/business/identity-and-access.md`.
 - **Password change with an emailed code (2026-12-08).** `identities/password/code` emails the signed-in user a code, and
   `PUT identities/password` takes it instead of the old password (still accepted until the website sends the code).
   Google sign-ups can now set a password this way. New admin setting `ChangePasswordCodeEmailTemplate`. See
