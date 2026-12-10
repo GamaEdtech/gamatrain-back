@@ -140,8 +140,11 @@ local named constants for it beyond the confirmed `5`/`6`.
 
 **New teachers default to a Public profile** (added 2026-08-22,
 `IdentityService.DefaultTeacherProfileToPublicAsync`; scope widened 2026-09-11 — see the fix above).
-Every account otherwise starts with `ProfileVisibility.Private` (see `RegisterAsync`/
-`SyncLegacyAuthAsync`), which means it's excluded by default from `GET identities/profiles/list`
+Every account otherwise starts with `ProfileVisibility.Private`: since 2026-12-10 that is the entity's own starting value
+(`ApplicationUser.ProfileVisibility`), so every path that creates a user gets it. The column is `NOT NULL` and EF writes the
+converted value, so its database default never applies: from 2026-11-18 to 2026-12-10 the Google sign-in
+(`GoogleAuthenticationProvider`) and the admin `CreateUserAsync` left it unset, and every new Google account failed to save
+(issue #1267). This means it's excluded by default from `GET identities/profiles/list`
 (hard-filtered to `ProfileVisibility.Public` and, since 2026-11-07, to `Role.Teacher` —
 `IdentitiesController.GetPublicProfile`). For a user
 who was just assigned `Role.Teacher` by the role-sync above, this flips the value to `Public`

@@ -253,6 +253,12 @@ Non-negotiable build hygiene: `TreatWarningsAsErrors` + full analyzer set is on 
   null unless the `EmailConfirmed` claim is `"True"`. Never match on the raw `ClaimTypes.Email` claim. Fixed 2026-10-05,
   see `docs/business/support-and-social.md`.
 
+- **A required smart-enum column must be set by the code that creates the row.** EF writes the converted value, so a
+  smart-enum property left `null` on a new entity is inserted as `NULL` and the column's database default never applies.
+  `ApplicationUser.ProfileVisibility` had no starting value, and every new Google sign-in failed to save from 2026-11-18 to
+  2026-12-10 (issue #1267); it now starts as `Private` on the entity. Give a new required smart enum a starting value on the
+  entity, not only in one creation path (`ApplicationUserDefaultsTests`).
+
 - **`FilterListAsync` re-orders the query whenever the request carries a `SortFilter`.** A second `OrderBy`
   replaces the first, so a service's own `OrderBy`/`ThenBy` before the call is discarded. With no `SortFilter`
   the pre-ordered query is kept (since 2026-10-05; before that the `Id desc` default overwrote it too, which is
