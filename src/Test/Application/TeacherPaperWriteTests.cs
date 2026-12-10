@@ -78,6 +78,7 @@ namespace GamaEdtech.Test.Application
                 new(() => null!),
                 new(() => new EphemeralDataProtectionProvider()),
                 new(() => null!),
+                new(() => null!),
                 new(() => null!));
             Seed();
         }

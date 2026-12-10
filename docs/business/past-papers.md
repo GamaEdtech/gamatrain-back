@@ -190,6 +190,12 @@ it the browser blocks the download although the link works.
 `GET downloads/papers/{id}/owned` reads `ContentPurchases` (all files for the owner and admins) and answers `fileIds`,
 the owned files' ids (extra files too).
 
+### Admin sales and download reports
+
+The report records one event for each successful customer file-link request through the website or the exam-import connector, with no per-user deduplication. Repeated requests count as separate events. Owner and admin access, review links, and unsuccessful link requests are excluded. The saved board and classification describe the paper when the event was recorded, so moving a paper leaves its earlier downloads under the original board.
+
+Website downloads and exam-import reads have separate channel filters. A free file is priced at zero. A previously purchased file can be downloaded again and counts as owned traffic. Sales and Gems totals use the purchase ledger and include past paid purchases even when download events are unavailable for those days. Purchases store the board, classification, and file type at completion. Existing native purchases are assigned the catalog values available at migration time. See [the download reporting flow](content-delivery.md#download-reporting).
+
 ## A teacher's own papers
 
 The teacher's "My papers" page and the paper edit form read through `PastPapers/mine` and `PastPapers/mine/{id}`

@@ -556,10 +556,10 @@ namespace GamaEdtech.Test.Application
                 return Task.FromResult(ChargeResult);
             }
 
-            public Task CompletePurchaseAsync([NotNull] ContentPurchaseRequestDto requestDto, [NotNull] ContentChargeResponseDto charge)
+            public Task<long?> CompletePurchaseAsync([NotNull] ContentPurchaseRequestDto requestDto, [NotNull] ContentChargeResponseDto charge)
             {
                 CompleteCalls++;
-                return CompleteException is null ? Task.CompletedTask : Task.FromException(CompleteException);
+                return CompleteException is null ? Task.FromResult<long?>(1L) : Task.FromException<long?>(CompleteException);
             }
 
             public Task RefundAsync([NotNull] ContentPurchaseRequestDto requestDto, [NotNull] ContentChargeResponseDto charge)

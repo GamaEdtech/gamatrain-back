@@ -659,6 +659,14 @@ namespace GamaEdtech.Infrastructure.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
 
+                    b.Property<int?>("BoardId")
+                        .HasColumnType("int")
+                        .HasColumnName("BoardId");
+
+                    b.Property<int?>("ClassificationId")
+                        .HasColumnType("int")
+                        .HasColumnName("ClassificationId");
+
                     b.Property<long>("ContentId")
                         .HasColumnType("bigint")
                         .HasColumnName("ContentId");
@@ -670,6 +678,11 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("CreationDate")
                         .HasColumnType("datetimeoffset")
                         .HasColumnName("CreationDate");
+
+                    b.Property<string>("FileType")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar")
+                        .HasColumnName("FileType");
 
                     b.Property<byte>("PaidBy")
                         .HasColumnType("tinyint")
@@ -690,6 +703,10 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnName("Variant");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ContentType", "CreationDate");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("ContentType", "CreationDate"), new[] { "ContentId", "Variant", "PaidBy", "Points", "BoardId", "ClassificationId", "FileType" });
 
                     b.HasIndex("UserId", "ContentType", "ContentId", "Variant")
                         .IsUnique();
@@ -2629,6 +2646,93 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("Features");
+                });
+
+            modelBuilder.Entity("GamaEdtech.Domain.Entity.FileDownloadEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("Id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int?>("BoardId")
+                        .HasColumnType("int")
+                        .HasColumnName("BoardId");
+
+                    b.Property<byte>("Channel")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("Channel");
+
+                    b.Property<string>("Classification")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar")
+                        .HasColumnName("Classification");
+
+                    b.Property<int?>("ClassificationId")
+                        .HasColumnType("int")
+                        .HasColumnName("ClassificationId");
+
+                    b.Property<long>("ContentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("ContentId");
+
+                    b.Property<string>("ContentTitle")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar")
+                        .HasColumnName("ContentTitle");
+
+                    b.Property<byte>("ContentType")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("ContentType");
+
+                    b.Property<DateTimeOffset>("CreationDate")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("CreationDate");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("nvarchar")
+                        .HasColumnName("FileName");
+
+                    b.Property<string>("FileType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar")
+                        .HasColumnName("FileType");
+
+                    b.Property<string>("FileTypeName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar")
+                        .HasColumnName("FileTypeName");
+
+                    b.Property<byte>("PaymentSource")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("PaymentSource");
+
+                    b.Property<long?>("PurchaseId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("PurchaseId");
+
+                    b.Property<string>("Variant")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar")
+                        .HasColumnName("Variant");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PurchaseId");
+
+                    b.HasIndex("ContentType", "CreationDate", "Id");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("ContentType", "CreationDate", "Id"), new[] { "ContentId", "BoardId", "ClassificationId", "FileType", "FileTypeName", "PaymentSource", "Channel" });
+
+                    b.ToTable("FileDownloadEvents");
                 });
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.Identity.ApplicationRole", b =>
@@ -6709,6 +6813,16 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.Navigation("School");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("GamaEdtech.Domain.Entity.FileDownloadEvent", b =>
+                {
+                    b.HasOne("GamaEdtech.Domain.Entity.ContentPurchase", "Purchase")
+                        .WithMany()
+                        .HasForeignKey("PurchaseId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Purchase");
                 });
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.Identity.ApplicationRoleClaim", b =>

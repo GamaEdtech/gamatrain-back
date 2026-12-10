@@ -53,6 +53,7 @@ namespace GamaEdtech.Application.Service
 
                 var kind = file.Kind;
                 var variant = Variant(file);
+                var downloadName = DownloadName(paper.Id, kind, file.Path);
                 return new(OperationResult.Succeeded)
                 {
                     Data = new()
@@ -62,7 +63,13 @@ namespace GamaEdtech.Application.Service
                         Points = await PriceAsync(uow, paper, file),
                         Privileged = privileged,
                         Path = file.Path,
-                        DownloadName = DownloadName(paper.Id, kind, file.Path),
+                        DownloadName = downloadName,
+                        PaperTitle = paper.Title,
+                        Kind = kind,
+                        CurriculumBoardId = paper.CurriculumBoardId,
+                        CurriculumPaperId = paper.CurriculumPaperId,
+                        CurriculumResourceTypeId = paper.CurriculumResourceTypeId,
+                        CurriculumDocumentTypeId = file.CurriculumDocumentTypeId,
                         OwnerUserId = paper.OwnerUserId,
                     },
                 };

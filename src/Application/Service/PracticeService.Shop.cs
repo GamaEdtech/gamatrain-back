@@ -64,7 +64,7 @@ namespace GamaEdtech.Application.Service
                 if (!charge.Data.AlreadyPurchased)
                 {
                     // Nothing to deliver but ownership: the purchase row is the theme.
-                    await contentPurchaseService.Value.CompletePurchaseAsync(request, charge.Data);
+                    _ = await contentPurchaseService.Value.CompletePurchaseAsync(request, charge.Data);
                 }
 
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
