@@ -105,6 +105,15 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **Google Play subscriptions, backend (2026-12-10).** The Android app will sell subscriptions through Google Play
+  Billing (Stripe stays on the website). `POST subscriptions/google-play` takes the app's purchase token, reads it from
+  Google, grants the plan mapped to its product and base plan (`SubscriptionPlanGatewayMapping`, `Gateway = GooglePlay`),
+  and only then acknowledges it. One active subscription per account across both stores: a second purchase is left
+  unacknowledged so Google refunds it. Google's real-time notifications (step 2) arrive at `payments/webhooks/GooglePlay`
+  (Pub/Sub push, Google-signed token): each re-reads the purchase and syncs renewals, auto-renew off/on, grace period,
+  hold/expiry/revoke and refunds; the expiry job's gateway check stays as the safety net. Needs `PaymentGateway:GooglePlay`
+  on the server (including the notification settings) and the Play products mapped before the app sells anything. See `docs/business/subscriptions.md`, "Google Play subscriptions".
+
 - **New Google sign-ins work again (2026-12-10).** From 2026-11-18 every new account made by Google sign-in (and by the
   admin create-user action) failed to save: `ApplicationUser.ProfileVisibility` was left unset and inserted as `NULL`. It
   now starts as `Private` on the entity (issue #1267). See `docs/business/identity-and-access.md`.

@@ -16,6 +16,7 @@ namespace GamaEdtech.Application.Service
     using GamaEdtech.Common.Service.Factory;
     using GamaEdtech.Data.Dto.Payment;
     using GamaEdtech.Data.Dto.Provider.PaymentGateway;
+    using GamaEdtech.Data.Dto.Subscription;
     using GamaEdtech.Domain.Entity;
     using GamaEdtech.Domain.Entity.Identity;
     using GamaEdtech.Domain.Enumeration;
@@ -32,7 +33,8 @@ namespace GamaEdtech.Application.Service
     public class PaymentService(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor, Lazy<IStringLocalizer<PaymentService>> localizer
         , Lazy<ILogger<PaymentService>> logger, Lazy<IGenericFactory<IPaymentGatewayProvider, PaymentGateway>> gatewayFactory, Lazy<IConfiguration> configuration, Lazy<ITransactionService> transactionService
         , Lazy<IIdentityService> identityService, Lazy<IGenericFactory<ICurrencyConverterProvider, Currency>> currencyConverterFactory, Lazy<ISubscriptionQuotaService> subscriptionQuotaService
-        , Lazy<IGenericFactory<IRecurringPaymentGatewayProvider, PaymentGateway>> recurringGatewayFactory)
+        , Lazy<IGenericFactory<IRecurringPaymentGatewayProvider, PaymentGateway>> recurringGatewayFactory
+        , Lazy<IGooglePlayPurchaseService> googlePlayPurchaseService)
         : LocalizableServiceBase<PaymentService>(unitOfWorkProvider, httpContextAccessor, localizer, logger), IPaymentService
     {
         /// <summary>
@@ -84,6 +86,13 @@ namespace GamaEdtech.Application.Service
         {
             try
             {
+                // A Google Play purchase happens in the Android app and is confirmed with its purchase token, so there is no
+                // checkout to start for it, and points can't be bought with it.
+                if (requestDto.Gateway == PaymentGateway.GooglePlay)
+                {
+                    return new(OperationResult.NotValid) { Errors = [new() { Message = Localizer.Value["GooglePlayPurchaseInApp"] },] };
+                }
+
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
                 var repository = uow.GetRepository<Payment, long>();
 
@@ -212,7 +221,13 @@ namespace GamaEdtech.Application.Service
                 };
             }
 
-            var gateway = gatewayFactory.Value.GetProvider(payment.Gateway)!;
+            // A gateway without a checkout (Google Play: confirmed with its purchase token, already Paid) has nothing to verify here.
+            var gateway = gatewayFactory.Value.GetProvider(payment.Gateway);
+            if (gateway is null)
+            {
+                return new(OperationResult.NotFound) { Errors = [new() { Message = Localizer.Value["InvalidPaymentStatus"] },] };
+            }
+
             VerifyRequestDto verifyRequest = new()
             {
                 PaymentId = requestDto.Id,
@@ -504,6 +519,12 @@ namespace GamaEdtech.Application.Service
                     case RecurringWebhookEventType.CheckoutFailed when parsed.Data.PaymentId is long failedPaymentId:
                         return await FailCheckoutAsync(failedPaymentId, parsed.Data.ExternalTransactionId);
 
+                    case RecurringWebhookEventType.StoreSubscriptionChanged when parsed.Data.ExternalSubscriptionId is { } changedToken:
+                        return LogStoreSync(await googlePlayPurchaseService.Value.SyncPurchaseAsync(changedToken));
+
+                    case RecurringWebhookEventType.StorePurchaseRefunded when parsed.Data.ExternalSubscriptionId is { } refundedToken:
+                        return LogStoreSync(await googlePlayPurchaseService.Value.RecordRefundAsync(refundedToken, parsed.Data.ExternalTransactionId));
+
                     default:
                         // Ignored, or a recognized event with no resolvable UserSubscriptionId (metadata
                         // missing/corrupt) - not something a client is waiting on, so no-op rather than making
@@ -516,6 +537,17 @@ namespace GamaEdtech.Application.Service
                 Logger.Value.LogException(exc);
                 return new(OperationResult.Failed) { Data = false, Errors = [new() { Message = exc.Message, }] };
             }
+        }
+
+        private ResultData<bool> LogStoreSync(ResultData<GooglePlaySyncOutcome> result)
+        {
+            if (result.OperationResult is not OperationResult.Succeeded)
+            {
+                // Not fatal: the expiry job reads the same purchase again when the subscription falls due.
+                Logger.Value.LogWarning("Google Play notification not applied: {Error}", result.Errors?.FirstOrDefault().Message);
+            }
+
+            return new(result.OperationResult) { Data = result.OperationResult is OperationResult.Succeeded, Errors = result.Errors };
         }
 
         /// <summary>

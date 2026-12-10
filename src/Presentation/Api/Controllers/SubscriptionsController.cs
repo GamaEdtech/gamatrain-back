@@ -23,7 +23,7 @@ namespace GamaEdtech.Presentation.Api.Controllers
     [ApiVersion("1.0")]
     [Permission(policy: null)]
     public class SubscriptionsController(Lazy<ILogger<SubscriptionsController>> logger, Lazy<ISubscriptionService> subscriptionService
-        , Lazy<ISubscriptionQuotaService> subscriptionQuotaService, Lazy<ICampaignService> campaignService)
+        , Lazy<ISubscriptionQuotaService> subscriptionQuotaService, Lazy<ICampaignService> campaignService, Lazy<IGooglePlayPurchaseService> googlePlayPurchaseService)
         : ApiControllerBase<SubscriptionsController>(logger)
     {
         [HttpGet("plans"), Produces<ApiResponse<SubscriptionPlansResponseViewModel>>()]
@@ -133,6 +133,43 @@ namespace GamaEdtech.Presentation.Api.Controllers
                 Logger.Value.LogException(exc);
 
                 return Ok<PurchaseSubscriptionResponseViewModel>(new() { Errors = [new() { Message = exc.Message }] });
+            }
+        }
+
+        /// <summary>
+        /// Grants the plan a Google Play purchase in the Android app paid for. The token is checked with Google; the
+        /// purchase is acknowledged to Google only after the plan was granted. Safe to repeat with the same token: call
+        /// again while <c>acknowledged</c> is false. Refused while the account already has an active subscription (from any
+        /// store), and for a token another account used.
+        /// </summary>
+        [HttpPost("google-play"), Produces<ApiResponse<ConfirmGooglePlayPurchaseResponseViewModel>>()]
+        public async Task<IActionResult<ConfirmGooglePlayPurchaseResponseViewModel>> ConfirmGooglePlayPurchase([NotNull][FromBody] ConfirmGooglePlayPurchaseRequestViewModel request)
+        {
+            try
+            {
+                var result = await googlePlayPurchaseService.Value.ConfirmPurchaseAsync(new()
+                {
+                    UserId = User.UserId(),
+                    ProductId = request.ProductId!,
+                    PurchaseToken = request.PurchaseToken!,
+                });
+
+                return Ok<ConfirmGooglePlayPurchaseResponseViewModel>(new(result.Errors)
+                {
+                    Data = result.Data is null ? null : new()
+                    {
+                        UserSubscriptionId = result.Data.UserSubscriptionId,
+                        ExpirationDate = result.Data.ExpirationDate,
+                        AlreadyConfirmed = result.Data.AlreadyConfirmed,
+                        Acknowledged = result.Data.Acknowledged,
+                    },
+                });
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+
+                return Ok<ConfirmGooglePlayPurchaseResponseViewModel>(new() { Errors = [new() { Message = exc.Message }] });
             }
         }
 

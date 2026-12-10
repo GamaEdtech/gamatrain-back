@@ -46,6 +46,21 @@ namespace GamaEdtech.Data.Dto.Provider.PaymentGateway
 
         /// <summary>A hosted checkout expired unpaid, or its delayed payment failed (Stripe: <c>checkout.session.expired</c>/<c>checkout.session.async_payment_failed</c>) - the Pending payment is closed as Failed.</summary>
         CheckoutFailed,
+
+        /// <summary>
+        /// An app store says one of its subscriptions changed (Google Play: any <c>subscriptionNotification</c> - renewed,
+        /// cancelled, in grace, on hold, expired, revoked, ...). Carries only the purchase token in
+        /// <see cref="RecurringWebhookEventDto.ExternalSubscriptionId"/>: the handler reads the purchase from the store and
+        /// brings the local row in line with it, so no notification is trusted for what it says happened.
+        /// </summary>
+        StoreSubscriptionChanged,
+
+        /// <summary>
+        /// An app store refunded or charged back a subscription order (Google Play: <c>voidedPurchaseNotification</c>). The
+        /// purchase token is in <see cref="RecurringWebhookEventDto.ExternalSubscriptionId"/>, the order id in
+        /// <see cref="RecurringWebhookEventDto.ExternalTransactionId"/>.
+        /// </summary>
+        StorePurchaseRefunded,
     }
 
     public sealed class RecurringWebhookEventDto
@@ -61,6 +76,9 @@ namespace GamaEdtech.Data.Dto.Provider.PaymentGateway
         /// which <c>CreateAsync</c>/<c>CreateSubscriptionCheckoutAsync</c> set to it. Null if missing/not a number.
         /// </summary>
         public long? PaymentId { get; set; }
+
+        /// <summary>The store's own subscription id (Google Play: the purchase token), for the two <c>Store*</c> events - matched against <c>UserSubscription.ExternalSubscriptionId</c>.</summary>
+        public string? ExternalSubscriptionId { get; set; }
 
         /// <summary>The gateway's invoice id (for <see cref="RecurringWebhookEventType.InvoicePaid"/>) - becomes <c>Payment.TransactionId</c>, the idempotency key against redelivery. For the two checkout events, the checkout session id.</summary>
         public string? ExternalTransactionId { get; set; }
