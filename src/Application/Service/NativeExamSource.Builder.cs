@@ -337,7 +337,7 @@ namespace GamaEdtech.Application.Service
                     return new(OperationResult.Succeeded) { Data = existing };
                 }
 
-                return new(OperationResult.Succeeded) { Data = await SaveNewAsync(question, t => t.GetRepository<ExamQuestion>()) };
+                return new(OperationResult.Succeeded) { Data = await NewIds.SaveAsync(UnitOfWorkProvider.Value, Logger.Value, question) };
             }
             catch (Exception exc)
             {
@@ -452,7 +452,7 @@ namespace GamaEdtech.Application.Service
                 }
                 else
                 {
-                    examId = await SaveNewAsync(exam, t => t.GetRepository<Exam>());
+                    examId = await NewIds.SaveAsync(UnitOfWorkProvider.Value, Logger.Value, exam);
                 }
 
                 if (requestDto.PastPaperId is long paperId and > 0)
