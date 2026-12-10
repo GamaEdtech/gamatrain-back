@@ -156,7 +156,7 @@ namespace GamaEdtech.Application.Service
             + $"<div style=\"display:none;max-height:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:{Ground}\">{Encode(preheader)}</div>"
             + $"<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:{Ground}\"><tr><td align=\"center\" style=\"padding:24px 12px\">"
             + $"<table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"width:100%;max-width:600px;font-family:Arial,Helvetica,sans-serif;color:{Ink}\">"
-            + $"<tr><td style=\"padding:0 8px 16px\"><a href=\"{Attribute(site)}\"><img src=\"{Attribute($"{site}/images/gamatrain-logo-black.png")}\" width=\"106\" height=\"32\" alt=\"GamaTrain\" style=\"display:block;border:0\"></a></td></tr>"
+            + $"<tr><td style=\"padding:0 8px 16px\">{EmailLogo.Html(site)}</td></tr>"
             + "<tr><td style=\"background:#FFFFFF;border-radius:16px;overflow:hidden\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">"
             + body
             + "<tr><td style=\"height:32px;font-size:0;line-height:0\">&nbsp;</td></tr></table></td></tr>"
