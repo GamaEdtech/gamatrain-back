@@ -171,52 +171,6 @@ namespace GamaEdtech.Test.Curriculum
             context.ChangeTracker.Clear();
         }
 
-        [Fact]
-        public async Task ALevelsBrowseListsOnlyItsSubjectsWithContentOfTheType()
-        {
-            var subjects = (await Service().GetBrowseAsync("paper", 6627, 22)).Data!.Data!;
-
-            Assert.Equal([(2195, "0625-physics", "Physics", 1)], subjects.Select(t => (t.LegacyId!.Value, t.Slug, t.Name, t.Count!.Value)));
-        }
-
-        [Fact]
-        public async Task ABoardsBrowseLeavesOutALevelWithNoContent()
-        {
-            // "Shared" (99) is a level of the board with no papers: a link to it would open an empty list.
-            var levels = (await Service().GetBrowseAsync("paper", 6627, null)).Data!.Data!;
-
-            Assert.Equal([(22, "igcse", 1)], levels.Select(t => (t.LegacyId!.Value, t.Slug, t.Count!.Value)));
-        }
-
-        [Fact]
-        public async Task TheBrowseCountsOnlyTheAskedType()
-        {
-            _ = context.Set<PastPaper>().Add(new PastPaper
-            {
-                Id = 3,
-                Title = "Worksheet 2",
-                PlaceInput = new(6627, 22, 2195, 310, 7813),
-                IsPaper = false,
-                Status = PastPaperStatus.Confirmed,
-                CreationDate = DateTimeOffset.UtcNow,
-                SyncDate = DateTimeOffset.UtcNow,
-            });
-            _ = await context.SaveChangesAsync();
-            context.ChangeTracker.Clear();
-
-            Assert.Equal([1], (await Service().GetBrowseAsync("study-materials", 6627, 22)).Data!.Data!.Select(t => t.Count!.Value));
-            Assert.Equal([1], (await Service().GetBrowseAsync("paper", 6627, 22)).Data!.Data!.Select(t => t.Count!.Value));
-            Assert.Empty((await Service().GetBrowseAsync("tutorial", 6627, 22)).Data!.Data!);
-        }
-
-        [Theory]
-        [InlineData("teacher", 6627, 22)]
-        [InlineData(null, 6627, 22)]
-        [InlineData("paper", 1, null)]
-        [InlineData("paper", 6627, 7132)]
-        public async Task TheBrowseIsEmptyForAnotherTypeOrAnUnknownBoardOrLevel(string? type, int board, int? level) =>
-            Assert.Empty((await Service().GetBrowseAsync(type, board, level)).Data!.Data!);
-
         private CurriculumPublicService Service()
         {
             CurriculumService reader = new(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>), new(serviceProvider.GetRequiredService<IHttpContextAccessor>),

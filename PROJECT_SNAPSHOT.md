@@ -105,9 +105,6 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
-- **Search browse links (2026-12-10).** `GET curriculum/browse?type=&section=&base=` answers a level's subjects (or a board's
-  levels) that have content of the type, with counts, so the search page links only lists that aren't empty. See
-  `docs/business/curriculum.md`.
 - **New Google sign-ins work again (2026-12-10).** From 2026-11-18 every new account made by Google sign-in (and by the
   admin create-user action) failed to save: `ApplicationUser.ProfileVisibility` was left unset and inserted as `NULL`. It
   now starts as `Private` on the entity (issue #1267). See `docs/business/identity-and-access.md`.
