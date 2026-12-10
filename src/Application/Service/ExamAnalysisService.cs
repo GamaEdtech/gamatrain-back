@@ -131,7 +131,7 @@ namespace GamaEdtech.Application.Service
                     generatedResult = generatedResult[..MaxResultLength];
                 }
 
-                await contentPurchaseService.Value.CompletePurchaseAsync(purchase, charge);
+                _ = await contentPurchaseService.Value.CompletePurchaseAsync(purchase, charge);
                 purchaseCompleted = true;
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
                 var analysis = new ExamAnalysis

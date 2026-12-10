@@ -412,8 +412,9 @@ gets an "add your school" line in their first 3 reports only. All text from data
 - **Never a renewal or end date** in the subject or body: in a weekly email it reads as a reminder to cancel.
 - **Features by readable names**: the built-in codes map to "exam downloads", "past papers" and so on (the catalog's own
   names are code-like); quota numbers are shown with thousands separators.
-- **The logo** is the site's PNG (`{WeeklyReport:SiteUrl}/images/gamatrain-logo-black.png`; email clients don't show SVG),
-  with "GamaTrain" as alt text.
+- **The logo** is the website's own header/footer logo (`gamatrain-logo-black.svg`) as a PNG,
+  `{WeeklyReport:SiteUrl}/images/gamatrain-logo-email.png` (email clients don't show SVG), with "GamaTrain" as alt text. The
+  weekly report and the practice reminder emails both draw it through `EmailLogo`, so they can't drift apart.
 - Changing the text or layout is a code change in `WeeklyReportEmailBuilder`; check it with the admin preview.
 
 **Unsubscribing.** Every email carries `{Notifications:UnsubscribeBaseUrl}?type=weekly-report&userId=..&token=..`; the

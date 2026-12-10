@@ -498,6 +498,20 @@ Every paper, in gama-api's old shape. See `docs/business/past-papers.md`, "Admin
 | PUT | `{id:long}/score` | Referee score 0-5 | `PastPaperScoreRequestViewModel` | `JsonObject` (`id`, `ref_score`) |
 | PUT | `{id:long}/price-multiplier` | The paper's own price multiplier (0 or more; 0 = question paper, Word file and mark scheme free, extra files keep their type's price) | `PastPaperPriceMultiplierRequestViewModel` | `JsonObject` (`id`, `price_multiplier`) |
 
+### DownloadReportsController — Admin-only
+
+Route `api/v1/admin/download-reports`. The frontend calls it through its `/api/v2/admin` proxy.
+
+| Verb | Route | Purpose | Request model | Response model |
+|---|---|---|---|---|
+| GET | `filters` | Curriculum options, download channels and today's UTC date | none | `DownloadReportFiltersDto` |
+| GET | `` | Download totals, file-type breakdown, ledger sales totals and a page of matching events | `DownloadReportRequestViewModel` (query) | `DownloadReportDto` |
+| GET | `papers` | Totals and a page grouped by paper, sorted by download count descending then paper ID | `DownloadReportRequestViewModel` (query) | `DownloadPaperReportDto` |
+| GET | `papers/{paperId}/events` | Page of matching events for one paper with the payment source and channel | `paperId` (route), `DownloadReportRequestViewModel` (query) | `DownloadPaperEventsDto` |
+| GET | `sales` | Ledger purchases grouped by UTC day, content type, item, variant and spend source | `DownloadReportRequestViewModel` (query), optional `contentType` (defaults to `PastPaper`) | `DownloadSalesReportDto` |
+
+Accepts `from` and `to` as inclusive UTC dates (`YYYY-MM-DD`), up to 366 days. One date selects that day and omitting both selects today. Optional filters are `boardId`, `classificationId` (0 means unclassified), `fileType`, `paid`, and `channel` (`Website` or `ExamImport`). `paid=true` matches Gems and subscription quota. `paid=false` matches free files. Omitting `paid` includes owned files and all other traffic. Exam imports and the free-only filter return no purchases. Purchase totals and Gems use the ledger; quota purchases contribute zero Gems. The paper list includes purchase-only rows so historical sales remain visible. Pagination uses `page` and `pageSize` (10, 20 or 50).
+
 ### TutorialsController — Admin-only
 `src/Presentation/Api/Areas/Admin/Controllers/TutorialsController.cs` — route `api/v1/admin/tutorials`, `[DelegablePermission]`
 (since 2026-11-17). The tutorials. Images in the content are uploaded through `EditorImages`. See

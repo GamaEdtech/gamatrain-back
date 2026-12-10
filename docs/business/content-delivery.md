@@ -258,6 +258,12 @@ path and the `catch` block. `GetContentPriceStatusResponseDto.LegacyAuthRejected
 call, before its existing `OperationResult`/`Data is null` guard, and returns `LegacyAuthRejected =
 true` straight away - nothing has been charged yet at this point, so unlike the two `GetDownloadUrlAsync`-triggered checks in this same method, no refund is needed here.
 
+## Download reporting
+
+The delivery service sends every successful customer link to the download event recorder. It records website downloads and exam-import reads with different channels. A failed link is refunded and creates no event. When a purchase is recorded, the event references the ledger entry. The link still counts if the purchase cannot be recorded, with an unknown payment source and no purchase reference. Reporting failures are logged and the issued link is returned.
+
+Each link request counts independently, without deduplication. The [admin report](../api/endpoints.md#downloadreportscontroller--admin-only) counts traffic from `FileDownloadEvents` and reads sales from `ContentPurchases`. Sales group by UTC day, content type, item, variant and payment source. Gems totals count actual Points purchases. Subscription quota purchases count as purchases and contribute zero Gems. Subscription revenue in money is reported from payments and subscriptions.
+
 ## Commission accrual
 
 > Since 2026-10-21 the same ledger also holds **teacher invite earnings** (`Reason = ReferralSubscription`): a share of

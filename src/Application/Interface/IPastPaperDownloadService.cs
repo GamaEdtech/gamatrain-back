@@ -20,7 +20,7 @@ namespace GamaEdtech.Application.Interface
         Task<ResultData<PastPaperDownloadDto>> GetFileAsync(long userId, long paperId, long fileId);
 
         /// <summary>A signed link to the file (a few minutes), saved under its download name. Counts a download unless the
-        /// user is privileged. Call it only once the file is paid for or free.</summary>
+        /// user is privileged.</summary>
         Task<ResultData<Uri>> GetLinkAsync(PastPaperDownloadDto file);
 
         /// <summary>Which of a paper's files the user owns, by file id: bought (<c>ContentPurchases</c>, also what was bought

@@ -63,12 +63,26 @@ namespace GamaEdtech.Domain.Entity
         [Required]
         public DateTimeOffset CreationDate { get; set; }
 
+        [Column(nameof(BoardId), DataType.Int)]
+        public int? BoardId { get; set; }
+
+        [Column(nameof(ClassificationId), DataType.Int)]
+        public int? ClassificationId { get; set; }
+
+        [Column(nameof(FileType), DataType.UnicodeString)]
+        [StringLength(32)]
+        public string? FileType { get; set; }
+
         public void Configure([NotNull] EntityTypeBuilder<ContentPurchase> builder)
         {
             _ = builder.OwnEnumeration<ContentPurchase, PurchasableContentType, byte>(t => t.ContentType);
             _ = builder.OwnEnumeration<ContentPurchase, SpendSource, byte>(t => t.PaidBy);
             _ = builder.HasOne(t => t.User).WithMany().HasForeignKey(t => t.UserId).OnDelete(DeleteBehavior.NoAction);
             _ = builder.HasIndex(t => new { t.UserId, t.ContentType, t.ContentId, t.Variant }).IsUnique();
+            _ = builder.HasIndex(t => new { t.ContentType, t.CreationDate }).HasAnnotation("SqlServer:Include", new[]
+            {
+                nameof(ContentId), nameof(Variant), nameof(PaidBy), nameof(Points), nameof(BoardId), nameof(ClassificationId), nameof(FileType),
+            });
         }
     }
 }

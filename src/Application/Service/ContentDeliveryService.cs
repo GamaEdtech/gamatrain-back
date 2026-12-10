@@ -1,6 +1,7 @@
 namespace GamaEdtech.Application.Service
 {
     using System.Diagnostics.CodeAnalysis;
+    using System.Globalization;
 
     using GamaEdtech.Application.Interface;
     using GamaEdtech.Common.Core;
@@ -25,7 +26,8 @@ namespace GamaEdtech.Application.Service
     public class ContentDeliveryService(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor
         , Lazy<IStringLocalizer<ContentDeliveryService>> localizer, Lazy<ILogger<ContentDeliveryService>> logger
         , Lazy<IApplicationSettingsService> applicationSettingsService
-        , Lazy<IPastPaperDownloadService> pastPaperDownloadService, Lazy<IContentPurchaseService> contentPurchaseService)
+        , Lazy<IPastPaperDownloadService> pastPaperDownloadService, Lazy<IContentPurchaseService> contentPurchaseService
+        , Lazy<IDownloadEventRecorder> downloadEvents)
         : LocalizableServiceBase<ContentDeliveryService>(unitOfWorkProvider, httpContextAccessor, localizer, logger), IContentDeliveryService
     {
         /// <summary>Fixed points-to-USD rate for commission accounting, first phase - not admin-configurable yet, unlike the percent/threshold settings below.</summary>
@@ -192,6 +194,35 @@ namespace GamaEdtech.Application.Service
             }
         }
 
+        public async Task<ResultData<Uri>> GetAvailablePaperLinkAsync(long userId, long paperId, long fileId, DownloadChannel channel)
+        {
+            try
+            {
+                var file = await pastPaperDownloadService.Value.GetFileAsync(userId, paperId, fileId);
+                if (file.OperationResult is not OperationResult.Succeeded || file.Data is null)
+                {
+                    return new(file.OperationResult) { Errors = file.Errors };
+                }
+
+                var paymentSource = DownloadPaymentSource.Free;
+                if (!file.Data.Privileged && file.Data.Points != 0)
+                {
+                    if (userId <= 0 || !await OwnsPaperFileAsync(userId, file.Data))
+                    {
+                        return new(OperationResult.Failed) { Errors = [new() { Message = "This file must be bought on Gamatrain first.", Reference = "notPaid" }] };
+                    }
+                    paymentSource = DownloadPaymentSource.Owned;
+                }
+
+                return await DeliverUnchargedPaperAsync(file.Data, paymentSource, channel);
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message }] };
+            }
+        }
+
         public async Task<ResultData<GetPaperOwnershipResponseDto>> GetPaperOwnershipAsync(long userId, long paperId)
         {
             try
@@ -221,7 +252,8 @@ namespace GamaEdtech.Application.Service
 
             if (file.Data.Privileged || file.Data.Points <= 0)
             {
-                return await DeliverOwnPaperAsync(file.Data, paidBy: null);
+                var freeLink = await DeliverUnchargedPaperAsync(file.Data, DownloadPaymentSource.Free, DownloadChannel.Website);
+                return ToDownloadResponse(freeLink, file.Data, paidBy: null);
             }
 
             ContentPurchaseRequestDto purchase = new()
@@ -254,33 +286,96 @@ namespace GamaEdtech.Application.Service
 
             if (charge.Data.Spend is null)
             {
-                // Already theirs: delivered again without a charge.
-                return await DeliverOwnPaperAsync(file.Data, paidBy: null);
+                var source = charge.Data.AlreadyPurchased ? DownloadPaymentSource.Owned : DownloadPaymentSource.Free;
+                var unchargedLink = await DeliverUnchargedPaperAsync(file.Data, source, DownloadChannel.Website);
+                return ToDownloadResponse(unchargedLink, file.Data, paidBy: null);
             }
 
-            var delivered = await DeliverOwnPaperAsync(file.Data, charge.Data.Spend.PaidBy);
-            if (delivered.OperationResult is not OperationResult.Succeeded)
+            var link = await pastPaperDownloadService.Value.GetLinkAsync(file.Data);
+            if (link.OperationResult is not OperationResult.Succeeded || link.Data is null)
             {
                 await contentPurchaseService.Value.RefundAsync(purchase, charge.Data);
-                return delivered;
+                return ToDownloadResponse(link, file.Data, paidBy: null);
             }
 
-            await contentPurchaseService.Value.CompletePurchaseAsync(purchase, charge.Data);
+            var labels = await downloadEvents.Value.GetPaperLabelsAsync(file.Data);
+            purchase.BoardId = labels.BoardId;
+            purchase.ClassificationId = labels.ClassificationId;
+            purchase.FileType = labels.FileType;
+            var purchaseId = await contentPurchaseService.Value.CompletePurchaseAsync(purchase, charge.Data);
+            if (purchaseId is null)
+            {
+                await RecordPaperDownloadAsync(file.Data, labels, DownloadPaymentSource.Unknown, DownloadChannel.Website);
+                return ToDownloadResponse(link, file.Data, paidBy: null);
+            }
+
+            var paidBy = charge.Data.Spend.PaidBy;
+            var paymentSource = paidBy switch
+            {
+                _ when paidBy == SpendSource.Points => DownloadPaymentSource.Points,
+                _ when paidBy == SpendSource.SubscriptionQuota => DownloadPaymentSource.SubscriptionQuota,
+                _ => DownloadPaymentSource.Unknown,
+            };
+            await RecordPaperDownloadAsync(file.Data, labels, paymentSource, DownloadChannel.Website, purchaseId);
+
             if (file.Data.OwnerUserId is long owner && owner != requestDto.UserId)
             {
                 await AccrueCommissionAsync(requestDto, owner, file.Data.Points, ContentSource.Native);
             }
 
-            return delivered;
+            return ToDownloadResponse(link, file.Data, paidBy);
         }
 
-        private async Task<ResultData<DownloadContentResponseDto>> DeliverOwnPaperAsync(PastPaperDownloadDto file, SpendSource? paidBy)
+        private async Task<bool> OwnsPaperFileAsync(long userId, PastPaperDownloadDto file)
+        {
+            var bought = await contentPurchaseService.Value.GetPurchasedVariantsAsync(userId, PurchasableContentType.PastPaper, file.PaperId);
+            return bought.Data?.Contains(file.Variant) == true;
+        }
+
+        private async Task<ResultData<Uri>> DeliverUnchargedPaperAsync(PastPaperDownloadDto file, DownloadPaymentSource paymentSource, DownloadChannel channel)
         {
             var link = await pastPaperDownloadService.Value.GetLinkAsync(file);
-            return link.OperationResult is OperationResult.Succeeded && link.Data is not null
-                ? new(OperationResult.Succeeded) { Data = new() { Url = link.Data.ToString(), Name = file.DownloadName, Spent = paidBy is not null, PaidBy = paidBy } }
-                : new(OperationResult.Failed) { Errors = link.Errors };
+            if (link.OperationResult is OperationResult.Succeeded && link.Data is not null && !file.Privileged)
+            {
+                var labels = await downloadEvents.Value.GetPaperLabelsAsync(file);
+                await RecordPaperDownloadAsync(file, labels, paymentSource, channel);
+            }
+
+            return link;
         }
+
+        private Task RecordPaperDownloadAsync(PastPaperDownloadDto file, PaperDownloadLabelsDto labels, DownloadPaymentSource paymentSource,
+            DownloadChannel channel, long? purchaseId = null) => downloadEvents.Value.RecordAsync(new()
+            {
+                ContentType = PurchasableContentType.PastPaper,
+                ContentId = file.PaperId,
+                Variant = file.Variant,
+                ContentTitle = DownloadReportTaxonomy.Truncate(file.PaperTitle ?? $"Paper #{file.PaperId.ToString(CultureInfo.InvariantCulture)}", 512),
+                BoardId = labels.BoardId,
+                ClassificationId = labels.ClassificationId,
+                Classification = labels.Classification,
+                FileType = labels.FileType,
+                FileTypeName = labels.FileTypeName,
+                FileName = DownloadReportTaxonomy.Truncate(file.DownloadName, 512),
+                PaymentSource = paymentSource,
+                Channel = channel,
+                PurchaseId = purchaseId,
+                CreationDate = DateTimeOffset.UtcNow,
+            });
+
+        private static ResultData<DownloadContentResponseDto> ToDownloadResponse(ResultData<Uri> link, PastPaperDownloadDto file, SpendSource? paidBy) =>
+            link.OperationResult is OperationResult.Succeeded && link.Data is not null
+                ? new(OperationResult.Succeeded)
+                {
+                    Data = new()
+                    {
+                        Url = link.Data.ToString(),
+                        Name = file.DownloadName,
+                        Spent = paidBy is not null,
+                        PaidBy = paidBy,
+                    },
+                }
+                : new(OperationResult.Failed) { Errors = link.Errors };
 
         // Hardcoded, provably-correct mapping - DownloadContentType is this feature's own small
         // enum, ContentType is the broader, unrelated enum

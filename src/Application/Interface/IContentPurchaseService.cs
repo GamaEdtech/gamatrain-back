@@ -23,8 +23,9 @@ namespace GamaEdtech.Application.Interface
         Task<ResultData<ContentChargeResponseDto>> ChargeAsync([NotNull] ContentPurchaseRequestDto requestDto);
 
         /// <summary>Records a charged purchase once the content was delivered. A concurrent duplicate purchase (the unique
-        /// index rejects this row) refunds this request's own charge instead -- the user still paid once.</summary>
-        Task CompletePurchaseAsync([NotNull] ContentPurchaseRequestDto requestDto, [NotNull] ContentChargeResponseDto charge);
+        /// index rejects this row) refunds this request's own charge instead -- the user still paid once. Returns the new
+        /// purchase ID when recorded, or null when no purchase was recorded.</summary>
+        Task<long?> CompletePurchaseAsync([NotNull] ContentPurchaseRequestDto requestDto, [NotNull] ContentChargeResponseDto charge);
 
         /// <summary>Reverses a charge whose delivery failed. Best effort: a failed refund is logged, never thrown.</summary>
         Task RefundAsync([NotNull] ContentPurchaseRequestDto requestDto, [NotNull] ContentChargeResponseDto charge);

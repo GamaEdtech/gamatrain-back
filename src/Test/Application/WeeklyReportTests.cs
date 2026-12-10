@@ -111,7 +111,7 @@ namespace GamaEdtech.Test.Application
             Assert.DoesNotContain("24 Nov", email.Html, StringComparison.Ordinal);
             Assert.Contains("12 of 30 used", email.Html, StringComparison.Ordinal);
             Assert.Contains("Unlimited · 2 used", email.Html, StringComparison.Ordinal);
-            Assert.Contains("src=\"https://gamatrain.com/images/gamatrain-logo-black.png\"", email.Html, StringComparison.Ordinal);
+            Assert.Contains("src=\"https://gamatrain.com/images/gamatrain-logo-email.png\"", email.Html, StringComparison.Ordinal);
             Assert.Contains("2–8 Nov: You answered 23", email.Html, StringComparison.Ordinal);
             Assert.Contains("Used this week: Past paper downloads (3).", email.Html, StringComparison.Ordinal);
             Assert.Contains("href=\"https://gamatrain.com/unsubscribe?type=weekly-report&amp;userId=7&amp;token=abc%2Bdef\"", email.Html, StringComparison.Ordinal);
