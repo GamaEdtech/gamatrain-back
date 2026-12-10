@@ -716,6 +716,12 @@ namespace GamaEdtech.Application.Service
                     return new(OperationResult.NotValid) { Errors = [new() { Message = Localizer.Value["PlanNotAvailable"] },] };
                 }
 
+                // Bought in the Android app and confirmed with its token (IGooglePlayPurchaseService), never through this checkout.
+                if (requestDto.Gateway == PaymentGateway.GooglePlay)
+                {
+                    return new(OperationResult.NotValid) { Errors = [new() { Message = Localizer.Value["GooglePlayPurchaseInApp"] },] };
+                }
+
                 // A fresh purchase while an Active subscription already exists is exactly how a user ends up
                 // double-billed - two independent Stripe subscriptions, each renewing (and charging) on its own
                 // schedule, with nothing anywhere that merges or coordinates them. Found 2026-08-15 in

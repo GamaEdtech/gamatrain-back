@@ -1554,6 +1554,57 @@ charge could be refunded again and again (each refund taking quota back from oth
 bucket's whole `Used`), it took no 2FA code, and it did not compile on `staging` (`S3358`).
 The `LinkQuotaRefundToCharge` migration adds the columns and links the refunds already logged.
 
+## Google Play subscriptions (2026-12-10)
+
+The Android app (a Trusted Web Activity around the website, `com.gamatrain.app`) must sell subscriptions through
+Google Play Billing; the website keeps Stripe. Which one the page shows is decided in the browser: only inside the app
+installed from Play does `getDigitalGoodsService('https://play.google.com/billing')` answer.
+
+- **The purchase happens in the app, not in a checkout this backend opens.** The app buys through Google's payment
+  sheet and sends the purchase token to `POST subscriptions/google-play` (`productId`, `purchaseToken`).
+  `GooglePlayPurchaseService.ConfirmPurchaseAsync` reads the purchase from Google (Play Developer API
+  `purchases.subscriptionsv2.get`, `GooglePlayPaymentGatewayProvider`), and grants only what Google reports: the product
+  must be the one named, the state paid (`Active`, or `Canceled` = auto-renew off but not ended, or Google's grace
+  period) and not past its expiry. A `Pending` purchase (a payment method that clears later) grants nothing yet; the app
+  calls again.
+- **Plan, price and interval come from `SubscriptionPlanGatewayMapping`**, `Gateway = GooglePlay`,
+  `ExternalProductId` = the Play subscription (product) id, `ExternalPlanId` = its base plan id. Each Play base plan is
+  mapped to one `SubscriptionPlanPrice`, which gives the plan and the `BillingInterval`; quota is that interval's
+  `SubscriptionPlanFeature` limits, as for Stripe. A product with no mapping grants nothing
+  (`RecurringGatewayMappingMissing`). `PricePaid`/`Payment.Amount` are the mapped price row's, not what the user paid in
+  their local Play price: Google's per-country prices are not read.
+- **What is written:** a `UserSubscription` (activated with `ExternalSubscriptionId` = the purchase token and
+  `ExpirationDate` = Google's expiry time, not one computed from the interval) and a `Paid` `Payment`
+  (`Gateway = GooglePlay`, `Kind = NewSubscription`, `TransactionId` = Google's order id `GPA.…`). The
+  `(TransactionId, Gateway)` unique index is what stops a second account from claiming the same order. A license
+  tester's purchase (`testPurchase`, no money moved) is recorded with `Amount = 0`, commented, so it never counts as revenue; a token already
+  confirmed answers success to its own account (`alreadyConfirmed`) and `GooglePlayPurchaseOfAnotherAccount` to any other.
+- **Acknowledged only after granting.** Google refunds and ends a subscription purchase that isn't acknowledged within
+  3 days. The service acknowledges (`purchases.subscriptions.acknowledge`) after the grant is saved; if that call fails
+  the plan stays granted and the response says `acknowledged: false`, and the app calls again (the repeated call
+  acknowledges).
+- **One active subscription per account, from any store.** A Play purchase while the account has an `Active`
+  subscription (Stripe or Play) is refused (`Duplicate`, `SubscriptionAlreadyActive`) and deliberately left
+  unacknowledged, so Google refunds it: the account never pays twice. The one exception is a plan change made in
+  Google Play: its new purchase names the old one as `linkedPurchaseToken`; when that is the account's own active Play
+  subscription, the old row is set `Cancelled` and the new one granted, in one transaction.
+- **The other direction:** the website's checkout (`plans/{id}/purchase`, a points top-up) refuses `GooglePlay`
+  (`GooglePlayPurchaseInApp`). A Play subscriber who buys on the website goes through the usual purchase-delegates-to-switch
+  path, which the Play provider answers with `ManagedInGooglePlay`: plan changes and resuming a cancellation happen in
+  Google Play. Cancelling from the website works (Play `subscriptionsv2.cancel`, user-requested: auto-renew off, the paid
+  period stays).
+- **Renewals without notifications yet.** Google's real-time notifications are not handled yet (the next step). Until
+  then a Play subscription renews through the expiry job's gateway check (see "Follow-up: reconciling against the
+  gateway before expiring"): when its local `ExpirationDate` passes, the job reads it from Google, and if it is paid
+  through a later expiry it syncs to it and records the renewal `Payment` under the new order id (a renewal order is
+  the first order id plus `..N`). Google's grace period counts as active but not paid, so the job neither expires nor
+  renews it until Google settles it. Anything else (on hold, expired) is stopped and expired. **Terminate** (the job,
+  admin revoke) only stops the renewals: Play's revoke refunds the user, so refunds are done in the Play Console.
+- **Configuration:** `PaymentGateway:GooglePlay:PackageName` and `PaymentGateway:GooglePlay:ServiceAccountKeyFile` (the
+  path to the service account's JSON key on the server; the key never goes in a settings file or the repository). The
+  service account needs access to the app in the Play Console (view financial data, manage orders and subscriptions).
+  Without them every Play call fails closed (`GooglePlayUnavailable`), nothing is granted.
+
 ## Deliberately out of scope for this phase
 
 - **PayPal.** `Payment.Gateway`/`SubscriptionPlanGatewayMapping.Gateway` will need a

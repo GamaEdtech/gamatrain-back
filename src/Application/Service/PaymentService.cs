@@ -84,6 +84,13 @@ namespace GamaEdtech.Application.Service
         {
             try
             {
+                // A Google Play purchase happens in the Android app and is confirmed with its purchase token, so there is no
+                // checkout to start for it, and points can't be bought with it.
+                if (requestDto.Gateway == PaymentGateway.GooglePlay)
+                {
+                    return new(OperationResult.NotValid) { Errors = [new() { Message = Localizer.Value["GooglePlayPurchaseInApp"] },] };
+                }
+
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
                 var repository = uow.GetRepository<Payment, long>();
 
@@ -212,7 +219,13 @@ namespace GamaEdtech.Application.Service
                 };
             }
 
-            var gateway = gatewayFactory.Value.GetProvider(payment.Gateway)!;
+            // A gateway without a checkout (Google Play: confirmed with its purchase token, already Paid) has nothing to verify here.
+            var gateway = gatewayFactory.Value.GetProvider(payment.Gateway);
+            if (gateway is null)
+            {
+                return new(OperationResult.NotFound) { Errors = [new() { Message = Localizer.Value["InvalidPaymentStatus"] },] };
+            }
+
             VerifyRequestDto verifyRequest = new()
             {
                 PaymentId = requestDto.Id,
