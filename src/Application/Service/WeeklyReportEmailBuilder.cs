@@ -301,8 +301,8 @@ namespace GamaEdtech.Application.Service
         private static string StatusText(Status status) => status == Status.Rejected ? "Not accepted" : "Waiting for a check";
 
         /// <summary>
-        /// The page; <paramref name="preheader"/> is the hidden line inboxes show after the subject. The logo is the site's own
-        /// PNG (email clients don't show SVG), with "GamaTrain" as its alt text for clients that block images.
+        /// The page; <paramref name="preheader"/> is the hidden line inboxes show after the subject. The logo is
+        /// <see cref="EmailLogo"/>.
         /// </summary>
         private static string Page(string site, string topRight, string body, string footer, string preheader) =>
             "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head>"
@@ -311,7 +311,7 @@ namespace GamaEdtech.Application.Service
             + "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#F3F1EC\"><tr><td align=\"center\" style=\"padding:24px 12px\">"
             + "<table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"width:100%;max-width:600px;font-family:Arial,Helvetica,sans-serif;color:" + Ink + "\">"
             + "<tr><td style=\"padding:0 8px 16px\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr>"
-            + "<td style=\"font-size:20px;font-weight:bold\"><a href=\"" + Attribute(site) + "\" style=\"text-decoration:none;color:" + Ink + "\"><img src=\"" + Attribute($"{site}/images/gamatrain-logo-black.png") + "\" width=\"106\" height=\"32\" alt=\"GamaTrain\" style=\"display:block;border:0\"></a></td>"
+            + "<td style=\"font-size:20px;font-weight:bold\">" + EmailLogo.Html(site) + "</td>"
             + "<td align=\"right\" style=\"font-size:13px;color:" + Muted + "\">" + topRight + "</td></tr></table></td></tr>"
             + "<tr><td style=\"background:#FFFFFF;border-radius:12px;overflow:hidden\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">"
             + "<tr><td style=\"height:6px;background:" + Brand + ";font-size:0;line-height:0\">&nbsp;</td></tr>"
