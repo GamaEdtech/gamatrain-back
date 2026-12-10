@@ -1168,7 +1168,7 @@ namespace GamaEdtech.Infrastructure.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<int?>("BasePrice")
+                    b.Property<int>("BasePrice")
                         .HasColumnType("int")
                         .HasColumnName("BasePrice");
 
@@ -3674,39 +3674,6 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasFilter("[Kind] <> 4");
 
                     b.ToTable("PastPaperFiles");
-                });
-
-            modelBuilder.Entity("GamaEdtech.Domain.Entity.PastPaperFilePrice", b =>
-                {
-                    b.Property<long>("Id")
-                        .HasColumnType("bigint")
-                        .HasColumnName("Id");
-
-                    b.Property<int>("BasePrice")
-                        .HasColumnType("int")
-                        .HasColumnName("BasePrice");
-
-                    b.Property<int>("CorePaperTypeId")
-                        .HasColumnType("int")
-                        .HasColumnName("CorePaperTypeId");
-
-                    b.Property<byte>("CoreType")
-                        .HasColumnType("tinyint")
-                        .HasColumnName("CoreType");
-
-                    b.Property<string>("Extensions")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("varchar")
-                        .HasColumnName("Extensions");
-
-                    b.Property<DateTimeOffset>("SyncDate")
-                        .HasColumnType("datetimeoffset")
-                        .HasColumnName("SyncDate");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("PastPaperFilePrices");
                 });
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.PastPaperPendingFile", b =>
