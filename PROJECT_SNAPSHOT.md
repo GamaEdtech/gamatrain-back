@@ -351,8 +351,8 @@ be treated as "someone already fixed this."
 - **Past paper prices (2026-11-15).** gama-api's base price list (`files_price`) was copied into `PastPaperFilePrices` by
   `ImportPastPapers`, and its price rule is reproduced exactly in `PastPaperPricing` (tested against live prices),
   so papers cost the same after the move. See `docs/business/past-papers.md`, "Prices". Since 2026-11-29 a file's base
-  price and multiplier are its document type's (Admin › Curriculum › Document types); the format price list is only the
-  fallback for a type with no base price, and its admin screen is gone.
+  price and multiplier are its document type's (Admin › Curriculum › Document types). Since 2026-12-09 every type has a
+  base price and the format price list (`PastPaperFilePrices`) is dropped.
 - **Native past paper downloads (2026-11-16).** Behind `Migration:WriteRoutes:PastPapers.Downloads` (`Legacy` until set):
   the file and price from the copy (gama-api's rules: owner and admins free, published papers only for others), charged
   once through `IContentPurchaseService`, a signed private-bucket link, the commission to `OwnerUserId`. `ContentSource.Native`

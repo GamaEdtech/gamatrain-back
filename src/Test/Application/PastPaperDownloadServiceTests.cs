@@ -184,10 +184,8 @@ namespace GamaEdtech.Test.Application
             ApplicationRole adminRole = new() { Id = 1, Name = nameof(Role.Admin), NormalizedName = "ADMIN", ConcurrencyStamp = "1" };
             _ = context.Set<ApplicationRole>().Add(adminRole);
             _ = context.Set<ApplicationUserRole>().Add(new() { UserId = Admin, RoleId = adminRole.Id });
-            context.Set<PastPaperFilePrice>().AddRange(
-                new PastPaperFilePrice { Id = 1, CoreType = 1, Extensions = "pdf", BasePrice = 50, SyncDate = DateTimeOffset.UtcNow },
-                new PastPaperFilePrice { Id = 2, CoreType = 1, Extensions = "doc,docx", BasePrice = 100, SyncDate = DateTimeOffset.UtcNow });
-            _ = new Curriculum.CurriculumFixture(context).DocumentType(ConfidentialInstructions, "Confidental Instructions", multiplier: 0);
+            _ = new Curriculum.CurriculumFixture(context).DocumentType(ConfidentialInstructions, "Confidental Instructions", multiplier: 0, basePrice: 50)
+                .PaperFileTypes();
 
             // Paper 45830's prices as gama-api shows them: a 14-page PDF 190, its Word file 370, a free extra file.
             var paper = Paper(45830, PastPaperStatus.Confirmed);

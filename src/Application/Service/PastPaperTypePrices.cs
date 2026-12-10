@@ -13,16 +13,17 @@ namespace GamaEdtech.Application.Service
     /// Each document type's base price and multiplier, from the curriculum model (Admin › Curriculum › Document types): every
     /// file of a paper is priced by its type, as the files are one list. The question paper is <c>qp</c>, its Word file
     /// <c>qpw</c>, the mark scheme <c>ms</c>, an extra file its own type; those three also keep the paper's own multiplier.
-    /// An empty base price uses the file's format's (<c>PastPaperFilePrices</c>); an empty multiplier is 1 (until 2026-12-02 an
+    /// Every type has a base price (until 2026-12-09 an empty one used the file's format's from <c>PastPaperFilePrices</c>,
+    /// gama-api's old list; a file of no known type is free now); an empty multiplier is 1 (until 2026-12-02 an
     /// extra file type then fell back to its old lookup item's <c>price_multiplier</c>; every type has its own now). See
     /// docs/business/past-papers.md, "Prices".
     /// </summary>
     internal sealed class PastPaperTypePrices
     {
-        private readonly Dictionary<string, (int? Base, decimal? Multiplier)> byCode;
-        private readonly Dictionary<int, (int? Base, decimal? Multiplier)> byLegacyId;
+        private readonly Dictionary<string, (int Base, decimal? Multiplier)> byCode;
+        private readonly Dictionary<int, (int Base, decimal? Multiplier)> byLegacyId;
 
-        private PastPaperTypePrices(Dictionary<string, (int?, decimal?)> byCode, Dictionary<int, (int?, decimal?)> byLegacyId) =>
+        private PastPaperTypePrices(Dictionary<string, (int, decimal?)> byCode, Dictionary<int, (int, decimal?)> byLegacyId) =>
             (this.byCode, this.byLegacyId) = (byCode, byLegacyId);
 
         public static async Task<PastPaperTypePrices> LoadAsync(IUnitOfWork uow)
@@ -34,16 +35,12 @@ namespace GamaEdtech.Application.Service
                 rows.Where(t => t.LegacyId != null).GroupBy(t => t.LegacyId!.Value).ToDictionary(t => t.Key, t => (t.First().BasePrice, t.First().PriceMultiplier)));
         }
 
-        /// <summary>A file's price: its type's base price (else its format's), its pages (an extra file's length), the
-        /// paper's referee score and the multipliers.</summary>
-        public int Price(IReadOnlyDictionary<string, int> formatPrices, PastPaperFileKind kind, int? typeId, string? extension, int? pages, int refereeScore,
-            decimal paperMultiplier)
+        /// <summary>A file's price: its type's base price (a file of no known type is free), its pages (an extra file's
+        /// length), the paper's referee score and the multipliers.</summary>
+        public int Price(PastPaperFileKind kind, int? typeId, string? extension, int? pages, int refereeScore, decimal paperMultiplier)
         {
             var (basePrice, multiplier) = Type(kind, typeId);
-            var factor = Multiplier(kind, multiplier, paperMultiplier);
-            return basePrice is int own
-                ? PastPaperPricing.Price(own, extension, pages, refereeScore, factor)
-                : PastPaperPricing.Price(formatPrices, extension, pages, refereeScore, factor);
+            return PastPaperPricing.Price(basePrice, extension, pages, refereeScore, Multiplier(kind, multiplier, paperMultiplier));
         }
 
         /// <summary>The pages a file is priced by: a question paper and its Word file the question's, a mark scheme its own, any
@@ -63,7 +60,7 @@ namespace GamaEdtech.Application.Service
         private static decimal Multiplier(PastPaperFileKind kind, decimal? own, decimal paperMultiplier) =>
             kind == PastPaperFileKind.Extra ? own ?? 1 : paperMultiplier * (own ?? 1);
 
-        private (int? Base, decimal? Multiplier) Type(PastPaperFileKind kind, int? typeId)
+        private (int Base, decimal? Multiplier) Type(PastPaperFileKind kind, int? typeId)
         {
             if (kind == PastPaperFileKind.Extra)
             {
