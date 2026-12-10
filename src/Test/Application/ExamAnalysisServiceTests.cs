@@ -377,7 +377,7 @@ namespace GamaEdtech.Test.Application
         public async Task ResultProxyShowsTheRecordedTimeInsteadOfGamaApis()
         {
             coreProviderProxy.ResultPage = new(OperationResult.Succeeded) { Data = ResultPageWithTime("28290") };
-            _ = context.Set<ExamSubmission>().Add(new() { UserId = UserId, ExamId = ExamId, CreationDate = DateTimeOffset.UtcNow, Valid = 15, TimeTakenSeconds = 3090 });
+            _ = context.Set<ExamAttempt>().Add(new() { Id = ExamId, UserId = UserId, ExamId = 1, Status = 1, CreationDate = DateTimeOffset.UtcNow, SyncDate = DateTimeOffset.UtcNow, PointsDate = DateTimeOffset.UtcNow, TimeSpentSeconds = 3090 });
             _ = await context.SaveChangesAsync();
 
             var result = await CreateService().GetResultPageAsync(UserId, ExamId, SecretKey);

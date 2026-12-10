@@ -74,6 +74,17 @@ namespace GamaEdtech.Domain.Entity
         [Required]
         public DateTimeOffset CreationDate { get; set; }
 
+        /// <summary>When the finished attempt's points were given (<c>IGameService.RecordExamSubmissionAsync</c>); null: not yet.
+        /// Once per attempt: a concurrency token, so of two requests recording it together only one gives the points. Until
+        /// 2026-12-09 a separate <c>ExamSubmission</c> row said this.</summary>
+        [Column(nameof(PointsDate), DataType.DateTimeOffset)]
+        public DateTimeOffset? PointsDate { get; set; }
+
+        /// <summary>The time the student's countdown spent (display only, at most the exam's duration; see <c>ExamTiming</c>);
+        /// <see cref="SubmitSeconds"/> is wall-clock and counts breaks.</summary>
+        [Column(nameof(TimeSpentSeconds), DataType.Int)]
+        public int? TimeSpentSeconds { get; set; }
+
         [Column(nameof(SyncDate), DataType.DateTimeOffset)]
         [Required]
         public DateTimeOffset SyncDate { get; set; }
@@ -82,6 +93,7 @@ namespace GamaEdtech.Domain.Entity
         {
             _ = builder.HasOne(t => t.User).WithMany().HasForeignKey(t => t.UserId).OnDelete(DeleteBehavior.NoAction);
             _ = builder.Property(t => t.Status).IsConcurrencyToken();
+            _ = builder.Property(t => t.PointsDate).IsConcurrencyToken();
             _ = builder.HasIndex(t => new { t.ExamId, t.Status });
             _ = builder.HasIndex(t => new { t.UserId, t.CreationDate });
         }

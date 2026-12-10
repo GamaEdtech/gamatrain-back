@@ -46,7 +46,7 @@ namespace GamaEdtech.Data.Dto.WeeklyReport
 
         public WeeklyReportTeacherDto? Teacher { get; set; }
 
-        /// <summary>Online exams finished this week (<c>ExamSubmission</c>), oldest first.</summary>
+        /// <summary>Online exams finished this week (<c>ExamAttempt</c>), oldest first.</summary>
         public IReadOnlyList<WeeklyReportExamDto> Exams { get; set; } = [];
 
         /// <summary>Different posts read this week (<c>UserActivity</c>).</summary>

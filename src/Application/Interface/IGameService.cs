@@ -26,7 +26,7 @@ namespace GamaEdtech.Application.Interface
         Task<ResultData<bool>> RefundPointsAsync([NotNull] RefundPointsRequestDto requestDto);
         Task<ResultData<TestTimeResponseDto>> TestTimeAsync([NotNull] TestTimeRequestDto requestDto);
         /// <summary>
-        /// Records a finished online exam (<c>ExamSubmission</c>) and gives its points, once per user and exam; a second call is
+        /// Records a finished online exam on its attempt (<c>ExamAttempt.PointsDate</c>) and gives its points, once per attempt; a second call is
         /// a <c>Duplicate</c>. Only the exam result proxy calls it, with the result it just
         /// fetched from gama-api, so the browser can't skip or fake it. See docs/business/exams-and-content.md.
         /// </summary>
