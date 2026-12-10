@@ -187,7 +187,6 @@ switch either; they still count as "left out" in the content part of the check.
 | Endpoint | Answers |
 |---|---|
 | `boards`, `boards/{id}/levels`, `levels/{id}/subjects`, `subjects/{id}/topics` | The pickers' lists, each item with its `legacyId` (what today's search and forms take); boards, levels and subjects also with their `previousSlugs` (see "Slugs") |
-| `browse?type=&section=&base=` | A search list's next step (since 2026-12-10): a level's subjects (`base` given) or a board's levels, only those with content of `type` (`paper`, `study-materials`, `quizhub`/`exam`, `tutorial`; the sitemap's rows: confirmed papers, published exams, confirmed tutorials), each with its `count`, in the curriculum's order; ids are the search's (`legacyId`). Empty for another type or an unknown board/level. The search page's "Browse by subject/level" links |
 | `filters?section=&base=&lesson=&isPaper=` | The board's panel in order: key, the search `param` it sets, label, style, options with live counts (empty ones left out) |
 | `seo?page=&section=&{values}` | A page's title and description from the board's template, else the default |
 | `seo/paper/{id}` | A past paper's or study material's texts with every value worked out from the model (code, session words, paper and variant, file list), as `useCambridgeSeo` wrote them |
