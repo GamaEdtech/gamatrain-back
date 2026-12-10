@@ -63,7 +63,9 @@ directly (see `docs/business/exams-and-content.md`, "Posts").
 `PaymentService.CreatePaymentAsync` (`PaymentService.cs:68-126`) creates a
 `Payment` row with `Status = Pending` and calls the configured
 `IPaymentGatewayProvider` (resolved by `PaymentGateway` enum — `GamaTrain`
-or `Stripe` — via a factory) to initiate the payment. For the GamaTrain
+or `Stripe` — via a factory) to initiate the payment. (`GooglePlay`, since 2026-12-10, is never a checkout: it is bought in
+the Android app and confirmed by its purchase token, and this endpoint refuses it - see `docs/business/subscriptions.md`,
+"Google Play subscriptions".) For the GamaTrain
 gateway, `CreateAsync` is effectively a no-op stub: users pay directly to a
 known Solana wallet off-band, so there's no server-initiated checkout step.
 

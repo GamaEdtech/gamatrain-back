@@ -44,7 +44,7 @@ namespace GamaEdtech.Application.Service
                 }
 
                 var start = DateTimeOffset.UtcNow;
-                var end = sub.BillingInterval.CalculateEndDate(start);
+                var end = requestDto.ExpirationDate ?? sub.BillingInterval.CalculateEndDate(start);
 
                 // Guarded on Pending -> zero rows affected means this activation already happened (idempotent, e.g. a re-verify race).
                 var affected = await repository.GetManyQueryable(t => t.Id == requestDto.UserSubscriptionId && t.Status == UserSubscriptionStatus.Pending)

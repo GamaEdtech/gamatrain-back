@@ -3,6 +3,9 @@
 ## Inventory
 
 - **140 migrations** (counted 2026-10-08) in `src/Infrastructure/Infrastructure/Migrations/` (one `<Timestamp>_<Name>.cs` + one matching `<Timestamp>_<Name>.Designer.cs` per migration, plus one shared `ApplicationDBContextModelSnapshot.cs`).
+- `20261210124410_WidenExternalSubscriptionId` — widens `UserSubscriptions.ExternalSubscriptionId` from `varchar(200)` to
+  `varchar(500)` (a Google Play purchase token has no documented maximum length) and indexes it (Play purchases are
+  found by token). No data change. See `docs/business/subscriptions.md`, "Google Play subscriptions".
 - `20261209144503_MoveExamSubmissionIntoAttempt` — adds nullable `ExamAttempts.PointsDate` and `TimeSpentSeconds`, copies each `ExamSubmissions` row's
   `CreationDate` and `TimeTakenSeconds` onto its attempt (the submission's `ExamId` is the attempt's id), points the exam
   points' `Transactions` (types 3 and 10) at the attempt instead of the submission row, and drops `ExamSubmissions`. Its

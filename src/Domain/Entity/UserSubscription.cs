@@ -61,13 +61,13 @@ namespace GamaEdtech.Domain.Entity
         public BillingInterval BillingInterval { get; set; }
 
         /// <summary>
-        /// The gateway's own recurring-subscription id (e.g. Stripe's <c>sub_...</c>), captured at activation
+        /// The gateway's own recurring-subscription id (e.g. Stripe's <c>sub_...</c>, Google Play's purchase token), captured at activation
         /// from the completed Checkout Session. <see langword="null"/> for a one-time/GamaTrain subscription,
         /// or a Stripe subscription that hasn't finished activating yet - doubles as the "is this actually
         /// recurring" signal, so a client-facing AutoRenews flag is just <c>ExternalSubscriptionId is not null</c>.
         /// </summary>
         [Column(nameof(ExternalSubscriptionId), DataType.String)]
-        [StringLength(200)]
+        [StringLength(500)]
         public string? ExternalSubscriptionId { get; set; }
 
         /// <summary>
@@ -165,6 +165,8 @@ namespace GamaEdtech.Domain.Entity
             _ = builder.HasOne(t => t.PendingSwitchSubscriptionPlan).WithMany().HasForeignKey(t => t.PendingSwitchSubscriptionPlanId).OnDelete(DeleteBehavior.NoAction);
             _ = builder.HasIndex(t => new { t.UserId, t.Status });
             _ = builder.HasIndex(t => new { t.Status, t.ExpirationDate });
+            // A Google Play purchase is found by its token (the confirm call, later Google's notifications).
+            _ = builder.HasIndex(t => t.ExternalSubscriptionId);
         }
     }
 }

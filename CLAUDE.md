@@ -233,6 +233,13 @@ Non-negotiable build hygiene: `TreatWarningsAsErrors` + full analyzer set is on 
   untouched. Enabling one or changing an enabled one's terms needs the step-up code; the admin endpoint is never delegable.
   See `docs/business/campaigns.md`.
 
+- **A Google Play subscription is granted only from its purchase token as Google reports it, and acknowledged only after.**
+  (Since 2026-12-10.) `GooglePlayPurchaseService` reads the token from Google and takes plan and interval from the
+  `GooglePlay` gateway mapping, never from the client. Google refunds what isn't acknowledged within 3 days, which is how a
+  purchase is turned away: never acknowledge one that wasn't granted (an account with an active subscription from any
+  store, a token another account used). The website checkout must keep refusing `GooglePlay`. Play's revoke refunds the
+  user, so `TerminateSubscriptionAsync` only stops renewals. See `docs/business/subscriptions.md`, "Google Play subscriptions".
+
 - **Every quota refund goes through `SubscriptionQuotaService.RefundQuotaAsync`, and a charge is refunded once.**
   (Since 2026-11-07.) The refund row links the charge it reverses (`SubscriptionQuotaConsumptionLog.RefundOfLogId`,
   filtered unique index) and is inserted before the credit, in one transaction with it. Don't credit `Used` back

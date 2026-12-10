@@ -6045,7 +6045,7 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnName("ExpirationDate");
 
                     b.Property<string>("ExternalSubscriptionId")
-                        .HasMaxLength(200)
+                        .HasMaxLength(500)
                         .HasColumnType("varchar")
                         .HasColumnName("ExternalSubscriptionId");
 
@@ -6092,6 +6092,8 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnName("UserId");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ExternalSubscriptionId");
 
                     b.HasIndex("PendingSwitchSubscriptionPlanId");
 
