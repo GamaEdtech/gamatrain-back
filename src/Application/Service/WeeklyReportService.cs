@@ -420,14 +420,15 @@ namespace GamaEdtech.Application.Service
                 .GetManyQueryable(t => t.Status == 1 && (t.UserId == userId || (coreId != null && t.CoreUserId == coreId))
                     && t.CreationDate >= weekStart && t.CreationDate < weekEnd)
                 .OrderBy(t => t.CreationDate).Take(WeeklyReportRules.MaxExamsShown)
-                .Join(uow.GetRepository<Exam>().GetManyQueryable(), a => a.ExamId, e => e.Id, (a, e) => new { e.Title, a.ResultScore, a.SubmitSeconds, a.CreationDate })
+                .Join(uow.GetRepository<Exam>().GetManyQueryable(), a => a.ExamId, e => e.Id, (a, e) => new { e.Title, a.ResultScore, a.SubmitSeconds, a.TimeSpentSeconds, a.CreationDate })
                 .OrderBy(t => t.CreationDate)
                 .ToListAsync();
             List<WeeklyReportExamDto> exams = [.. examAttempts.Select(t => new WeeklyReportExamDto
             {
                 Title = t.Title,
                 Percent = decimal.TryParse(t.ResultScore, NumberStyles.Number, CultureInfo.InvariantCulture, out var percent) ? percent : null,
-                TimeTakenSeconds = t.SubmitSeconds,
+                // The countdown's time when the submit recorded it, else the wall-clock one.
+                TimeTakenSeconds = t.TimeSpentSeconds ?? t.SubmitSeconds,
             })];
 
             // Reads and listens: different posts per kind (a post read on two days counts once).

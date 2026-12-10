@@ -161,6 +161,16 @@ the draft, its question list, publishing, questions and images, and the question
 caller's own, with the correct option, filtered by board, grade, subject and topic). It uses the code above (`IExamBuilderService`). The
 bots confirm an exam with `PUT admin/exams/{id}/status` (an admin, or a user granted that endpoint).
 
+Since 2026-12-09 (for the website's test maker, which until then still called gama-api's `exams`/`examTests`): an exam
+takes and returns its topics (`topicIds` on a save, old topic ids written through the curriculum keys like an admin edit;
+left out keeps them, empty clears them; `topics` with titles on a read), and a bank question carries its written answer,
+image links and its subject and topic names, which the test maker's question list shows. The caller's exam list (the
+website's "My exams") filters by board, grade and subject and gives each exam's participant count and creation date
+(hidden from the MCP, like its status and owner). The bank takes `mine` (the test maker's "My own tests"). Its "Video
+analysis" filter has no data here and was dropped. The test maker's old "source
+file" (an exam's original PDF) and holding fields (state, area, school, holding level) have no counterpart and were
+dropped from the website.
+
 A change to a question (`PUT questions/{id}`) rewrites all of its fields from the request, except images left out (kept).
 So a client that fixes one thing reads the question first (`GET questions/{id}`, the caller's own) and sends everything else
 back as it came; the batch account's fix scripts do this.
@@ -172,6 +182,14 @@ row, 1 per row; the Word export reads it (whether the options are images is `Fil
 25 characters 4, under 50 2, else 1, a two-choice question by its two options; true/false 4; image options and the open types
 1. gama-api's separate admin override (`PUT examTests/{id}/viewType`) has no counterpart here yet. Before this, a save wrote
 "image options ? 1 : 0" into it; the 40 questions saved here on 2026-11-23 were recomputed with the rule.
+
+**One write for every question save (since 2026-12-09).** The builder (teachers and the MCP import,
+`NativeExamSource.SaveExamTestAsync`) and the admin (`ExamAdminService`) write a question's place, topics, texts, source and
+option layout through the same `ExamQuestionWrites.Apply`, and get new codes from its `NewCodeAsync` (checked against the
+codes in use). Each keeps its own checks and its own way of saving images. Before, each had its own copy and they had drifted:
+the builder cut the source at 250 characters while the column holds 200 (a longer one failed to save), the admin's saves
+never laid out the options (an admin-made question had no layout, an edited one kept the old one), and the admin's new codes
+weren't checked for clashes. A question an admin adds is now also `ltr`, like the builder's.
 
 ## Admin (`ExamAdminService`, step 4)
 

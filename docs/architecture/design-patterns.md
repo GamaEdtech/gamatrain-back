@@ -207,6 +207,15 @@ Treat changes to `Core/Common` as high-leverage/high-risk: a large fraction of r
 auth, model binding, paging) is defined there, and only this team maintains it (it is not a published
 NuGet package with its own test suite).
 
+### New ids for tables copied from gama-api
+
+The tables copied from gama-api (exam questions, exams, attempts, answer sheets, tutorials, past papers, topic matches)
+keep gama-api's ids, so they don't generate ids: a new row takes the next id after the highest one. Use `NewIds`
+(`src/Application/Service/NewIds.cs`): `NewIds.SaveAsync` saves a row in its own unit of work and tries the next id when
+another add took it meanwhile; `NewIds.NextAsync<T>` gives the id alone, for a save that has to stay in a unit of work of
+its own (the answer sheet's, which also checks the attempt's concurrency token). Until 2026-12-09 each service had its own
+copy of this loop.
+
 ## 7. Feature checklist (mirroring existing conventions)
 
 When adding a new feature end to end:

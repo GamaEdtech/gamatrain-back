@@ -56,11 +56,12 @@ namespace GamaEdtech.Domain.Entity.Curriculum
         [Column(nameof(PriceMultiplier), DataType.Decimal)]
         public decimal? PriceMultiplier { get; set; }
 
-        /// <summary>The base price of a file of this type, before pages, referee score and multipliers (0 is free); null
-        /// uses the file's format's base price (<c>PastPaperFilePrices</c>), as before 2026-11-29. See
-        /// docs/business/past-papers.md, "Prices".</summary>
+        /// <summary>The base price of a file of this type, before pages, referee score and multipliers (0 is free). Required
+        /// since 2026-12-09; before, an empty one used the file's format's from gama-api's old list (<c>PastPaperFilePrices</c>,
+        /// dropped). See docs/business/past-papers.md, "Prices".</summary>
         [Column(nameof(BasePrice), DataType.Int)]
-        public int? BasePrice { get; set; }
+        [Required]
+        public int BasePrice { get; set; }
 
         public void Configure([NotNull] EntityTypeBuilder<CurriculumDocumentType> builder)
         {

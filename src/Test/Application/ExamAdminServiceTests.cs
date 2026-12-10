@@ -154,6 +154,24 @@ namespace GamaEdtech.Test.Application
         }
 
         [Fact]
+        public async Task AnAdminsSaveLaysOutTheOptionsCutsTheSourceAndGivesAFreeCode()
+        {
+            var service = Service();
+            var question = Question();
+            question.Resource = new string('s', 230);
+
+            var id = (await service.CreateQuestionAsync(56, question)).Data;
+            var saved = await context.Set<ExamQuestion>().AsNoTracking().SingleAsync(t => t.Id == id);
+            Assert.Equal((200, (byte?)4, "ltr"), (saved.Resource!.Length, saved.AnswerViewType, saved.Direction));
+            Assert.Equal(1, await context.Set<ExamQuestion>().CountAsync(t => t.Code == saved.Code));
+
+            // Long options take a row each, also on an edit (the admin's save didn't lay them out before 2026-12-09).
+            question.AnswerA = new string('a', 60);
+            Assert.True((await service.UpdateQuestionAsync(id, question)).Data);
+            Assert.Equal((byte?)1, (await context.Set<ExamQuestion>().AsNoTracking().SingleAsync(t => t.Id == id)).AnswerViewType);
+        }
+
+        [Fact]
         public async Task AQuestionsSeparateImagesAreReplacedAndRemoved()
         {
             EditorImageServiceTests.StorageFake storage = new();

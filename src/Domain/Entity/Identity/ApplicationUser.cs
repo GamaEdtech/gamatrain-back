@@ -187,8 +187,13 @@ namespace GamaEdtech.Domain.Entity.Identity
         [StringLength(50)]
         public string? WalletId { get; set; }
 
+        /// <summary>
+        /// Private unless the user changes it. The column is NOT NULL, and its database default is never used: EF writes the
+        /// converted value, so a new user that left this unset was saved as NULL and the insert failed (every new Google sign-in
+        /// from 2026-11-18 to the fix).
+        /// </summary>
         [Column(nameof(ProfileVisibility), DataType.Byte)]
-        public ProfileVisibility ProfileVisibility { get; set; }
+        public ProfileVisibility ProfileVisibility { get; set; } = ProfileVisibility.Private;
 
         [Column(nameof(ProfileView), DataType.Long)]
         public long ProfileView { get; set; }

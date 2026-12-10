@@ -690,7 +690,7 @@ namespace GamaEdtech.Application.Service
         // ---- What every answer needs: lookup items, owners, prices ----
 
         private sealed record Context(IReadOnlyDictionary<long, LookupItem> Items, IReadOnlyDictionary<long, OwnerInfo> Owners,
-            IReadOnlyDictionary<string, int> BasePrices, PastPaperTypePrices TypePrices, IReadOnlyDictionary<long, CurriculumLegacyIds.Place> Places,
+            PastPaperTypePrices TypePrices, IReadOnlyDictionary<long, CurriculumLegacyIds.Place> Places,
             IReadOnlyDictionary<int, int> FileTypes)
         {
             /// <summary>The paper's place as the API prints it (old ids), from its curriculum keys.</summary>
@@ -723,9 +723,7 @@ namespace GamaEdtech.Application.Service
                 .Select(t => new { t.Id, t.FirstName, t.LastName, t.Gender, t.AvatarId, t.Handle })
                 .ToDictionaryAsync(t => t.Id, t => new OwnerInfo(t.FirstName, t.LastName, t.Gender, t.AvatarId, t.Handle));
 
-            var prices = await uow.GetRepository<PastPaperFilePrice>().GetManyQueryable(t => t.CoreType == 1).OrderBy(t => t.Id)
-                .Select(t => new { t.Extensions, t.BasePrice }).ToListAsync();
-            return new(items, owners, PastPaperPricing.BasePrices(prices.Select(t => (t.Extensions, t.BasePrice))), await PastPaperTypePrices.LoadAsync(uow), places, fileTypes);
+            return new(items, owners, await PastPaperTypePrices.LoadAsync(uow), places, fileTypes);
         }
 
         private static async Task<Dictionary<long, string>> TitlesAsync(IUnitOfWork uow, IReadOnlyCollection<long> ids)
@@ -1040,7 +1038,7 @@ namespace GamaEdtech.Application.Service
                 // Pages as PastPaperTypePrices.Pages says; each file by its document type's multiplier (and a question paper or
                 // mark scheme by the paper's too).
                 var pages = PastPaperTypePrices.Pages(file.Kind, file.PageCount, file.Length, questionPages);
-                var price = context.TypePrices.Price(context.BasePrices, file.Kind, context.FileType(file), Extension(file.Path), pages,
+                var price = context.TypePrices.Price(file.Kind, context.FileType(file), Extension(file.Path), pages,
                     paper.RefereeScore, paper.PriceMultiplier);
                 files.Add(new JsonObject
                 {

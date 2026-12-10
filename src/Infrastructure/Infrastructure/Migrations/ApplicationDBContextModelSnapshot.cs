@@ -1165,7 +1165,7 @@ namespace GamaEdtech.Infrastructure.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<int?>("BasePrice")
+                    b.Property<int>("BasePrice")
                         .HasColumnType("int")
                         .HasColumnName("BasePrice");
 
@@ -2218,6 +2218,11 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("ExamId");
 
+                    b.Property<DateTimeOffset?>("PointsDate")
+                        .IsConcurrencyToken()
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("PointsDate");
+
                     b.Property<string>("ResultScore")
                         .HasMaxLength(4)
                         .HasColumnType("varchar")
@@ -2243,6 +2248,10 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("SyncDate")
                         .HasColumnType("datetimeoffset")
                         .HasColumnName("SyncDate");
+
+                    b.Property<int?>("TimeSpentSeconds")
+                        .HasColumnType("int")
+                        .HasColumnName("TimeSpentSeconds");
 
                     b.Property<bool>("Transfer")
                         .HasColumnType("bit")
@@ -2540,63 +2549,6 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.HasIndex("UserId", "SentDate");
 
                     b.ToTable("ExamReviewReminders");
-                });
-
-            modelBuilder.Entity("GamaEdtech.Domain.Entity.ExamSubmission", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint")
-                        .HasColumnName("Id");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<DateTimeOffset>("CreationDate")
-                        .HasColumnType("datetimeoffset")
-                        .HasColumnName("CreationDate");
-
-                    b.Property<long>("ExamId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("ExamId");
-
-                    b.Property<string>("ExamTitle")
-                        .HasMaxLength(500)
-                        .HasColumnType("nvarchar")
-                        .HasColumnName("ExamTitle");
-
-                    b.Property<int>("Invalid")
-                        .HasColumnType("int")
-                        .HasColumnName("Invalid");
-
-                    b.Property<int>("NoAnswer")
-                        .HasColumnType("int")
-                        .HasColumnName("NoAnswer");
-
-                    b.Property<decimal?>("Percent")
-                        .HasPrecision(6, 2)
-                        .HasColumnType("numeric")
-                        .HasColumnName("Percent");
-
-                    b.Property<int?>("TimeTakenSeconds")
-                        .HasColumnType("int")
-                        .HasColumnName("TimeTakenSeconds");
-
-                    b.Property<long>("UserId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("UserId");
-
-                    b.Property<int>("Valid")
-                        .HasColumnType("int")
-                        .HasColumnName("Valid");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("UserId", "CreationDate");
-
-                    b.HasIndex("UserId", "ExamId")
-                        .IsUnique();
-
-                    b.ToTable("ExamSubmissions");
                 });
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.Experience", b =>
@@ -3719,39 +3671,6 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasFilter("[Kind] <> 4");
 
                     b.ToTable("PastPaperFiles");
-                });
-
-            modelBuilder.Entity("GamaEdtech.Domain.Entity.PastPaperFilePrice", b =>
-                {
-                    b.Property<long>("Id")
-                        .HasColumnType("bigint")
-                        .HasColumnName("Id");
-
-                    b.Property<int>("BasePrice")
-                        .HasColumnType("int")
-                        .HasColumnName("BasePrice");
-
-                    b.Property<int>("CorePaperTypeId")
-                        .HasColumnType("int")
-                        .HasColumnName("CorePaperTypeId");
-
-                    b.Property<byte>("CoreType")
-                        .HasColumnType("tinyint")
-                        .HasColumnName("CoreType");
-
-                    b.Property<string>("Extensions")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("varchar")
-                        .HasColumnName("Extensions");
-
-                    b.Property<DateTimeOffset>("SyncDate")
-                        .HasColumnType("datetimeoffset")
-                        .HasColumnName("SyncDate");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("PastPaperFilePrices");
                 });
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.PastPaperPendingFile", b =>
@@ -6763,17 +6682,6 @@ namespace GamaEdtech.Infrastructure.Migrations
                 });
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.ExamReviewReminder", b =>
-                {
-                    b.HasOne("GamaEdtech.Domain.Entity.Identity.ApplicationUser", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("User");
-                });
-
-            modelBuilder.Entity("GamaEdtech.Domain.Entity.ExamSubmission", b =>
                 {
                     b.HasOne("GamaEdtech.Domain.Entity.Identity.ApplicationUser", "User")
                         .WithMany()

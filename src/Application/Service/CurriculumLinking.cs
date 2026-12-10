@@ -223,6 +223,29 @@ namespace GamaEdtech.Application.Service
         /// one it names doesn't exist (or a course is asked for: there are none), so nothing matches.</summary>
         internal sealed record Place(int? Board, int? Level, int? Syllabus, bool None);
 
+        /// <summary>Content on the place's own keys: its board, level and syllabus, each when the filter names it; nothing when
+        /// <see cref="Place.None"/>.</summary>
+        internal static IQueryable<T> InPlace<T>(IQueryable<T> query, Place place)
+            where T : class, ICurriculumPlaced
+        {
+            if (place.None)
+            {
+                return query.Where(t => false);
+            }
+
+            if (place.Board is int board)
+            {
+                query = query.Where(t => t.CurriculumBoardId == board);
+            }
+
+            if (place.Level is int level)
+            {
+                query = query.Where(t => t.CurriculumQualificationId == level);
+            }
+
+            return place.Syllabus is int syllabus ? query.Where(t => t.CurriculumSyllabusId == syllabus) : query;
+        }
+
         /// <summary>The old ids of a place filter (the API's <c>section</c>, <c>base</c>, <c>lesson</c>, <c>course</c>) as
         /// curriculum rows; the API edge's translation, so content is filtered on its curriculum keys.</summary>
         internal static async Task<Place> PlaceAsync(IUnitOfWork uow, long? section, long? grade, long? lesson, long? course)

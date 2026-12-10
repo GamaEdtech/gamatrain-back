@@ -36,5 +36,8 @@ namespace GamaEdtech.Data.Dto.ExamImport
 
         /// <summary>The past paper to link the exam to (gama-api links it when the draft is created).</summary>
         public long? PastPaperId { get; set; }
+
+        /// <summary>The exam's topics (old topic ids), in order: null keeps them, empty clears them.</summary>
+        public IReadOnlyList<int>? TopicIds { get; set; }
     }
 }

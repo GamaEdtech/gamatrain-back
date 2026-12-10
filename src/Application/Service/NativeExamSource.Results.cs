@@ -7,7 +7,6 @@ namespace GamaEdtech.Application.Service
 
     using GamaEdtech.Common.Core;
     using GamaEdtech.Common.Data;
-    using GamaEdtech.Common.DataAccess.UnitOfWork;
     using GamaEdtech.Data.Dto.Exam;
     using GamaEdtech.Data.Dto.Game;
     using GamaEdtech.Data.Dto.Provider.Core;
@@ -27,7 +26,6 @@ namespace GamaEdtech.Application.Service
     /// </summary>
     public sealed partial class NativeExamSource
     {
-        private const int SaveAttempts = 3;
         private const int DefaultResultsPerPage = 20;
         private const int MaxParticipantsPerPage = 100;
 
@@ -74,7 +72,7 @@ namespace GamaEdtech.Application.Service
                         CreationDate = now,
                         SyncDate = now,
                     };
-                    attempt.Id = await SaveNewAsync(attempt, uow => uow.GetRepository<ExamAttempt>());
+                    attempt.Id = await NewIds.SaveAsync(UnitOfWorkProvider.Value, Logger.Value, attempt);
                 }
 
                 // gama-api's time left: the exam's minutes since the attempt began, and no later than the exam's end.
@@ -195,7 +193,7 @@ namespace GamaEdtech.Application.Service
                 var tries = 1;
                 while (true)
                 {
-                    sheetRow.Id = (await sheets.GetManyQueryable(t => true).MaxAsync(t => (long?)t.Id) ?? 0) + 1;
+                    sheetRow.Id = await NewIds.NextAsync<ExamAnswerSheet>(uow);
                     sheets.Add(sheetRow);
                     try
                     {
@@ -206,7 +204,7 @@ namespace GamaEdtech.Application.Service
                     {
                         return new(OperationResult.Failed) { Data = startId, Errors = [new() { Message = "alreadyParticipated", Reference = "alreadyParticipated" }] };
                     }
-                    catch (DbUpdateException exc) when (tries < SaveAttempts)
+                    catch (DbUpdateException exc) when (tries < NewIds.SaveAttempts)
                     {
                         Logger.Value.LogWarning(exc, "ExamAnswerSheet id {Id} was taken meanwhile; trying the next one", sheetRow.Id);
                         sheets.Remove(sheetRow);
@@ -722,30 +720,6 @@ namespace GamaEdtech.Application.Service
             data["true_answer"] = Invariant(question.TrueAnswer);
             data["user_answer"] = given is >= 1 and <= 4 ? Invariant(given) : null;
             return data;
-        }
-
-        /// <summary>Saves a new row under the next id after the highest one (gama-api's ids are kept), again if taken meanwhile.</summary>
-        private async Task<long> SaveNewAsync<T>(T row, Func<IUnitOfWork, Common.DataAccess.Repositories.IRepository<T, long>> repositoryOf)
-            where T : class, Common.DataAccess.Entities.IEntity<T, long>
-        {
-            var attempt = 1;
-            while (true)
-            {
-                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
-                var repository = repositoryOf(uow);
-                row.Id = (await repository.GetManyQueryable(t => true).MaxAsync(t => (long?)t.Id) ?? 0) + 1;
-                repository.Add(row);
-                try
-                {
-                    _ = await uow.SaveChangesAsync();
-                    return row.Id;
-                }
-                catch (DbUpdateException exc) when (attempt < SaveAttempts)
-                {
-                    Logger.Value.LogWarning(exc, "{Type} id {Id} was taken meanwhile; trying the next one", typeof(T).Name, row.Id);
-                    attempt++;
-                }
-            }
         }
 
         private static string? Sex(GenderType? gender) => gender switch

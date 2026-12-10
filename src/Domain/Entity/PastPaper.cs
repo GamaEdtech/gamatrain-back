@@ -21,7 +21,7 @@ namespace GamaEdtech.Domain.Entity
     /// See <c>docs/business/past-papers.md</c>.
     /// </summary>
     [Table(nameof(PastPaper))]
-    public class PastPaper : IEntity<PastPaper, long>
+    public class PastPaper : IEntity<PastPaper, long>, Curriculum.ICurriculumPlaced
     {
         [System.ComponentModel.DataAnnotations.Key]
         [Column(nameof(Id), DataType.Long)]

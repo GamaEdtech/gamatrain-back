@@ -9,7 +9,6 @@ namespace GamaEdtech.Application.Service
     using GamaEdtech.Common.Core;
     using GamaEdtech.Common.Data;
     using GamaEdtech.Common.DataAccess.UnitOfWork;
-    using GamaEdtech.Common.Security;
     using GamaEdtech.Data.Dto.ExamBuilder;
     using GamaEdtech.Data.Dto.ExamImport;
     using GamaEdtech.Domain.Entity;
@@ -114,6 +113,10 @@ namespace GamaEdtech.Application.Service
                 {
                     query = query.Where(t => statuses.Contains(t.Status));
                 }
+
+                // The filters' old ids as curriculum rows; one the curriculum doesn't know matches nothing.
+                var place = await CurriculumLinking.PlaceAsync(uow, requestDto.BoardId, requestDto.GradeId, requestDto.SubjectId, null);
+                query = CurriculumLinking.InPlace(query, place);
 
                 var size = Math.Clamp(requestDto.PageSize, 1, MaxPerPage);
                 var total = await query.CountAsync();
@@ -291,7 +294,7 @@ namespace GamaEdtech.Application.Service
                     {
                         CoreOwnerId = coreId ?? 0,
                         OwnerUserId = requestDto.UserId,
-                        Code = await NewCodeAsync(uow.GetRepository<ExamQuestion>().GetManyQueryable(t => true).Select(t => t.Code)),
+                        Code = await ExamQuestionWrites.NewCodeAsync(uow.GetRepository<ExamQuestion>().GetManyQueryable(t => true).Select(t => t.Code)),
                         Direction = "ltr",
 
                         // Waiting: an admin confirming the exam publishes it (docs/business/exams-migration.md).
@@ -300,21 +303,9 @@ namespace GamaEdtech.Application.Service
                     };
                 }
 
-                // The place and topic as old ids (courses are gone); the save turns them into the question's curriculum keys.
-                question.PlaceInput = new(Positive(requestDto.BoardId), Positive(requestDto.GradeId), requestDto.SubjectId);
-                question.TopicsInput = new(requestDto.TopicId is > 0 ? requestDto.TopicId.Value.ToString(CultureInfo.InvariantCulture) : null);
-                question.Level = requestDto.Level is > 0 and <= byte.MaxValue ? (byte)requestDto.Level : null;
-                question.Type = type;
-                question.Question = requestDto.QuestionHtml.SanitizeHtml();
-                question.AnswerFull = requestDto.AnswerHtml.SanitizeHtml();
-                question.Resource = Cut(requestDto.Resource?.Trim(), 250);
-                question.TrueAnswer = requestDto.CorrectOption is >= 1 and <= 4 ? (byte)requestDto.CorrectOption : null;
-                string?[] options = [.. Enumerable.Range(0, 4).Select(i => i < requestDto.OptionsHtml.Count ? requestDto.OptionsHtml[i].SanitizeHtml() : null)];
-                (question.AnswerA, question.AnswerB, question.AnswerC, question.AnswerD) = (options[0], options[1], options[2], options[3]);
-
-                // The options' layout (4 in one row, 2 per row, 1 per row), worked out from the question on every save as gama-api
-                // does; whether the options are images is FileA. (Until 2026-11-23 this wrote "image options ? 1 : 0".)
-                question.AnswerViewType = ExamQuestionLayout.For(type, requestDto.ImageOptions, options);
+                ExamQuestionWrites.Apply(question, new(requestDto.BoardId, requestDto.GradeId, requestDto.SubjectId,
+                    requestDto.TopicId is > 0 ? [requestDto.TopicId.Value] : [], requestDto.Level, type, requestDto.QuestionHtml, requestDto.OptionsHtml,
+                    requestDto.CorrectOption, requestDto.AnswerHtml, requestDto.Resource, requestDto.ImageOptions));
 
                 // An image left out keeps the question's image.
                 question.QuestionFile = requestDto.QuestionFile ?? question.QuestionFile;
@@ -333,7 +324,7 @@ namespace GamaEdtech.Application.Service
                     return new(OperationResult.Succeeded) { Data = existing };
                 }
 
-                return new(OperationResult.Succeeded) { Data = await SaveNewAsync(question, t => t.GetRepository<ExamQuestion>()) };
+                return new(OperationResult.Succeeded) { Data = await NewIds.SaveAsync(UnitOfWorkProvider.Value, Logger.Value, question) };
             }
             catch (Exception exc)
             {
@@ -414,7 +405,7 @@ namespace GamaEdtech.Application.Service
                         UserType = user?.Group is > 0 and <= byte.MaxValue ? (byte)user.Group : null,
                         Type = OnlineExamType,
                         Status = DraftStatus,
-                        Code = await NewCodeAsync(uow.GetRepository<Exam>().GetManyQueryable(t => true).Select(t => t.Code)),
+                        Code = await ExamQuestionWrites.NewCodeAsync(uow.GetRepository<Exam>().GetManyQueryable(t => true).Select(t => t.Code)),
                         QuestionIds = string.Empty,
                         CreationDate = now,
                     };
@@ -430,6 +421,13 @@ namespace GamaEdtech.Application.Service
                 exam.EduYear = requestDto.Year is > 0 ? requestDto.Year : null;
                 exam.EduMonth = requestDto.SessionMonth is > 0 and <= 12 ? (byte)requestDto.SessionMonth : null;
                 exam.Metadata = WithPaper(exam.Metadata, requestDto.PastPaperId);
+                if (requestDto.TopicIds is { } topicIds)
+                {
+                    // Written with the save, as old topic ids (none clears them).
+                    var ids = topicIds.Where(t => t > 0).Distinct().Select(t => t.ToString(CultureInfo.InvariantCulture)).ToList();
+                    exam.TopicsInput = new(ids.Count > 0 ? string.Join('+', ids) : null);
+                }
+
                 exam.LastModifyDate = now;
                 exam.SyncDate = now;
 
@@ -441,7 +439,7 @@ namespace GamaEdtech.Application.Service
                 }
                 else
                 {
-                    examId = await SaveNewAsync(exam, t => t.GetRepository<Exam>());
+                    examId = await NewIds.SaveAsync(UnitOfWorkProvider.Value, Logger.Value, exam);
                 }
 
                 if (requestDto.PastPaperId is long paperId and > 0)
@@ -559,24 +557,12 @@ namespace GamaEdtech.Application.Service
 
                 // Published questions, and the caller's own whatever their status.
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
-                var query = uow.GetRepository<ExamQuestion>().GetManyQueryable(t => t.Status == 1 || t.OwnerUserId == requestDto.UserId);
+                var query = requestDto.Mine
+                    ? uow.GetRepository<ExamQuestion>().GetManyQueryable(t => t.OwnerUserId == requestDto.UserId)
+                    : uow.GetRepository<ExamQuestion>().GetManyQueryable(t => t.Status == 1 || t.OwnerUserId == requestDto.UserId);
                 // The filters' old ids as curriculum rows; one the curriculum doesn't know matches nothing.
                 var place = await CurriculumLinking.PlaceAsync(uow, requestDto.BoardId, requestDto.GradeId, requestDto.SubjectId, null);
-                query = place.None ? query.Where(t => false) : query;
-                if (place.Board is int board)
-                {
-                    query = query.Where(t => t.CurriculumBoardId == board);
-                }
-
-                if (place.Level is int grade)
-                {
-                    query = query.Where(t => t.CurriculumQualificationId == grade);
-                }
-
-                if (place.Syllabus is int subject)
-                {
-                    query = query.Where(t => t.CurriculumSyllabusId == subject);
-                }
+                query = CurriculumLinking.InPlace(query, place);
 
                 if (requestDto.TopicId is int topic)
                 {
@@ -589,6 +575,9 @@ namespace GamaEdtech.Application.Service
                 var total = await query.CountAsync();
                 var questions = await query.OrderByDescending(t => t.Id).Skip((Math.Max(requestDto.Page, 1) - 1) * size).Take(size).ToListAsync();
                 var topicFields = await CurriculumLegacyIds.TopicsAsync(uow, CurriculumContentKind.ExamQuestion, questions.Select(t => t.Id));
+                var places = await CurriculumLegacyIds.QuestionsAsync(uow, questions);
+                var names = await CurriculumLookup.LoadAsync(uow, places.Values.Select(t => t.Subject).OfType<int>().Concat(topicFields.Values.SelectMany(TopicIds)));
+                string? Name(int? id) => id is int key && names.TryGetValue(key, out var item) ? item.Title?.Trim() : null;
                 return new(OperationResult.Succeeded)
                 {
                     Data = new()
@@ -602,8 +591,14 @@ namespace GamaEdtech.Application.Service
                             QuestionHtml = t.Question,
                             OptionsHtml = [t.AnswerA, t.AnswerB, t.AnswerC, t.AnswerD],
                             CorrectOption = t.TrueAnswer,
+                            AnswerHtml = t.AnswerFull,
+                            QuestionImage = ImageUri(t.QuestionFile),
+                            OptionImages = [ImageUri(t.FileA), ImageUri(t.FileB), ImageUri(t.FileC), ImageUri(t.FileD)],
+                            AnswerImage = ImageUri(t.AnswerFullFile),
                             Level = t.Level,
                             Topics = topicFields.GetValueOrDefault(t.Id),
+                            Subject = Name(places.GetValueOrDefault(t.Id)?.Subject),
+                            TopicTitles = [.. TopicIds(topicFields.GetValueOrDefault(t.Id)).Select(id => Name(id)).OfType<string>()],
                             Owner = t.OwnerUserId == requestDto.UserId,
                             Status = t.Status,
                         })],
@@ -645,29 +640,31 @@ namespace GamaEdtech.Application.Service
                 NegativeMarking = exam.ScoreType == 2,
                 PastPaperId = PaperOf(exam.Metadata),
                 QuestionIds = [.. ContentFields.QuestionIdsOf(exam.QuestionIds)],
+                Topics = [.. TopicIds(place.Topics).Select(t => new ExamImportOptionDto { Id = t, Title = Title(t) })],
                 Owner = exam.OwnerUserId == userId,
+                ParticipantCount = exam.ParticipantCount,
+                CreationDate = exam.CreationDate,
                 Status = exam.Status,
             };
         }
 
-        private ExamImportDraftQuestionDto DraftQuestion(ExamQuestion question, long userId)
+        /// <summary>A stored question image's link, or null.</summary>
+        private Uri? ImageUri(string? file) => ImageUrl(file) is { } url && Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri : null;
+
+        private ExamImportDraftQuestionDto DraftQuestion(ExamQuestion question, long userId) => new()
         {
-            Uri? Image(string? file) => ImageUrl(file) is { } url && Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri : null;
-            return new()
-            {
-                Id = question.Id,
-                Type = ExamQuestionText.TypeTitle(question.Type),
-                Html = question.Question,
-                Image = Image(question.QuestionFile),
-                Options = [question.AnswerA, question.AnswerB, question.AnswerC, question.AnswerD],
-                OptionImages = [Image(question.FileA), Image(question.FileB), Image(question.FileC), Image(question.FileD)],
-                Correct = question.TrueAnswer ?? 0,
-                AnswerHtml = question.AnswerFull,
-                AnswerImage = Image(question.AnswerFullFile),
-                Owner = question.OwnerUserId == userId,
-                Pending = question.Status == 0,
-            };
-        }
+            Id = question.Id,
+            Type = ExamQuestionText.TypeTitle(question.Type),
+            Html = question.Question,
+            Image = ImageUri(question.QuestionFile),
+            Options = [question.AnswerA, question.AnswerB, question.AnswerC, question.AnswerD],
+            OptionImages = [ImageUri(question.FileA), ImageUri(question.FileB), ImageUri(question.FileC), ImageUri(question.FileD)],
+            Correct = question.TrueAnswer ?? 0,
+            AnswerHtml = question.AnswerFull,
+            AnswerImage = ImageUri(question.AnswerFullFile),
+            Owner = question.OwnerUserId == userId,
+            Pending = question.Status == 0,
+        };
 
         /// <summary>Adds the exam to the paper's exams (gama-api's <c>tests.exam_id</c>, a JSON list), once.</summary>
         private async Task LinkPaperAsync(long paperId, long examId)
@@ -746,25 +743,6 @@ namespace GamaEdtech.Application.Service
         }
 
         /// <summary>gama-api's short public code (6 letters and digits), one no row has.</summary>
-        private static async Task<string> NewCodeAsync(IQueryable<string?> codes)
-        {
-            const string alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-            while (true)
-            {
-                var code = string.Create(6, alphabet, (span, letters) =>
-                {
-                    for (var i = 0; i < span.Length; i++)
-                    {
-                        span[i] = letters[System.Security.Cryptography.RandomNumberGenerator.GetInt32(letters.Length)];
-                    }
-                });
-                if (!await codes.AnyAsync(t => t == code))
-                {
-                    return code;
-                }
-            }
-        }
-
         /// <summary>gama-api's title rules: no slash, single spaces, at most 200 characters.</summary>
         private static string SafeTitle(string? title)
         {
@@ -772,7 +750,6 @@ namespace GamaEdtech.Application.Service
             return safe.Length > MaxTitleLength ? safe[..MaxTitleLength] : safe;
         }
 
-        private static string? Cut(string? value, int length) => string.IsNullOrEmpty(value) ? null : value[..Math.Min(length, value.Length)];
 
         private static int? Positive(int? value) => value is > 0 ? value : null;
 

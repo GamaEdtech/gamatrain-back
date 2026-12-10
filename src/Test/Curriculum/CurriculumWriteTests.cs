@@ -140,14 +140,17 @@ namespace GamaEdtech.Test.Curriculum
         {
             var admin = Admin();
             var insert = context.Set<CurriculumDocumentType>().Single(t => t.LegacyId == 6351);
-            Assert.True((await admin.SaveDocumentTypeAsync(new() { Id = insert.Id, Code = insert.Code, Name = "Insert", ListOrder = 1, PriceMultiplier = 0.25m })).Data > 0);
-            var audio = (await admin.SaveDocumentTypeAsync(new() { Code = "audio", Name = "Audio", ListOrder = 5, PriceMultiplier = 0.6m })).Data;
+            Assert.True((await admin.SaveDocumentTypeAsync(new() { Id = insert.Id, Code = insert.Code, Name = "Insert", ListOrder = 1, PriceMultiplier = 0.25m, BasePrice = 50 })).Data > 0);
+            var audio = (await admin.SaveDocumentTypeAsync(new() { Code = "audio", Name = "Audio", ListOrder = 5, PriceMultiplier = 0.6m, BasePrice = 30 })).Data;
             context.ChangeTracker.Clear();
             Assert.Equal(0.25m, context.Set<CurriculumDocumentType>().Single(t => t.Id == insert.Id).PriceMultiplier);
             var audioRow = context.Set<CurriculumDocumentType>().Single(t => t.Id == audio);
             Assert.Equal(0.6m, audioRow.PriceMultiplier);
             _ = Assert.NotNull(audioRow.LegacyId);
-            Assert.False((await admin.SaveDocumentTypeAsync(new() { Code = "video", Name = "Video", PriceMultiplier = 11 })).Data > 0);
+            Assert.False((await admin.SaveDocumentTypeAsync(new() { Code = "video", Name = "Video", PriceMultiplier = 11, BasePrice = 30 })).Data > 0);
+
+            // Every type has a base price: there is no format price to fall back on since 2026-12-09.
+            Assert.False((await admin.SaveDocumentTypeAsync(new() { Code = "video", Name = "Video" })).Data > 0);
         }
 
         [Fact]
@@ -174,28 +177,26 @@ namespace GamaEdtech.Test.Curriculum
         }
 
         [Fact]
-        public async Task AFileStartsFromItsDocumentTypesBasePriceElseItsFormats()
+        public async Task AFileStartsFromItsDocumentTypesBasePrice()
         {
             var uow = serviceProvider.GetRequiredService<IUnitOfWorkProvider>().CreateUnitOfWork();
-            Dictionary<string, int> formats = new(StringComparer.Ordinal) { ["pdf"] = 50, ["docx"] = 100 };
 
-            // No base price yet: the format's, as before (50 * sqrt(4) * 2 / 10 = 20; the Word file 40).
-            var prices = await PastPaperTypePrices.LoadAsync(uow);
-            Assert.Equal((20, 40), (prices.Price(formats, PastPaperFileKind.Question, null, "pdf", 4, 4, 1), prices.Price(formats, PastPaperFileKind.QuestionWord, null, "docx", 4, 4, 1)));
-
-            // The Word file is its own type, and with base prices a file's format no longer matters.
+            // The Word file is its own type, and a file's format doesn't matter: each type has its base price.
             Assert.Contains(context.Set<CurriculumDocumentType>(), t => t.Code == "qpw");
-            foreach (var row in context.Set<CurriculumDocumentType>().Where(t => t.Code == "qp" || t.Code == "qpw"))
+            foreach (var row in context.Set<CurriculumDocumentType>().Where(t => t.Code == "qp" || t.Code == "qpw" || t.LegacyId == 6351))
             {
-                row.BasePrice = row.Code == "qp" ? 80 : 150;
+                row.BasePrice = row.Code switch { "qp" => 80, "qpw" => 150, _ => 50 };
             }
 
             _ = await context.SaveChangesAsync();
-            prices = await PastPaperTypePrices.LoadAsync(uow);
-            // An extra file type with no multiplier of its own is priced at 1, by its format (the old lookup item's metadata is
-            // no longer read).
-            Assert.Equal((30, 60, 20), (prices.Price(formats, PastPaperFileKind.Question, null, "pdf", 4, 4, 1), prices.Price(formats, PastPaperFileKind.QuestionWord, null, "docx", 4, 4, 1),
-                prices.Price(formats, PastPaperFileKind.Extra, 6351, "pdf", 4, 4, 1)));
+            var prices = await PastPaperTypePrices.LoadAsync(uow);
+
+            // 80 * sqrt(4) * 2 / 10 = 32 → 30; an extra file type with no multiplier of its own is priced at 1.
+            Assert.Equal((30, 60, 20), (prices.Price(PastPaperFileKind.Question, null, "pdf", 4, 4, 1), prices.Price(PastPaperFileKind.QuestionWord, null, "docx", 4, 4, 1),
+                prices.Price(PastPaperFileKind.Extra, 6351, "pdf", 4, 4, 1)));
+
+            // A file of no known type is free (until 2026-12-09 it took its format's price from gama-api's old list).
+            Assert.Equal(0, prices.Price(PastPaperFileKind.Extra, 999_999, "pdf", 4, 4, 1));
         }
 
         private CurriculumAdminService Admin() => new(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>),

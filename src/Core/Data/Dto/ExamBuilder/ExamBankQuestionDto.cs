@@ -19,8 +19,24 @@ namespace GamaEdtech.Data.Dto.ExamBuilder
 
         public int? Level { get; set; }
 
+        /// <summary>The written answer (an open question's, or the worked answer of a choice question).</summary>
+        public string? AnswerHtml { get; set; }
+
+        public Uri? QuestionImage { get; set; }
+
+        /// <summary>The options' images A to D (null where an option has none).</summary>
+        public IReadOnlyList<Uri?> OptionImages { get; set; } = [];
+
+        public Uri? AnswerImage { get; set; }
+
         /// <summary>Its topics, gama-api's "id+id".</summary>
         public string? Topics { get; set; }
+
+        /// <summary>Its subject's name.</summary>
+        public string? Subject { get; set; }
+
+        /// <summary>Its topics' names, in order.</summary>
+        public IReadOnlyList<string> TopicTitles { get; set; } = [];
 
         /// <summary>Whether the caller wrote it.</summary>
         public bool Owner { get; set; }

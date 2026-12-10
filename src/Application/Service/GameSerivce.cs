@@ -4,8 +4,6 @@ namespace GamaEdtech.Application.Service
     using System.Security.Cryptography;
     using System.Threading.Tasks;
 
-    using EntityFramework.Exceptions.Common;
-
     using GamaEdtech.Application.Interface;
     using GamaEdtech.Common.Caching;
     using GamaEdtech.Common.Core;
@@ -22,6 +20,7 @@ namespace GamaEdtech.Application.Service
     using GamaEdtech.Infrastructure.Interface;
 
     using Microsoft.AspNetCore.Http;
+    using Microsoft.EntityFrameworkCore;
     using Microsoft.Extensions.Localization;
     using Microsoft.Extensions.Logging;
 
@@ -34,7 +33,6 @@ namespace GamaEdtech.Application.Service
         : LocalizableServiceBase<GameService>(unitOfWorkProvider, httpContextAccessor, localizer, logger), IGameService
     {
         private const string Prefix = "COIN_";
-        private const int MaxExamTitleLength = 500;
 
         // How long after finishing an exam its review reminder goes: time to see the result first.
         private static readonly TimeSpan ExamReviewReminderDelay = TimeSpan.FromMinutes(30);
@@ -382,9 +380,15 @@ namespace GamaEdtech.Application.Service
         {
             try
             {
+                // examId is the result's id, which is the attempt's: the attempt itself says whether its points were given.
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
-                var repository = uow.GetRepository<ExamSubmission>();
-                if (await repository.AnyAsync(t => t.UserId == userId && t.ExamId == examId))
+                var attempt = await uow.GetRepository<ExamAttempt>().GetManyQueryable(t => t.Id == examId && t.UserId == userId, tracking: true).FirstOrDefaultAsync();
+                if (attempt is null)
+                {
+                    return new(OperationResult.NotFound) { Errors = [new Error { Message = "No such exam result." }] };
+                }
+
+                if (attempt.PointsDate is not null)
                 {
                     return DuplicateExamSubmission();
                 }
@@ -392,19 +396,9 @@ namespace GamaEdtech.Application.Service
                 var stats = result.Stats;
                 using var trn = uow.CreateTransactionScope();
 
-                ExamSubmission examSubmission = new()
-                {
-                    CreationDate = DateTimeOffset.UtcNow,
-                    UserId = userId,
-                    ExamId = examId,
-                    Invalid = stats.Invalid,
-                    Valid = stats.Valid,
-                    NoAnswer = stats.NoAnswer,
-                    Percent = (decimal)Math.Round(Math.Clamp(double.IsFinite(stats.Percent) ? stats.Percent : 0, -9999.99, 9999.99), 2),
-                    ExamTitle = result.ExamTitle is { Length: > MaxExamTitleLength } title ? title[..MaxExamTitleLength] : result.ExamTitle,
-                    TimeTakenSeconds = timeSpentSeconds,
-                };
-                repository.Add(examSubmission);
+                // PointsDate is a concurrency token: of two requests recording the attempt together, only one saves it.
+                attempt.PointsDate = DateTimeOffset.UtcNow;
+                attempt.TimeSpentSeconds = timeSpentSeconds;
                 _ = await uow.SaveChangesAsync();
 
                 var correctPointsValue = await applicationSettingsService.Value.GetSettingAsync<long>(nameof(ApplicationSettingsDto.ExamCorrectTestSubmissionPoints));
@@ -418,7 +412,7 @@ namespace GamaEdtech.Application.Service
                         UserId = userId,
                         Points = total,
                         Description = "Exam Submission",
-                        IdentifierId = examSubmission.Id,
+                        IdentifierId = attempt.Id,
                         TransactionType = TransactionType.CorrectExamSubmission,
                     })
                     : await transactionService.Value.DecreaseBalanceAsync(new()
@@ -426,7 +420,7 @@ namespace GamaEdtech.Application.Service
                         UserId = userId,
                         Points = Math.Abs(total),
                         Description = "Exam Submission",
-                        IdentifierId = examSubmission.Id,
+                        IdentifierId = attempt.Id,
                         TransactionType = TransactionType.IncorrectExamSubmission,
                     });
 
@@ -435,14 +429,14 @@ namespace GamaEdtech.Application.Service
                 {
                     Data = new()
                     {
-                        Id = examSubmission.Id,
+                        Id = attempt.Id,
                         Points = total,
                     },
                 };
             }
-            catch (UniqueConstraintException)
+            catch (DbUpdateConcurrencyException)
             {
-                // The same result opened twice at once: the other request recorded it and gave the points.
+                // The same result recorded twice at once: the other request saved it and gave the points.
                 return DuplicateExamSubmission();
             }
             catch (Exception exc)

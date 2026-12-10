@@ -105,6 +105,9 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **New Google sign-ins work again (2026-12-10).** From 2026-11-18 every new account made by Google sign-in (and by the
+  admin create-user action) failed to save: `ApplicationUser.ProfileVisibility` was left unset and inserted as `NULL`. It
+  now starts as `Private` on the entity (issue #1267). See `docs/business/identity-and-access.md`.
 - **Password change with an emailed code (2026-12-08).** `identities/password/code` emails the signed-in user a code, and
   `PUT identities/password` takes it instead of the old password (still accepted until the website sends the code).
   Google sign-ups can now set a password this way. New admin setting `ChangePasswordCodeEmailTemplate`. See
@@ -284,6 +287,9 @@ be treated as "someone already fixed this."
 - **Subject directory years facet (2026-11-18).** `Search/papers?directory=true&is_paper=true&facet=years` answers each year
   with its paper count (native only; gama-api ignores `facet`), so the directory page lists years first and loads one year's
   papers when it is opened. See `docs/business/past-papers.md`.
+- **Exam points on the attempt (2026-12-09).** `ExamSubmissions` is dropped: a finished attempt's points are given once
+  through `ExamAttempts.PointsDate` (a concurrency token), with the countdown's `TimeSpentSeconds` beside it. See
+  `docs/business/exams-and-content.md`, "Exam points".
 - **Weekly report exams from `ExamAttempts` (2026-11-18).** The exams finished this week come from the attempts (every
   result, also gama-api's copied ones) instead of `ExamSubmission` (only exams whose points were recorded). Teachers get a
   new "Took your exams" tile: different people who finished one of their exams this week. See
@@ -351,8 +357,8 @@ be treated as "someone already fixed this."
 - **Past paper prices (2026-11-15).** gama-api's base price list (`files_price`) was copied into `PastPaperFilePrices` by
   `ImportPastPapers`, and its price rule is reproduced exactly in `PastPaperPricing` (tested against live prices),
   so papers cost the same after the move. See `docs/business/past-papers.md`, "Prices". Since 2026-11-29 a file's base
-  price and multiplier are its document type's (Admin › Curriculum › Document types); the format price list is only the
-  fallback for a type with no base price, and its admin screen is gone.
+  price and multiplier are its document type's (Admin › Curriculum › Document types). Since 2026-12-09 every type has a
+  base price and the format price list (`PastPaperFilePrices`) is dropped.
 - **Native past paper downloads (2026-11-16).** Behind `Migration:WriteRoutes:PastPapers.Downloads` (`Legacy` until set):
   the file and price from the copy (gama-api's rules: owner and admins free, published papers only for others), charged
   once through `IContentPurchaseService`, a signed private-bucket link, the commission to `OwnerUserId`. `ContentSource.Native`

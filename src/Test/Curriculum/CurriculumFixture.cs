@@ -73,9 +73,20 @@ namespace GamaEdtech.Test.Curriculum
             return this;
         }
 
-        public CurriculumFixture DocumentType(int id, string name, decimal? multiplier = null, int order = 0, int? basePrice = null)
+        public CurriculumFixture DocumentType(int id, string name, decimal? multiplier = null, int order = 0, int basePrice = 0)
         {
             _ = context.Set<CurriculumDocumentType>().Add(new() { Id = id, LegacyId = id, Code = $"type-{id}", Name = name, PriceMultiplier = multiplier, BasePrice = basePrice, ListOrder = order });
+            return this;
+        }
+
+        /// <summary>The question paper, its Word file and the mark scheme as document types, at the base prices the migration
+        /// gave them from gama-api's old list (PDF 50, Word 100).</summary>
+        public CurriculumFixture PaperFileTypes(int firstId = 900)
+        {
+            context.Set<CurriculumDocumentType>().AddRange(
+                new CurriculumDocumentType { Id = firstId, Code = "qp", Name = "Question paper", BasePrice = 50, ListOrder = -3 },
+                new CurriculumDocumentType { Id = firstId + 1, Code = "qpw", Name = "Question paper (Word)", BasePrice = 100, ListOrder = -2 },
+                new CurriculumDocumentType { Id = firstId + 2, Code = "ms", Name = "Mark scheme", BasePrice = 50, ListOrder = -1 });
             return this;
         }
 
