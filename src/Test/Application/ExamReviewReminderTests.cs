@@ -112,6 +112,15 @@ namespace GamaEdtech.Test.Application
         }
 
         [Fact]
+        public async Task NoReminderForAnExamWhoseReviewStepWasSkipped()
+        {
+            _ = context.Set<ExamReviewPromptSkip>().Add(new() { ExamId = 10, UserId = 1, CreationDate = DateTimeOffset.UtcNow });
+            _ = await context.SaveChangesAsync();
+            Assert.False((await service.SendExamReviewNudgeAsync(1, 10)).Data);
+            Assert.Empty(sent);
+        }
+
+        [Fact]
         public async Task NoReminderAfterAReviewAnOptOutOrWithTheTemplateOff()
         {
             _ = context.Set<ExamReview>().Add(new() { ExamId = 10, UserId = 1, Rating = 5, CreationDate = DateTimeOffset.UtcNow });

@@ -1300,6 +1300,27 @@ People who took an exam rate it and may say why: `ExamReviewService`, table `Exa
   and status stay; points follow the comment as for its author's own edit. Not filtered, and logged with the admin's id.
   The controller is delegable, so a delegate can do it only with an authenticator of their own.
 
+## Review step before the result (2026-12-13)
+
+Reviews by email reminder alone came from about 1% of participants, so the exam page now asks once more, at the moment people
+care most: between "Send answers" and the result (`ExamReviewService.GetPromptAsync`/`SkipPromptAsync`, rules in
+`ExamReviewPromptRules`, table `ExamReviewPromptSkips`).
+
+- **Never in the way.** The step is optional: five stars, an optional comment box once a star is picked, and one "See my
+  result" button that works rated or not. The result never waits for it, and a failed call goes straight to the result.
+  It is asked *before* the score on purpose: the rating is about the exam, not about how well the person did. Never
+  show it only to people who did well (review gating skews the average and breaks Google's review-snippet rules).
+- **Rated** posts an ordinary review (`POST exams/{id}/reviews`, same rules and points as on the exam page). **Not rated**
+  records a skip (`POST exams/{id}/reviews/skip`), one row per user and exam.
+- **When it is shown** (`GET exams/{id}/reviews/prompt`, `show` or the `reason` it isn't): only to someone who finished
+  the public exam (`notParticipated`, `noResult`), and not when they already reviewed it (`reviewed`) or skipped it
+  (`skipped`). A skip is "not now", not "never": the next exam asks again. But 3 skips in a row (since their last review)
+  pause it for 7 days from the latest one (`paused`); a skip after the pause starts a new one, so someone who never rates
+  is asked about once a week. Reviews and skips together cap it at 2 a day, UTC (`dailyLimit`).
+- **And the email.** A skipped exam gets no review reminder email either (`NudgeService.SendExamReviewNudgeAsync`); one
+  rated on the step is already reviewed. See `docs/business/notifications.md`, "Exam review reminder".
+- **Measured** by the frontend's `exam_review_step` events (`shown`, `rated`, `commented`, `skipped`) in GA4.
+
 ## Exam participation (admin, 2026-11-18)
 
 `GET admin/exam-participations` (`ExamAdminService.GetParticipationsAsync`) lists exam attempts (`ExamAttempts`), newest

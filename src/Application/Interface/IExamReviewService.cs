@@ -24,6 +24,16 @@ namespace GamaEdtech.Application.Interface
         /// was given, and the answer says why (<c>CommentRemovedReason</c>, <c>CommentHint</c>).</summary>
         Task<ResultData<ExamReviewItemDto>> SaveReviewAsync([NotNull] SaveExamReviewRequestDto requestDto);
 
+        /// <summary>Whether to ask <paramref name="userId"/> to review the exam they just finished, on the step between finishing
+        /// it and its result: not when they can't review it, already did, already skipped this exam, skipped the step several
+        /// times in a row lately, or were asked enough today (<see cref="ExamReviewPromptDto.Reason"/>).</summary>
+        Task<ResultData<ExamReviewPromptDto>> GetPromptAsync(long examId, long userId);
+
+        /// <summary>Records that <paramref name="userId"/> passed over the review step for this exam, so it isn't asked again
+        /// for it and their run of skips counts. Only for someone who finished the exam (<c>notParticipated</c>); a second
+        /// skip, or a skip after reviewing, changes nothing.</summary>
+        Task<ResultData<bool>> SkipPromptAsync(long examId, long userId);
+
         Task<ResultData<ExamReviewAdminListDto>> GetAdminReviewsAsync([NotNull] ExamReviewAdminListRequestDto requestDto);
 
         /// <summary>Shows (confirm) or hides a review (an admin's moderation); hiding keeps its note for the author.</summary>

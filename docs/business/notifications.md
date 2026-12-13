@@ -277,7 +277,8 @@ One email asking a participant to review an exam they finished, linking to the e
 - **When.** Finishing an exam (`GameService.EndExamAsync`, on success) schedules one job 30 minutes later
   (`IJobScheduler` → `INudgeService.SendExamReviewNudgeAsync(userId, examId)`): time to see the result first. Nothing
   polls; one finished exam is one scheduled check.
-- **Who gets it.** The job sends nothing if, by then, the user reviewed that exam, already got a reminder for it, got one
+- **Who gets it.** The job sends nothing if, by then, the user reviewed that exam, skipped the review step before its result
+  (since 2026-12-13, see `docs/business/exams-and-content.md`, "Review step before the result"), already got a reminder for it, got one
   for another exam in the last day (several exams in a day give one email; the others are not reminded later), opted
   out of nudges (`NudgesOptedOutAt`), has no email, or the exam is no longer public (status 1, 5 or 7). Off everywhere
   with `Nudges:Enabled` or the template's `IsActive`.

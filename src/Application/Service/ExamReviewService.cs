@@ -198,6 +198,71 @@ namespace GamaEdtech.Application.Service
         }
 
 
+        public async Task<ResultData<ExamReviewPromptDto>> GetPromptAsync(long examId, long userId)
+        {
+            try
+            {
+                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+                if (!await uow.GetRepository<Exam>().AnyAsync(t => t.Id == examId && !t.IsDeleted && PublicStatuses.Contains(t.Status)))
+                {
+                    return new(OperationResult.Succeeded) { Data = new() { Reason = "noResult" } };
+                }
+
+                var reviews = uow.GetRepository<ExamReview>().GetManyQueryable(t => t.UserId == userId);
+                var skips = uow.GetRepository<ExamReviewPromptSkip>().GetManyQueryable(t => t.UserId == userId);
+                var now = DateTimeOffset.UtcNow;
+                var today = new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero);
+
+                var finished = await HasFinishedAsync(uow, userId, examId);
+                var reviewed = await reviews.AnyAsync(t => t.ExamId == examId);
+                var skipped = await skips.AnyAsync(t => t.ExamId == examId);
+                var lastReview = await reviews.MaxAsync(t => (DateTimeOffset?)t.CreationDate);
+                var inARow = lastReview is { } since ? skips.Where(t => t.CreationDate > since) : skips;
+                var skipsInARow = await inARow.CountAsync();
+                var lastSkip = await skips.MaxAsync(t => (DateTimeOffset?)t.CreationDate);
+                var answeredToday = await reviews.CountAsync(t => t.CreationDate >= today) + await skips.CountAsync(t => t.CreationDate >= today);
+
+                var reason = ExamReviewPromptRules.WhyNot(finished, reviewed, skipped, skipsInARow, lastSkip, answeredToday, now);
+                return new(OperationResult.Succeeded) { Data = new() { Show = reason is null, Reason = reason } };
+            }
+            catch (Exception exc)
+            {
+                return Error<ExamReviewPromptDto>(exc);
+            }
+        }
+
+        public async Task<ResultData<bool>> SkipPromptAsync(long examId, long userId)
+        {
+            try
+            {
+                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+                if (!await HasFinishedAsync(uow, userId, examId))
+                {
+                    return Invalid<bool>("notParticipated", "Finish the exam first.");
+                }
+
+                var repository = uow.GetRepository<ExamReviewPromptSkip>();
+                if (await uow.GetRepository<ExamReview>().AnyAsync(t => t.ExamId == examId && t.UserId == userId)
+                    || await repository.AnyAsync(t => t.ExamId == examId && t.UserId == userId))
+                {
+                    return new(OperationResult.Succeeded) { Data = true };
+                }
+
+                repository.Add(new() { ExamId = examId, UserId = userId, CreationDate = DateTimeOffset.UtcNow });
+                _ = await uow.SaveChangesAsync();
+                return new(OperationResult.Succeeded) { Data = true };
+            }
+            catch (DbUpdateException)
+            {
+                // Two skips at once: the unique (user, exam) index keeps one, which is all a skip needs.
+                return new(OperationResult.Succeeded) { Data = true };
+            }
+            catch (Exception exc)
+            {
+                return Error<bool>(exc);
+            }
+        }
+
         public async Task<ResultData<ExamReviewAdminListDto>> GetAdminReviewsAsync([NotNull] ExamReviewAdminListRequestDto requestDto)
         {
             try
