@@ -53,9 +53,9 @@ namespace GamaEdtech.Domain.Entity
         [Required]
         public string? Title { get; set; }
 
-        /// <summary>YouTube's description (at most 5000 characters, no angle brackets).</summary>
-        [Column(nameof(Description), DataType.UnicodeString)]
-        [StringLength(5000)]
+        /// <summary>YouTube's description (at most 5000 characters, no angle brackets; checked in code). Stored as
+        /// <c>nvarchar(max)</c>: SQL Server's sized <c>nvarchar</c> stops at 4000.</summary>
+        [Column(nameof(Description), DataType.UnicodeMaxString)]
         public string? Description { get; set; }
 
         /// <summary>YouTube's tags, one per line (at most 500 characters together).</summary>

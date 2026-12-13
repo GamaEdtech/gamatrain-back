@@ -206,7 +206,10 @@ Non-negotiable build hygiene: `TreatWarningsAsErrors` + full analyzer set is on 
   whole service — nginx then answers 502.** Found 2026-09-21: `AddStatusToPostAndPostComment` called `JSON_VALUE`/
   `OPENJSON` on `Contributions.Data`, and the sandbox held a non-JSON value, so the sandbox restarted ~570 times
   until fixed. Any migration that parses free-form column data must guard it (`ISJSON`, `TRY_CAST`, `JSON_QUERY`
-  before `OPENJSON`), and must be run against messy data, not just well-formed seed rows. Also: `JSON_VALUE`
+  before `OPENJSON`), and must be run against messy data, not just well-formed seed rows. A sized column must fit SQL
+  Server's limits too: `[StringLength(n)]` on a `UnicodeString` property becomes `nvarchar(n)`, and above 4000 that is refused
+  (use `UnicodeMaxString`); the build and the in-memory tests don't catch it, and `AddTutorialVideos` took production down
+  this way on 2026-12-13. Also: `JSON_VALUE`
   silently returns NULL for values over 4000 characters — read long text through `OPENJSON ... WITH (nvarchar(max))`.
 
 - **User-written HTML must go through `HtmlSanitization` (`SanitizeHtml()` / `SanitizePlainText()`) where it is saved.**
