@@ -67,6 +67,7 @@ namespace GamaEdtech.Test.Infrastructure
         public void PrivacyBelongsToTheContainerNotItsInstance()
         {
             Assert.True(ContainerType.PastPaper.IsPrivate());
+            Assert.True(ContainerType.TutorialVideo.IsPrivate());
             // Exam question images are shown openly in an exam.
             Assert.False(ContainerType.ExamImage.IsPrivate());
             Assert.True(new ContainerType(nameof(ContainerType.PastPaper), ContainerType.PastPaper.Value).IsPrivate());

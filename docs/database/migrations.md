@@ -3,6 +3,8 @@
 ## Inventory
 
 - **140 migrations** (counted 2026-10-08) in `src/Infrastructure/Infrastructure/Migrations/` (one `<Timestamp>_<Name>.cs` + one matching `<Timestamp>_<Name>.Designer.cs` per migration, plus one shared `ApplicationDBContextModelSnapshot.cs`).
+- `20261213131732_AddTutorialVideos` — creates `TutorialVideos` (identity id; FK `TutorialId` → `Tutorials` Cascade; indexes
+  `TutorialId`+`Status` and `Status`+`CreationDate`). Only a new table. See `docs/business/tutorials.md`, "Videos".
 - `20261213113847_AddExamReviewPromptSkips` — creates `ExamReviewPromptSkips` (identity id; unique `UserId`+`ExamId`; index `UserId`+`CreationDate`; FK `UserId` Cascade). Only a new table. See `docs/business/exams-and-content.md`, "Review step before the result".
 - `20261209144503_MoveExamSubmissionIntoAttempt` — adds nullable `ExamAttempts.PointsDate` and `TimeSpentSeconds`, copies each `ExamSubmissions` row's
   `CreationDate` and `TimeTakenSeconds` onto its attempt (the submission's `ExamId` is the attempt's id), points the exam

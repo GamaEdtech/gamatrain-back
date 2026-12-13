@@ -1,0 +1,637 @@
+namespace GamaEdtech.Application.Service
+{
+    using System.Diagnostics.CodeAnalysis;
+    using System.Globalization;
+    using System.Text.RegularExpressions;
+
+    using GamaEdtech.Application.Interface;
+    using GamaEdtech.Common.Caching;
+    using GamaEdtech.Common.Core;
+    using GamaEdtech.Common.Data;
+    using GamaEdtech.Common.DataAccess.UnitOfWork;
+    using GamaEdtech.Common.Service;
+    using GamaEdtech.Common.Service.Factory;
+    using GamaEdtech.Data.Dto.Provider.Video;
+    using GamaEdtech.Data.Dto.Tutorial;
+    using GamaEdtech.Domain.Entity;
+    using GamaEdtech.Domain.Enumeration;
+    using GamaEdtech.Infrastructure.Interface;
+
+    using Microsoft.AspNetCore.Http;
+    using Microsoft.EntityFrameworkCore;
+    using Microsoft.Extensions.Configuration;
+    using Microsoft.Extensions.Logging;
+
+    using static GamaEdtech.Common.Core.Constants;
+
+    public sealed partial class TutorialVideoService(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor,
+        Lazy<ILogger<TutorialVideoService>> logger, Lazy<IFileService> fileService, Lazy<ICacheProvider> cacheProvider,
+        Lazy<IGenericFactory<IVideoHostProvider, VideoHostType>> videoHostFactory, Lazy<IWebDownloadProvider> webDownloadProvider,
+        Lazy<IConfiguration> configuration)
+        : ServiceBase<TutorialVideoService>(unitOfWorkProvider, httpContextAccessor, logger), ITutorialVideoService
+    {
+        /// <summary>The largest video file accepted (and downloaded again for YouTube).</summary>
+        public const int MaxFileBytes = 300 * 1024 * 1024;
+
+        internal const int TitleLength = 100;
+        internal const int DescriptionLength = 5000;
+        internal const int TagsLength = 500;
+        internal const string EducationCategory = "27";
+        private const int MaxPageSize = 100;
+        private const int MaxDurationSeconds = 12 * 60 * 60;
+        private const int DefaultUploadsPerDay = 5;
+
+        // An upload that stayed Uploading this long died with the process; the admin may queue it again.
+        private static readonly TimeSpan StuckUpload = TimeSpan.FromHours(2);
+
+        public async Task<ResultData<TutorialVideoListDto>> GetListAsync([NotNull] TutorialVideoListRequestDto requestDto)
+        {
+            try
+            {
+                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+                var query = uow.GetRepository<TutorialVideo>().GetManyQueryable(t => true);
+                if (requestDto.Status is { } status)
+                {
+                    query = query.Where(t => t.Status == status);
+                }
+
+                if (requestDto.TutorialId is long tutorialId)
+                {
+                    query = query.Where(t => t.TutorialId == tutorialId);
+                }
+
+                if (requestDto.Privacy is { } privacy)
+                {
+                    query = query.Where(t => t.Privacy == privacy);
+                }
+
+                var pageSize = Math.Clamp(requestDto.PageSize, 1, MaxPageSize);
+                var page = Math.Max(requestDto.Page, 1);
+                var total = await query.CountAsync();
+                var rows = await query.OrderByDescending(t => t.Id).Skip((page - 1) * pageSize).Take(pageSize)
+                    .Select(t => new { Video = t, t.Tutorial!.Title, t.Tutorial.Status }).ToListAsync();
+                return new(OperationResult.Succeeded)
+                {
+                    Data = new() { Total = total, Items = [.. rows.Select(t => ToDto(t.Video, t.Title, t.Status))] },
+                };
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message }] };
+            }
+        }
+
+        public async Task<ResultData<TutorialVideoDto>> GetAsync(long id)
+        {
+            try
+            {
+                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+                var row = await uow.GetRepository<TutorialVideo>().GetManyQueryable(t => t.Id == id)
+                    .Select(t => new { Video = t, t.Tutorial!.Title, t.Tutorial.Status }).FirstOrDefaultAsync();
+                if (row is null)
+                {
+                    return NotFound<TutorialVideoDto>();
+                }
+
+                var data = ToDto(row.Video, row.Title, row.Status);
+                if (!string.IsNullOrEmpty(row.Video.FileId))
+                {
+                    data.PreviewUrl = await fileService.Value.GetFileUrlAsync(new() { FileId = row.Video.FileId, ContainerType = ContainerType.TutorialVideo });
+                }
+
+                return new(OperationResult.Succeeded) { Data = data };
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message }] };
+            }
+        }
+
+        public async Task<ResultData<long>> CreateAsync(long userId, [NotNull] TutorialVideoCreateDto requestDto)
+        {
+            try
+            {
+                var file = requestDto.File;
+                if (file is null || file.Length == 0 || !string.Equals(Path.GetExtension(file.FileName), ".mp4", StringComparison.OrdinalIgnoreCase))
+                {
+                    return NotValid<long>("An MP4 video file is required.", "file");
+                }
+
+                if (file.Length > MaxFileBytes)
+                {
+                    return NotValid<long>($"The video is larger than {MaxFileBytes / (1024 * 1024)} MB.", "file");
+                }
+
+                if (requestDto.DurationSeconds is <= 0 or > MaxDurationSeconds)
+                {
+                    return NotValid<long>("The duration is not valid.", "durationSeconds");
+                }
+
+                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+                var tutorial = await uow.GetRepository<Tutorial>().GetManyQueryable(t => t.Id == requestDto.TutorialId)
+                    .Select(t => new { t.Id, t.Title, t.Description, t.Keywords }).FirstOrDefaultAsync();
+                if (tutorial is null)
+                {
+                    return NotValid<long>("Tutorial not found.", "tutorialId");
+                }
+
+                // What the bot left out comes from the tutorial: its title, its description with a link to the page, its keywords.
+                TutorialVideo video = new()
+                {
+                    TutorialId = tutorial.Id,
+                    DurationSeconds = requestDto.DurationSeconds,
+                    FileSize = file.Length,
+                    Title = Cut(tutorial.Title, TitleLength),
+                    Description = Cut($"{tutorial.Description}\n\nRead the full lesson on GamaTrain: {TutorialUrl(tutorial.Id, tutorial.Title)}".Trim(), DescriptionLength),
+                    Tags = string.Join('\n', FitTags(SplitKeywords(tutorial.Keywords))),
+                    CategoryId = EducationCategory,
+                    Language = "en",
+                    CreationUserId = userId,
+                    CreationDate = DateTimeOffset.UtcNow,
+                };
+                var errors = Apply(video, requestDto.Metadata);
+                if (errors is not null)
+                {
+                    return new(OperationResult.NotValid) { Errors = errors };
+                }
+
+                var upload = await fileService.Value.CreateFileAsync(new() { File = file, ContainerType = ContainerType.TutorialVideo });
+                if (string.IsNullOrEmpty(upload.Data))
+                {
+                    return new(OperationResult.Failed) { Errors = upload.Errors ?? [new() { Message = "The video could not be stored." }] };
+                }
+
+                video.FileId = upload.Data;
+                uow.GetRepository<TutorialVideo>().Add(video);
+                _ = await uow.SaveChangesAsync();
+                return new(OperationResult.Succeeded) { Data = video.Id };
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message }] };
+            }
+        }
+
+        public async Task<ResultData<bool>> UpdateAsync(long id, [NotNull] TutorialVideoEditDto requestDto)
+        {
+            try
+            {
+                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+                var video = await uow.GetRepository<TutorialVideo>().GetAsync(id);
+                if (video is null)
+                {
+                    return NotFound<bool>();
+                }
+
+                if (video.Status == TutorialVideoStatus.Uploading)
+                {
+                    return NotValid<bool>("The video is being uploaded to YouTube; change it once it is published.", "status");
+                }
+
+                var errors = Apply(video, requestDto);
+                if (errors is not null)
+                {
+                    return new(OperationResult.NotValid) { Errors = errors };
+                }
+
+                // A published video is changed on YouTube first; when YouTube refuses, nothing is saved here.
+                if (video.Status == TutorialVideoStatus.Published && !string.IsNullOrEmpty(video.YouTubeVideoId))
+                {
+                    var update = await videoHostFactory.Value.GetProvider(VideoHostType.YouTube)!.UpdateAsync(video.YouTubeVideoId, Metadata(video), CancellationToken.None);
+                    if (update.OperationResult != OperationResult.Succeeded)
+                    {
+                        return new(update.OperationResult) { Errors = update.Errors };
+                    }
+                }
+
+                _ = await uow.SaveChangesAsync();
+                await cacheProvider.Value.RemoveAsync(SearchService.TutorialCacheKey(video.TutorialId));
+                return new(OperationResult.Succeeded) { Data = true };
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message }] };
+            }
+        }
+
+        public async Task<ResultData<bool>> ApproveAsync(long id, long reviewerUserId, [NotNull] TutorialVideoEditDto requestDto)
+        {
+            try
+            {
+                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+                var video = await uow.GetRepository<TutorialVideo>().GetAsync(id);
+                if (video is null)
+                {
+                    return NotFound<bool>();
+                }
+
+                if (video.Status != TutorialVideoStatus.Pending && video.Status != TutorialVideoStatus.Rejected)
+                {
+                    return NotValid<bool>("Only a video waiting for review (or a rejected one) can be approved.", "status");
+                }
+
+                var errors = Apply(video, requestDto);
+                if (errors is not null)
+                {
+                    return new(OperationResult.NotValid) { Errors = errors };
+                }
+
+                video.Status = TutorialVideoStatus.Approved;
+                video.ReviewUserId = reviewerUserId;
+                video.ReviewDate = DateTimeOffset.UtcNow;
+                video.ReviewNote = null;
+                video.PublishError = null;
+                _ = await uow.SaveChangesAsync();
+                return new(OperationResult.Succeeded) { Data = true };
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return NotValid<bool>("The video changed meanwhile; reload it.", "status");
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message }] };
+            }
+        }
+
+        public async Task<ResultData<bool>> RejectAsync(long id, long reviewerUserId, string? note)
+        {
+            try
+            {
+                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+                var video = await uow.GetRepository<TutorialVideo>().GetAsync(id);
+                if (video is null)
+                {
+                    return NotFound<bool>();
+                }
+
+                if (video.Status != TutorialVideoStatus.Pending && video.Status != TutorialVideoStatus.Approved)
+                {
+                    return NotValid<bool>("Only a video that isn't on YouTube yet can be rejected.", "status");
+                }
+
+                video.Status = TutorialVideoStatus.Rejected;
+                video.ReviewUserId = reviewerUserId;
+                video.ReviewDate = DateTimeOffset.UtcNow;
+                video.ReviewNote = Cut(note?.Trim(), 1000);
+                _ = await uow.SaveChangesAsync();
+                return new(OperationResult.Succeeded) { Data = true };
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return NotValid<bool>("The video changed meanwhile; reload it.", "status");
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message }] };
+            }
+        }
+
+        public async Task<ResultData<bool>> RetryAsync(long id)
+        {
+            try
+            {
+                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+                var video = await uow.GetRepository<TutorialVideo>().GetAsync(id);
+                if (video is null)
+                {
+                    return NotFound<bool>();
+                }
+
+                var stuck = video.Status == TutorialVideoStatus.Uploading && video.UploadStartDate < DateTimeOffset.UtcNow - StuckUpload;
+                if (video.Status != TutorialVideoStatus.Failed && !stuck)
+                {
+                    return NotValid<bool>("Only a failed upload can be tried again.", "status");
+                }
+
+                if (string.IsNullOrEmpty(video.FileId))
+                {
+                    return NotValid<bool>("The video's file is gone; the bot has to upload it again.", "status");
+                }
+
+                video.Status = TutorialVideoStatus.Approved;
+                video.UploadStartDate = null;
+                _ = await uow.SaveChangesAsync();
+                return new(OperationResult.Succeeded) { Data = true };
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return NotValid<bool>("The video changed meanwhile; reload it.", "status");
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message }] };
+            }
+        }
+
+        public async Task<ResultData<bool>> DeleteAsync(long id)
+        {
+            try
+            {
+                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+                var repository = uow.GetRepository<TutorialVideo>();
+                var video = await repository.GetAsync(id);
+                if (video is null)
+                {
+                    return NotFound<bool>();
+                }
+
+                if (video.Status == TutorialVideoStatus.Uploading || video.Status == TutorialVideoStatus.Published)
+                {
+                    return NotValid<bool>("A video on YouTube (or being uploaded) can't be deleted here.", "status");
+                }
+
+                var fileId = video.FileId;
+                repository.Remove(video);
+                _ = await uow.SaveChangesAsync();
+                await RemoveFileAsync(fileId);
+                return new(OperationResult.Succeeded) { Data = true };
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message }] };
+            }
+        }
+
+        public async Task PublishApprovedAsync()
+        {
+            try
+            {
+                var provider = videoHostFactory.Value.GetProvider(VideoHostType.YouTube);
+                if (provider is null || !provider.IsConfigured)
+                {
+                    return;
+                }
+
+                // The API project's daily quota (about 6 uploads); the setting keeps room for edits.
+                var perDay = configuration.Value.GetValue<int?>("VideoHost:YouTube:MaxUploadsPerDay") ?? DefaultUploadsPerDay;
+                var since = DateTimeOffset.UtcNow.AddDays(-1);
+                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+                var started = await uow.GetRepository<TutorialVideo>().GetManyQueryable(t => t.UploadStartDate >= since).CountAsync();
+                var ids = await uow.GetRepository<TutorialVideo>().GetManyQueryable(t => t.Status == TutorialVideoStatus.Approved)
+                    .OrderBy(t => t.ReviewDate).Select(t => t.Id).Take(Math.Max(perDay - started, 0)).ToListAsync();
+                foreach (var id in ids)
+                {
+                    await PublishAsync(provider, id);
+                }
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+            }
+        }
+
+        internal static string TutorialUrl(long id, string? title) =>
+            $"{ExamWordDocumentBuilder.GamatrainWebsiteUrl}/tutorial/{id.ToString(CultureInfo.InvariantCulture)}/{PastPaperOutput.TitleUrl(title)}";
+
+        /// <summary>The tags as stored (one per line).</summary>
+        internal static List<string> TagsOf(string? tags) => [.. (tags ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+
+        /// <summary>Applies the given fields after checking them against YouTube's rules; answers the errors, or null.</summary>
+        internal static List<Error>? Apply(TutorialVideo video, TutorialVideoEditDto edit)
+        {
+            List<Error> errors = [];
+            if (edit.Title is not null)
+            {
+                var title = Collapse(edit.Title);
+                if (title.Length == 0 || title.Length > TitleLength || HasAngleBrackets(title))
+                {
+                    errors.Add(new() { Message = $"The title is required, at most {TitleLength} characters, without < or >.", Reference = "title" });
+                }
+
+                video.Title = title;
+            }
+
+            if (edit.Description is not null)
+            {
+                var description = edit.Description.Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
+                if (description.Length > DescriptionLength || HasAngleBrackets(description))
+                {
+                    errors.Add(new() { Message = $"The description is at most {DescriptionLength} characters, without < or >.", Reference = "description" });
+                }
+
+                video.Description = description;
+            }
+
+            if (edit.Tags is not null)
+            {
+                var tags = edit.Tags.Select(Collapse).Where(t => t.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                if (tags.Exists(t => HasAngleBrackets(t) || t.Contains(',', StringComparison.Ordinal)) || TagsSize(tags) > TagsLength)
+                {
+                    errors.Add(new() { Message = $"The tags are at most {TagsLength} characters together, without < > or commas.", Reference = "tags" });
+                }
+
+                video.Tags = string.Join('\n', tags);
+            }
+
+            if (edit.CategoryId is not null)
+            {
+                if (!CategoryRegex().IsMatch(edit.CategoryId))
+                {
+                    errors.Add(new() { Message = "The category is YouTube's category number.", Reference = "categoryId" });
+                }
+
+                video.CategoryId = edit.CategoryId;
+            }
+
+            if (edit.Language is not null)
+            {
+                if (!LanguageRegex().IsMatch(edit.Language))
+                {
+                    errors.Add(new() { Message = "The language is a language code such as en or en-GB.", Reference = "language" });
+                }
+
+                video.Language = edit.Language;
+            }
+
+            if (edit.Privacy is not null)
+            {
+                video.Privacy = edit.Privacy;
+            }
+
+            if (edit.MadeForKids is bool kids)
+            {
+                video.MadeForKids = kids;
+            }
+
+            return errors.Count == 0 ? null : errors;
+        }
+
+        /// <summary>The structured data's duration (ISO 8601), e.g. <c>PT3M27S</c>.</summary>
+        internal static string IsoDuration(int seconds)
+        {
+            var time = TimeSpan.FromSeconds(seconds);
+            var hours = (int)time.TotalHours;
+            return string.Create(CultureInfo.InvariantCulture, $"PT{(hours > 0 ? $"{hours}H" : string.Empty)}{(time.Minutes > 0 ? $"{time.Minutes}M" : string.Empty)}{time.Seconds}S");
+        }
+
+        // YouTube counts a tag with a space as quoted (two more characters) and a comma between tags.
+        private static int TagsSize(List<string> tags) =>
+            tags.Sum(t => t.Length + (t.Contains(' ', StringComparison.Ordinal) ? 2 : 0)) + Math.Max(tags.Count - 1, 0);
+
+        private static List<string> FitTags(string[] tags)
+        {
+            List<string> fitted = [];
+            var usable = tags.Select(Collapse).Where(t => t.Length > 0 && !HasAngleBrackets(t) && !t.Contains(',', StringComparison.Ordinal))
+                .Distinct(StringComparer.OrdinalIgnoreCase);
+            fitted.AddRange(usable.Where(tag => TagsSize([.. fitted, tag]) <= TagsLength));
+            return fitted;
+        }
+
+        private static string[] SplitKeywords(string? keywords) =>
+            (keywords ?? string.Empty).Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        private static bool HasAngleBrackets(string text) => text.Contains('<', StringComparison.Ordinal) || text.Contains('>', StringComparison.Ordinal);
+
+        private static string Collapse(string text) => WhitespaceRegex().Replace(text, " ").Trim();
+
+        private static string? Cut(string? text, int length)
+        {
+            var clean = text?.Replace("<", string.Empty, StringComparison.Ordinal).Replace(">", string.Empty, StringComparison.Ordinal);
+            return clean is null || clean.Length <= length ? clean : clean[..length].TrimEnd();
+        }
+
+        private static VideoMetadataDto Metadata(TutorialVideo video) => new()
+        {
+            Title = video.Title ?? string.Empty,
+            Description = video.Description,
+            Tags = TagsOf(video.Tags),
+            CategoryId = video.CategoryId ?? EducationCategory,
+            Privacy = video.Privacy,
+            MadeForKids = video.MadeForKids,
+            Language = video.Language ?? "en",
+        };
+
+        private static TutorialVideoDto ToDto(TutorialVideo video, string? tutorialTitle, TutorialStatus? tutorialStatus) => new()
+        {
+            Id = video.Id,
+            TutorialId = video.TutorialId,
+            TutorialTitle = tutorialTitle,
+            TutorialUrl = TutorialUrl(video.TutorialId, tutorialTitle),
+            TutorialStatus = tutorialStatus,
+            Status = video.Status,
+            Title = video.Title,
+            Description = video.Description,
+            Tags = TagsOf(video.Tags),
+            CategoryId = video.CategoryId,
+            Privacy = video.Privacy,
+            MadeForKids = video.MadeForKids,
+            Language = video.Language,
+            DurationSeconds = video.DurationSeconds,
+            FileSize = video.FileSize,
+            ReviewNote = video.ReviewNote,
+            YouTubeVideoId = video.YouTubeVideoId,
+            YouTubeUrl = string.IsNullOrEmpty(video.YouTubeVideoId) ? null : $"https://www.youtube.com/watch?v={video.YouTubeVideoId}",
+            PublishError = video.PublishError,
+            CreationDate = video.CreationDate,
+            ReviewDate = video.ReviewDate,
+            PublishDate = video.PublishDate,
+        };
+
+        private static ResultData<T> NotFound<T>() => new(OperationResult.NotFound) { Errors = [new() { Message = "Video not found." }] };
+
+        private static ResultData<T> NotValid<T>(string message, string reference) =>
+            new(OperationResult.NotValid) { Errors = [new() { Message = message, Reference = reference }] };
+
+        [GeneratedRegex(@"^\d{1,4}$")]
+        private static partial Regex CategoryRegex();
+
+        [GeneratedRegex(@"^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$")]
+        private static partial Regex LanguageRegex();
+
+        [GeneratedRegex(@"\s+")]
+        private static partial Regex WhitespaceRegex();
+
+        private async Task PublishAsync(IVideoHostProvider provider, long id)
+        {
+            // Claimed by moving it to Uploading in its own save: the status is a concurrency token, so a second run that
+            // loaded the same row fails here instead of uploading the video twice.
+            var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+            var video = await uow.GetRepository<TutorialVideo>().GetAsync(id);
+            if (video is null || video.Status != TutorialVideoStatus.Approved)
+            {
+                return;
+            }
+
+            video.Status = TutorialVideoStatus.Uploading;
+            video.UploadStartDate = DateTimeOffset.UtcNow;
+            try
+            {
+                _ = await uow.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return;
+            }
+
+            ResultData<string> upload;
+            try
+            {
+                upload = await UploadAsync(provider, video);
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                upload = new(OperationResult.Failed) { Errors = [new() { Message = exc.Message }] };
+            }
+
+            if (upload.OperationResult == OperationResult.Succeeded && !string.IsNullOrEmpty(upload.Data))
+            {
+                var fileId = video.FileId;
+                video.Status = TutorialVideoStatus.Published;
+                video.YouTubeVideoId = upload.Data;
+                video.PublishDate = DateTimeOffset.UtcNow;
+                video.PublishError = null;
+                video.FileId = null;
+                _ = await uow.SaveChangesAsync();
+                await RemoveFileAsync(fileId);
+                await cacheProvider.Value.RemoveAsync(SearchService.TutorialCacheKey(video.TutorialId));
+                return;
+            }
+
+            video.Status = TutorialVideoStatus.Failed;
+            video.PublishError = Cut(string.Join(" ", upload.Errors?.Select(t => t.Message) ?? []), 1000);
+            _ = await uow.SaveChangesAsync();
+        }
+
+        private async Task<ResultData<string>> UploadAsync(IVideoHostProvider provider, TutorialVideo video)
+        {
+            var url = await fileService.Value.GetFileUrlAsync(new() { FileId = video.FileId, ContainerType = ContainerType.TutorialVideo });
+            if (url is null)
+            {
+                return new(OperationResult.Failed) { Errors = [new() { Message = "The video's file could not be read from storage." }] };
+            }
+
+            var download = await webDownloadProvider.Value.DownloadAsync(url, MaxFileBytes, CancellationToken.None);
+            if (download.Data is null)
+            {
+                return new(OperationResult.Failed) { Errors = download.Errors ?? [new() { Message = "The video's file could not be read from storage." }] };
+            }
+
+            using MemoryStream content = new(download.Data, writable: false);
+            return await provider.UploadAsync(new() { Content = content, ContentType = "video/mp4", Metadata = Metadata(video) }, CancellationToken.None);
+        }
+
+        private async Task RemoveFileAsync(string? fileId)
+        {
+            if (string.IsNullOrEmpty(fileId))
+            {
+                return;
+            }
+
+            var removed = await fileService.Value.RemoveFileAsync(new() { FileId = fileId, ContainerType = ContainerType.TutorialVideo });
+            if (removed.OperationResult != OperationResult.Succeeded)
+            {
+                Logger.Value.LogWarning("Tutorial video file {FileId} could not be removed from storage.", fileId);
+            }
+        }
+    }
+}

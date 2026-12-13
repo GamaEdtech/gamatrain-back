@@ -5925,6 +5925,121 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.ToTable("TutorialImages");
                 });
 
+            modelBuilder.Entity("GamaEdtech.Domain.Entity.TutorialVideo", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("Id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("CategoryId")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("varchar")
+                        .HasColumnName("CategoryId");
+
+                    b.Property<DateTimeOffset>("CreationDate")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("CreationDate");
+
+                    b.Property<long>("CreationUserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("CreationUserId");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(5000)
+                        .HasColumnType("nvarchar")
+                        .HasColumnName("Description");
+
+                    b.Property<int>("DurationSeconds")
+                        .HasColumnType("int")
+                        .HasColumnName("DurationSeconds");
+
+                    b.Property<string>("FileId")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar")
+                        .HasColumnName("FileId");
+
+                    b.Property<long?>("FileSize")
+                        .HasColumnType("bigint")
+                        .HasColumnName("FileSize");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("varchar")
+                        .HasColumnName("Language");
+
+                    b.Property<bool>("MadeForKids")
+                        .HasColumnType("bit")
+                        .HasColumnName("MadeForKids");
+
+                    b.Property<byte>("Privacy")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("Privacy");
+
+                    b.Property<DateTimeOffset?>("PublishDate")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("PublishDate");
+
+                    b.Property<string>("PublishError")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar")
+                        .HasColumnName("PublishError");
+
+                    b.Property<DateTimeOffset?>("ReviewDate")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("ReviewDate");
+
+                    b.Property<string>("ReviewNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar")
+                        .HasColumnName("ReviewNote");
+
+                    b.Property<long?>("ReviewUserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("ReviewUserId");
+
+                    b.Property<byte>("Status")
+                        .IsConcurrencyToken()
+                        .HasColumnType("tinyint")
+                        .HasColumnName("Status");
+
+                    b.Property<string>("Tags")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar")
+                        .HasColumnName("Tags");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar")
+                        .HasColumnName("Title");
+
+                    b.Property<long>("TutorialId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("TutorialId");
+
+                    b.Property<DateTimeOffset?>("UploadStartDate")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("UploadStartDate");
+
+                    b.Property<string>("YouTubeVideoId")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar")
+                        .HasColumnName("YouTubeVideoId");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Status", "CreationDate");
+
+                    b.HasIndex("TutorialId", "Status");
+
+                    b.ToTable("TutorialVideos");
+                });
+
             modelBuilder.Entity("GamaEdtech.Domain.Entity.UserActivity", b =>
                 {
                     b.Property<long>("Id")
@@ -7708,6 +7823,17 @@ namespace GamaEdtech.Infrastructure.Migrations
                 {
                     b.HasOne("GamaEdtech.Domain.Entity.Tutorial", "Tutorial")
                         .WithMany("Images")
+                        .HasForeignKey("TutorialId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Tutorial");
+                });
+
+            modelBuilder.Entity("GamaEdtech.Domain.Entity.TutorialVideo", b =>
+                {
+                    b.HasOne("GamaEdtech.Domain.Entity.Tutorial", "Tutorial")
+                        .WithMany()
                         .HasForeignKey("TutorialId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();

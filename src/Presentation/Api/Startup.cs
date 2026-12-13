@@ -284,6 +284,10 @@
             RecurringJob.AddOrUpdate<IPracticeService>("SendPracticeReminders", t => t.SendRemindersAsync(), "5 * * * *");
 
             // Reads and podcast listens are personal history: rows older than UserActivity:RetentionDays (default 365) go daily.
+            // Every 10 minutes: approved tutorial videos go up to YouTube (VideoHost:YouTube:MaxUploadsPerDay a day). Does nothing
+            // until a server's own settings hold the channel's credentials. See docs/business/tutorials.md, "Videos".
+            RecurringJob.AddOrUpdate<ITutorialVideoService>("PublishTutorialVideos", t => t.PublishApprovedAsync(), "*/10 * * * *");
+
             RecurringJob.AddOrUpdate<IUserActivityService>("DeleteOldUserActivities", t => t.DeleteOldAsync(), "30 3 * * *");
             // The copies from gama-api (removed 2026-12-01 with gama-api itself): drop their entries from Hangfire.
             foreach (var job in new[] { "ImportPastPapers", "ImportTutorials", "ImportTopicMatches", "ImportExams", "SyncLegacyTaxonomy", "CopyCurriculum", "ImportPastPaperPurchases" })

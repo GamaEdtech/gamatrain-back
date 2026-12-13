@@ -49,6 +49,11 @@ namespace GamaEdtech.Domain.Enumeration
         [Display]
         public static readonly ContainerType BoardLogo = new(nameof(BoardLogo), 11);
 
+        /// <summary>Tutorial videos waiting for an admin's review before they go to YouTube. Private: the admin watches them
+        /// through a signed link; a video's file is removed once it is published.</summary>
+        [Display]
+        public static readonly ContainerType TutorialVideo = new(nameof(TutorialVideo), 12, isPrivate: true);
+
         // Built once from the declared members, so a copy made by model binding or JSON (which only sets the value)
         // answers the same as the member it stands for.
         private static readonly Lazy<HashSet<byte>> PrivateValues = new(() =>

@@ -109,6 +109,47 @@ namespace GamaEdtech.Test.Application
         }
 
         [Fact]
+        public async Task ThePageHasItsLatestEmbeddableYouTubeVideo()
+        {
+            Assert.Null((await source.GetTutorialAsync(1862)).Data!["video"]);
+
+            // A private or unpublished video is never shown; the latest public or unlisted one is.
+            foreach (var (youTubeId, status, privacy, day) in new[]
+            {
+                ("oldPublic01", TutorialVideoStatus.Published, VideoPrivacy.Public, 1),
+                ("newUnlist01", TutorialVideoStatus.Published, VideoPrivacy.Unlisted, 2),
+                ("private0001", TutorialVideoStatus.Published, VideoPrivacy.Private, 3),
+                ("pending0001", TutorialVideoStatus.Approved, VideoPrivacy.Public, 4),
+            })
+            {
+                _ = context.Set<TutorialVideo>().Add(new()
+                {
+                    TutorialId = 1862,
+                    DurationSeconds = 207,
+                    Status = status,
+                    Privacy = privacy,
+                    Title = "Forces explained",
+                    Description = "Watch",
+                    CategoryId = "27",
+                    Language = "en",
+                    CreationUserId = 1,
+                    CreationDate = DateTimeOffset.UtcNow,
+                    YouTubeVideoId = youTubeId,
+                    PublishDate = new DateTimeOffset(2026, 12, day, 9, 30, 0, TimeSpan.Zero),
+                });
+            }
+
+            _ = await context.SaveChangesAsync();
+            context.ChangeTracker.Clear();
+
+            var video = (await source.GetTutorialAsync(1862)).Data!["video"]!;
+            Assert.Equal(("newUnlist01", "Forces explained", "PT3M27S", "2026-12-02T09:30:00+00:00"),
+                ((string?)video["youtubeId"], (string?)video["title"], (string?)video["duration"], (string?)video["uploadDate"]));
+            Assert.Equal(("https://www.youtube.com/embed/newUnlist01", "https://i.ytimg.com/vi/newUnlist01/hqdefault.jpg"),
+                ((string?)video["embedUrl"], (string?)video["thumbnailUrl"]));
+        }
+
+        [Fact]
         public void ThePageDescriptionIsGamaApisMeta()
         {
             Assert.Equal("درسنامه آموزشی Newton's laws Forces شامل First law، Second law در گاما",

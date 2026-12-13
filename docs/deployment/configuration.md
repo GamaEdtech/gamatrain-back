@@ -59,6 +59,13 @@ If `ASPNETCORE_ENVIRONMENT` is unset, `Host.cs:41` falls back to `"Production"` 
   without it the production site. Not in the tracked file. See `docs/business/support-and-social.md`, "Content reports".
 - `UserActivity` (2026-11-15) — `RetentionDays` (default 365): how long reads and podcast listens are kept before the daily
   `DeleteOldUserActivities` job deletes them. Optional. See `docs/business/exams-and-content.md`, "Reads and listens".
+- `VideoHost:YouTube` (2026-12-13) — the tutorial videos' YouTube channel: `ClientId`, `ClientSecret` (an OAuth client of
+  the Google Cloud project with the YouTube Data API v3 on) and `RefreshToken` (from the channel owner's one-time consent
+  for the `youtube` scope), plus `MaxUploadsPerDay` (default 5). **Secrets: only in a server's own settings, never in a
+  tracked file.** Without them the `PublishTutorialVideos` job does nothing and approved videos wait. Until Google audits
+  the API project, every upload stays private on YouTube. Uploads of up to 300 MB go to `admin/tutorialvideos`, so the
+  reverse proxy in front of the API must allow request bodies a little larger than that for that route (the video bot's
+  files are about 50 MB today). See `docs/business/tutorials.md`, "Videos".
 - `ApiKey` — root API key used by the ApiKey auth scheme.
 - `CorsUrls` — allow-listed CORS origins.
 - `HeadlessBrowser` — `DownloadPath` (optional): where PuppeteerSharp downloads `chrome-headless-shell` for the exam
