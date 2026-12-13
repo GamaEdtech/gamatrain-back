@@ -529,6 +529,21 @@ Accepts `from` and `to` as inclusive UTC dates (`YYYY-MM-DD`), up to 366 days. O
 | DELETE | `{id:long}` | Delete for good (its image rows too; the files stay) | route | `bool` |
 | POST | `{id:long}/keywords` | The AI's keywords (saved on the tutorial) and learning clusters (shown only), with this backend's AI provider | route | `TutorialKeywordsResponseViewModel` |
 
+### TutorialVideosController — Admin-only
+`src/Presentation/Api/Areas/Admin/Controllers/TutorialVideosController.cs` — route `api/v1/admin/tutorialvideos`,
+`[DelegablePermission]` (since 2026-12-13). Tutorial videos from upload to YouTube. See `docs/business/tutorials.md`, "Videos".
+
+| Verb | Route | Purpose | Request model | Response model |
+|---|---|---|---|---|
+| GET | `` | Videos, newest first, with the tutorial's title and page link | query: `status`, `privacy` (names or values), `tutorialId`, `page`, `pageSize` (max 100) | `TutorialVideoListResponseViewModel` (`total`, `items`) |
+| GET | `{id:long}` | One video with a short signed `previewUrl` (while its file is stored) | route | `TutorialVideoResponseViewModel` |
+| POST | `` | The video bot's upload (multipart: `tutorialId`, `file` MP4 up to 300 MB, `durationSeconds`, optional `title`, `description`, `tags` one per line or comma separated, `language`); waits as `Pending`; answers its id | `TutorialVideoCreateRequestViewModel` (form) | `long` |
+| PUT | `{id:long}` | Change the YouTube fields (a field left out stays); a published video is changed on YouTube first | `TutorialVideoEditRequestViewModel` (`title`, `description`, `tags[]`, `categoryId`, `privacy`, `madeForKids`, `language`) | `bool` |
+| PUT | `{id:long}/approve` | Save the fields sent and approve (from `Pending` or `Rejected`); the job uploads it within minutes | `TutorialVideoEditRequestViewModel` | `bool` |
+| PUT | `{id:long}/reject` | Reject (from `Pending` or `Approved`) with an optional `note` | `TutorialVideoRejectRequestViewModel` | `bool` |
+| PUT | `{id:long}/retry` | Queue a `Failed` upload again (or one `Uploading` for over 2 hours) | route | `bool` |
+| DELETE | `{id:long}` | Delete a video that isn't on YouTube, with its file | route | `bool` |
+
 ### ExamsController — Admin-only
 `src/Presentation/Api/Areas/Admin/Controllers/ExamsController.cs` — route `api/v1/admin/exams`, `[DelegablePermission]` (since
 2026-11-18). The exams. See `docs/business/exams-migration.md`, "Admin".

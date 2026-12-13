@@ -1,0 +1,303 @@
+namespace GamaEdtech.Test.Application
+{
+    using GamaEdtech.Application.Interface;
+    using GamaEdtech.Application.Service;
+    using GamaEdtech.Common.Caching;
+    using GamaEdtech.Common.Data;
+    using GamaEdtech.Common.DataAccess.Context;
+    using GamaEdtech.Common.DataAccess.Repositories;
+    using GamaEdtech.Common.DataAccess.UnitOfWork;
+    using GamaEdtech.Common.Service.Factory;
+    using GamaEdtech.Data.Dto.File;
+    using GamaEdtech.Data.Dto.Provider.Video;
+    using GamaEdtech.Domain.Entity;
+    using GamaEdtech.Domain.Enumeration;
+    using GamaEdtech.Infrastructure.Interface;
+
+    using Microsoft.AspNetCore.Http;
+    using Microsoft.EntityFrameworkCore;
+    using Microsoft.Extensions.Configuration;
+    using Microsoft.Extensions.DependencyInjection;
+    using Microsoft.Extensions.Logging.Abstractions;
+
+    using Xunit;
+
+    using static GamaEdtech.Common.Core.Constants;
+
+    using Fake = GamaEdtech.Test.ExamImport.McpSignOutTests.Fake;
+    using TestApplicationDBContext = GamaEdtech.Test.Application.ExamAnalysisServiceTests.TestApplicationDBContext;
+
+    /// <summary>
+    /// Tutorial videos: the bot's upload is filled from the tutorial and waits for review, the admin's fields follow YouTube's
+    /// rules, only a reviewed video is approved, the job uploads approved videos within the daily limit and only when YouTube
+    /// is set up, removes the stored file and drops the cached page, and an edit of a published video goes to YouTube first.
+    /// The ids and names here are made up.
+    /// </summary>
+    public sealed class TutorialVideoServiceTests : IDisposable
+    {
+        private const long TutorialId = 1500;
+        private const long Bot = 77;
+        private const long Admin = 5;
+
+        private readonly ServiceProvider serviceProvider;
+        private readonly TestApplicationDBContext context;
+        private readonly List<string> removedCacheKeys = [];
+        private readonly List<string?> removedFiles = [];
+        private readonly List<VideoUploadRequestDto> uploads = [];
+        private readonly List<(string Id, VideoMetadataDto Metadata)> updates = [];
+        private bool youTubeConfigured = true;
+        private ResultData<string> uploadAnswer = new(OperationResult.Succeeded) { Data = "abcDEF12345" };
+        private ResultData<bool> updateAnswer = new(OperationResult.Succeeded) { Data = true };
+        private int maxUploadsPerDay = 5;
+
+        public TutorialVideoServiceTests()
+        {
+            Environment.SetEnvironmentVariable("Test", "True");
+
+            ServiceCollection services = new();
+            _ = services.AddLogging();
+            _ = services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["EnableAudit"] = bool.FalseString,
+            }).Build());
+            _ = services.AddSingleton<IHttpContextAccessor, HttpContextAccessor>();
+            _ = services.AddSingleton<TestApplicationDBContext>();
+            _ = services.AddSingleton<IEntityContext>(provider => provider.GetRequiredService<TestApplicationDBContext>());
+            _ = services.AddTransient(typeof(IRepository<,>), typeof(GenericEntityRepository<,>));
+            _ = services.AddSingleton<IUnitOfWorkProvider, UnitOfWorkProvider>();
+            serviceProvider = services.BuildServiceProvider();
+            context = serviceProvider.GetRequiredService<TestApplicationDBContext>();
+            _ = context.Set<Tutorial>().Add(new()
+            {
+                Id = TutorialId,
+                Title = "Thermal energy",
+                Description = "Particles | Temperature",
+                Keywords = "thermal energy | temperature | heat transfer",
+                Content = "<p>Heat</p>",
+                Status = TutorialStatus.Confirmed,
+            });
+            _ = context.SaveChanges();
+        }
+
+        [Fact]
+        public async Task TheBotsUploadIsFilledFromTheTutorialAndWaits()
+        {
+            var result = await Service().CreateAsync(Bot, new() { TutorialId = TutorialId, File = Mp4(), DurationSeconds = 207, Metadata = new() { Tags = ["physics", "heat"] } });
+
+            Assert.Equal(OperationResult.Succeeded, result.OperationResult);
+            var video = await VideoAsync(result.Data);
+            Assert.Equal((TutorialVideoStatus.Pending, "Thermal energy", "stored-1", Bot), (video.Status, video.Title, video.FileId, video.CreationUserId));
+            Assert.Contains("https://gamatrain.com/tutorial/1500/Thermal-energy", video.Description, StringComparison.Ordinal);
+            Assert.Equal("physics\nheat", video.Tags);
+            Assert.Equal((TutorialVideoService.EducationCategory, "en", VideoPrivacy.Public), (video.CategoryId, video.Language, video.Privacy));
+        }
+
+        [Fact]
+        public async Task AnUploadThatIsNotAnMp4OrHasNoTutorialIsRefused()
+        {
+            var service = Service();
+
+            Assert.Equal(OperationResult.NotValid, (await service.CreateAsync(Bot, new() { TutorialId = TutorialId, File = Mp4("clip.mov"), DurationSeconds = 10 })).OperationResult);
+            Assert.Equal(OperationResult.NotValid, (await service.CreateAsync(Bot, new() { TutorialId = 9, File = Mp4(), DurationSeconds = 10 })).OperationResult);
+            Assert.Equal(OperationResult.NotValid, (await service.CreateAsync(Bot, new() { TutorialId = TutorialId, File = Mp4(), DurationSeconds = 0 })).OperationResult);
+            Assert.Empty(await context.Set<TutorialVideo>().ToListAsync());
+        }
+
+        [Fact]
+        public void TheFieldsFollowYouTubesRules()
+        {
+            TutorialVideo video = new() { Title = "Old" };
+
+            var errors = TutorialVideoService.Apply(video, new() { Title = new string('a', 101), Description = "a <b>", Tags = ["one, two"], CategoryId = "x", Language = "English" });
+
+            Assert.Equal(["title", "description", "tags", "categoryId", "language"], errors!.Select(t => t.Reference));
+            Assert.Null(TutorialVideoService.Apply(video, new() { Title = "  Heat   and  temperature ", Tags = ["heat", "Heat", " ", "thermal energy"], Privacy = VideoPrivacy.Unlisted }));
+            Assert.Equal(("Heat and temperature", "heat\nthermal energy", VideoPrivacy.Unlisted), (video.Title, video.Tags, video.Privacy));
+        }
+
+        [Theory]
+        [InlineData(207, "PT3M27S")]
+        [InlineData(45, "PT45S")]
+        [InlineData(3725, "PT1H2M5S")]
+        public void TheDurationIsIso8601(int seconds, string expected) => Assert.Equal(expected, TutorialVideoService.IsoDuration(seconds));
+
+        [Fact]
+        public async Task ApprovingSavesTheReviewedFieldsAndOnlyAReviewedVideoIsApproved()
+        {
+            var id = await AddAsync(TutorialVideoStatus.Pending);
+            var service = Service();
+
+            var result = await service.ApproveAsync(id, Admin, new() { Title = "Thermal energy explained", Tags = ["heat"] });
+
+            Assert.True(result.Data);
+            var video = await VideoAsync(id);
+            Assert.Equal((TutorialVideoStatus.Approved, "Thermal energy explained", "heat", Admin), (video.Status, video.Title, video.Tags, video.ReviewUserId!.Value));
+            Assert.Equal(OperationResult.NotValid, (await service.ApproveAsync(id, Admin, new())).OperationResult);
+        }
+
+        [Fact]
+        public async Task TheJobUploadsApprovedVideosRemovesTheFileAndDropsTheCachedPage()
+        {
+            var id = await AddAsync(TutorialVideoStatus.Approved);
+            var pending = await AddAsync(TutorialVideoStatus.Pending);
+
+            await Service().PublishApprovedAsync();
+
+            var video = await VideoAsync(id);
+            Assert.Equal((TutorialVideoStatus.Published, "abcDEF12345", null), (video.Status, video.YouTubeVideoId, video.FileId));
+            _ = Assert.NotNull(video.PublishDate);
+            Assert.Equal("Thermal energy", Assert.Single(uploads).Metadata.Title);
+            Assert.Equal(["file-1"], removedFiles);
+            Assert.Contains(SearchService.TutorialCacheKey(TutorialId), removedCacheKeys);
+            Assert.Equal(TutorialVideoStatus.Pending, (await VideoAsync(pending)).Status);
+        }
+
+        [Fact]
+        public async Task AFailedUploadIsKeptForARetry()
+        {
+            var id = await AddAsync(TutorialVideoStatus.Approved);
+            uploadAnswer = new(OperationResult.Failed) { Errors = [new() { Message = "quotaExceeded" }] };
+
+            await Service().PublishApprovedAsync();
+
+            var video = await VideoAsync(id);
+            Assert.Equal((TutorialVideoStatus.Failed, "quotaExceeded", "file-1"), (video.Status, video.PublishError, video.FileId));
+            Assert.Empty(removedFiles);
+            Assert.True((await Service().RetryAsync(id)).Data);
+            Assert.Equal(TutorialVideoStatus.Approved, (await VideoAsync(id)).Status);
+        }
+
+        [Fact]
+        public async Task NothingIsUploadedUntilYouTubeIsSetUpOrPastTheDailyLimit()
+        {
+            var first = await AddAsync(TutorialVideoStatus.Approved);
+            youTubeConfigured = false;
+
+            await Service().PublishApprovedAsync();
+
+            Assert.Equal(TutorialVideoStatus.Approved, (await VideoAsync(first)).Status);
+
+            youTubeConfigured = true;
+            maxUploadsPerDay = 1;
+            var second = await AddAsync(TutorialVideoStatus.Approved);
+            await Service().PublishApprovedAsync();
+            await Service().PublishApprovedAsync();
+
+            _ = Assert.Single(uploads);
+            Assert.Equal(TutorialVideoStatus.Approved, (await VideoAsync(second)).Status);
+        }
+
+        [Fact]
+        public async Task AnEditOfAPublishedVideoGoesToYouTubeFirst()
+        {
+            var id = await AddAsync(TutorialVideoStatus.Published, youTubeId: "abcDEF12345");
+            var service = Service();
+
+            Assert.True((await service.UpdateAsync(id, new() { Description = "New description" })).Data);
+            Assert.Equal(("abcDEF12345", "New description"), (Assert.Single(updates).Id, updates[0].Metadata.Description));
+
+            updateAnswer = new(OperationResult.Failed) { Errors = [new() { Message = "forbidden" }] };
+            Assert.Equal(OperationResult.Failed, (await service.UpdateAsync(id, new() { Description = "Refused" })).OperationResult);
+            Assert.Equal("New description", (await VideoAsync(id)).Description);
+        }
+
+        [Fact]
+        public async Task AVideoOnYouTubeCantBeDeletedHere()
+        {
+            var published = await AddAsync(TutorialVideoStatus.Published, youTubeId: "abcDEF12345");
+            var rejected = await AddAsync(TutorialVideoStatus.Rejected);
+
+            Assert.Equal(OperationResult.NotValid, (await Service().DeleteAsync(published)).OperationResult);
+            Assert.True((await Service().DeleteAsync(rejected)).Data);
+            Assert.Equal(["file-1"], removedFiles);
+        }
+
+        public void Dispose()
+        {
+            context.Dispose();
+            serviceProvider.Dispose();
+        }
+
+        private static FormFile Mp4(string name = "thermal_energy.mp4") => new(new MemoryStream([0, 0, 0, 24]), 0, 4, "file", name);
+
+        private async Task<long> AddAsync(TutorialVideoStatus status, string? youTubeId = null)
+        {
+            TutorialVideo video = new()
+            {
+                TutorialId = TutorialId,
+                FileId = status == TutorialVideoStatus.Published ? null : "file-1",
+                DurationSeconds = 207,
+                Status = status,
+                Title = "Thermal energy",
+                Description = "Heat",
+                Tags = "heat",
+                CategoryId = TutorialVideoService.EducationCategory,
+                Language = "en",
+                CreationUserId = Bot,
+                CreationDate = DateTimeOffset.UtcNow,
+                ReviewDate = status == TutorialVideoStatus.Pending ? null : DateTimeOffset.UtcNow,
+                YouTubeVideoId = youTubeId,
+                PublishDate = youTubeId is null ? null : DateTimeOffset.UtcNow,
+            };
+            _ = context.Set<TutorialVideo>().Add(video);
+            _ = await context.SaveChangesAsync();
+            context.ChangeTracker.Clear();
+            return video.Id;
+        }
+
+        private async Task<TutorialVideo> VideoAsync(long id)
+        {
+            context.ChangeTracker.Clear();
+            return await context.Set<TutorialVideo>().SingleAsync(t => t.Id == id);
+        }
+
+        private TutorialVideoService Service()
+        {
+            var provider = Fake.Create<IVideoHostProvider>(new()
+            {
+                ["get_IsConfigured"] = _ => youTubeConfigured,
+                ["UploadAsync"] = args =>
+                {
+                    uploads.Add((VideoUploadRequestDto)args[0]!);
+                    return Task.FromResult(uploadAnswer);
+                },
+                ["UpdateAsync"] = args =>
+                {
+                    updates.Add(((string)args[0]!, (VideoMetadataDto)args[1]!));
+                    return Task.FromResult(updateAnswer);
+                },
+            });
+            return new(
+                new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>),
+                new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
+                new(() => NullLogger<TutorialVideoService>.Instance),
+                new(() => Fake.Create<IFileService>(new()
+                {
+                    ["CreateFileAsync"] = _ => Task.FromResult(new ResultData<string?>(OperationResult.Succeeded) { Data = "stored-1" }),
+                    ["GetFileUrlAsync"] = args => Task.FromResult<Uri?>(new($"https://private.test/{((FileUriRequestDto)args[0]!).FileId}")),
+                    ["RemoveFileAsync"] = args =>
+                    {
+                        removedFiles.Add(((RemoveFileRequestDto)args[0]!).FileId);
+                        return Task.FromResult(new ResultData<bool>(OperationResult.Succeeded) { Data = true });
+                    },
+                })),
+                new(() => Fake.Create<ICacheProvider>(new()
+                {
+                    ["RemoveAsync"] = args =>
+                    {
+                        removedCacheKeys.Add((string)args[0]!);
+                        return Task.CompletedTask;
+                    },
+                })),
+                new(() => Fake.Create<IGenericFactory<IVideoHostProvider, VideoHostType>>(new() { ["GetProvider"] = _ => provider })),
+                new(() => Fake.Create<IWebDownloadProvider>(new()
+                {
+                    ["DownloadAsync"] = _ => Task.FromResult(new ResultData<byte[]>(OperationResult.Succeeded) { Data = [0, 0, 0, 24] }),
+                })),
+                new(() => new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["VideoHost:YouTube:MaxUploadsPerDay"] = maxUploadsPerDay.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                }).Build()));
+        }
+    }
+}

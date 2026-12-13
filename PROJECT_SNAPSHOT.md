@@ -105,6 +105,12 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **Tutorial videos to YouTube (2026-12-13).** The video bot uploads a tutorial's video into private storage
+  (`admin/tutorialvideos`, new `TutorialVideos` table); an admin watches it, edits its YouTube title, description, tags and
+  settings and approves it; the `PublishTutorialVideos` job uploads it to the channel and the tutorial page's API answer
+  gets `video` for the embed and its `VideoObject` data. Off until a server holds the channel's credentials
+  (`VideoHost:YouTube`), and YouTube keeps API uploads private until Google audits the project. See
+  `docs/business/tutorials.md`, "Videos".
 - **New Google sign-ins work again (2026-12-10).** From 2026-11-18 every new account made by Google sign-in (and by the
   admin create-user action) failed to save: `ApplicationUser.ProfileVisibility` was left unset and inserted as `NULL`. It
   now starts as `Private` on the entity (issue #1267). See `docs/business/identity-and-access.md`.
