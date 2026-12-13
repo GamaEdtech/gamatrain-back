@@ -119,6 +119,46 @@ namespace GamaEdtech.Presentation.Api.Controllers
         }
 
 
+        /// <summary>Whether to ask the caller to review the exam they just finished, on the step before its result. Not when they
+        /// can't review it, already did, skipped this exam, skipped 3 in a row in the last 7 days, or answered it twice today
+        /// (<c>reason</c>). See docs/business/exams-and-content.md, "Review step before the result".</summary>
+        [HttpGet("{id:long}/reviews/prompt"), Produces(typeof(ApiResponse<ExamReviewPromptViewModel>))]
+        public async Task<IActionResult<ExamReviewPromptViewModel>> GetReviewPrompt([FromRoute] long id)
+        {
+            try
+            {
+                Response.Headers.CacheControl = "private,no-store";
+                var result = await examReviewService.Value.GetPromptAsync(id, User.UserId());
+                return Ok<ExamReviewPromptViewModel>(new(result.Errors)
+                {
+                    Data = result.Data is null ? null : new() { Show = result.Data.Show, Reason = result.Data.Reason },
+                });
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return Ok<ExamReviewPromptViewModel>(new(new Error { Message = exc.Message }));
+            }
+        }
+
+        /// <summary>The caller went on to the result without reviewing: this exam isn't asked about again, and their skips in a
+        /// row count toward pausing the step. Only after finishing the exam (<c>notParticipated</c>).</summary>
+        [HttpPost("{id:long}/reviews/skip"), Produces(typeof(ApiResponse<bool>))]
+        public async Task<IActionResult<bool>> SkipReviewPrompt([FromRoute] long id)
+        {
+            try
+            {
+                Response.Headers.CacheControl = "private,no-store";
+                var result = await examReviewService.Value.SkipPromptAsync(id, User.UserId());
+                return Ok<bool>(new(result.Errors) { Data = result.Data });
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return Ok<bool>(new(new Error { Message = exc.Message }));
+            }
+        }
+
         private static ExamReviewViewModel ToViewModel(Data.Dto.ExamReview.ExamReviewItemDto item) => new()
         {
             Id = item.Id,

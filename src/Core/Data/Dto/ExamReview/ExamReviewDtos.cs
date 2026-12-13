@@ -55,6 +55,16 @@ namespace GamaEdtech.Data.Dto.ExamReview
         public string? CommentHint { get; set; }
     }
 
+    /// <summary>Whether to show the "how was this exam?" step before the exam's result, and why not when it isn't.</summary>
+    public sealed class ExamReviewPromptDto
+    {
+        public bool Show { get; set; }
+
+        /// <summary>Why it is not shown (<c>notParticipated</c>, <c>noResult</c>, <c>reviewed</c>, <c>skipped</c>, <c>paused</c>,
+        /// <c>dailyLimit</c>); null when it is.</summary>
+        public string? Reason { get; set; }
+    }
+
     public sealed class SaveExamReviewRequestDto
     {
         public long UserId { get; set; }
