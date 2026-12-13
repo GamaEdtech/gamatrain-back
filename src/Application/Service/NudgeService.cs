@@ -533,9 +533,11 @@ namespace GamaEdtech.Application.Service
                     .Select(t => new { t.FirstName, t.Email }).FirstOrDefaultAsync();
                 var exam = await uow.GetRepository<Exam>().GetManyQueryable(t => t.Id == examId && !t.IsDeleted && ReviewableExamStatuses.Contains(t.Status))
                     .Select(t => new { t.Title }).FirstOrDefaultAsync();
+                // A skipped review step before the result is "not now" for that exam, so no email about it either.
                 if (template is null || user is null || exam is null
                     || !await uow.GetRepository<ExamAttempt>().AnyAsync(t => t.UserId == userId && t.ExamId == examId && t.Status == 1)
-                    || await uow.GetRepository<ExamReview>().AnyAsync(t => t.UserId == userId && t.ExamId == examId))
+                    || await uow.GetRepository<ExamReview>().AnyAsync(t => t.UserId == userId && t.ExamId == examId)
+                    || await uow.GetRepository<ExamReviewPromptSkip>().AnyAsync(t => t.UserId == userId && t.ExamId == examId))
                 {
                     return new(OperationResult.Succeeded) { Data = false };
                 }

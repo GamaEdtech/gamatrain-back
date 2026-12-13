@@ -8,6 +8,15 @@ namespace GamaEdtech.Presentation.ViewModel.ExamReview
         public string? Comment { get; set; }
     }
 
+    /// <summary>Whether to show the "how was this exam?" step between finishing an exam and its result.</summary>
+    public sealed class ExamReviewPromptViewModel
+    {
+        public bool Show { get; set; }
+
+        /// <summary>Why not, when <see cref="Show"/> is false: notParticipated, noResult, reviewed, skipped, paused or dailyLimit.</summary>
+        public string? Reason { get; set; }
+    }
+
     /// <summary>An exam's reviews for its page.</summary>
     public sealed class ExamReviewsResponseViewModel
     {

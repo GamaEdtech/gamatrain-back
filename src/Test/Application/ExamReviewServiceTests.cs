@@ -218,6 +218,70 @@ namespace GamaEdtech.Test.Application
             Assert.Equal("notFound", (await service.EditCommentAsync(404, "x", 99, "123456")).Errors!.Single().Reference);
         }
 
+        [Fact]
+        public async Task TheReviewStepIsAskedOncePerExamAndPausesForSomeoneWhoKeepsSkipping()
+        {
+            var now = DateTimeOffset.UtcNow;
+            await context.Set<Exam>().AddRangeAsync(
+                new Exam { Id = 12, Title = "Chemistry", Status = 1, CreationDate = now, SyncDate = now },
+                new Exam { Id = 13, Title = "Physics", Status = 1, CreationDate = now, SyncDate = now },
+                new Exam { Id = 14, Title = "Maths", Status = 1, CreationDate = now, SyncDate = now });
+            await context.Set<ExamAttempt>().AddRangeAsync(
+                new ExamAttempt { Id = 103, UserId = 1, ExamId = 12, Status = 1, CreationDate = now, SyncDate = now },
+                new ExamAttempt { Id = 104, UserId = 1, ExamId = 13, Status = 1, CreationDate = now, SyncDate = now },
+                new ExamAttempt { Id = 105, UserId = 1, ExamId = 14, Status = 1, CreationDate = now, SyncDate = now });
+            _ = await context.SaveChangesAsync();
+
+            // Only someone who finished it is asked, and only about a public exam.
+            Assert.Equal("notParticipated", (await service.GetPromptAsync(10, 3)).Data!.Reason);
+            Assert.Equal("noResult", (await service.GetPromptAsync(11, 1)).Data!.Reason);
+            Assert.Equal("notParticipated", (await service.SkipPromptAsync(10, 3)).Errors!.Single().Reference);
+
+            // Skipped: that exam isn't asked about again, but the next one is.
+            Assert.True((await service.GetPromptAsync(10, 1)).Data!.Show);
+            Assert.True((await service.SkipPromptAsync(10, 1)).Data);
+            Assert.True((await service.SkipPromptAsync(10, 1)).Data);
+            Assert.Equal("skipped", (await service.GetPromptAsync(10, 1)).Data!.Reason);
+            Assert.True((await service.GetPromptAsync(12, 1)).Data!.Show);
+
+            // A review counts too: reviewed, and with the skip that makes two answers today, so a third exam waits for tomorrow.
+            _ = await service.SaveReviewAsync(new() { UserId = 1, ExamId = 12, Rating = 4 });
+            Assert.Equal("reviewed", (await service.GetPromptAsync(12, 1)).Data!.Reason);
+            Assert.Equal("dailyLimit", (await service.GetPromptAsync(13, 1)).Data!.Reason);
+
+            // Three skips in a row since the last review pause the step for a week from the latest skip.
+            context.ChangeTracker.Clear();
+            (await context.Set<ExamReview>().SingleAsync(t => t.ExamId == 12)).CreationDate = now.AddDays(-20);
+            (await context.Set<ExamReviewPromptSkip>().SingleAsync(t => t.ExamId == 10)).CreationDate = now.AddDays(-30);
+            await context.Set<ExamReviewPromptSkip>().AddRangeAsync(
+                new ExamReviewPromptSkip { UserId = 1, ExamId = 20, CreationDate = now.AddDays(-12) },
+                new ExamReviewPromptSkip { UserId = 1, ExamId = 21, CreationDate = now.AddDays(-10) },
+                new ExamReviewPromptSkip { UserId = 1, ExamId = 22, CreationDate = now.AddDays(-3) });
+            _ = await context.SaveChangesAsync();
+            Assert.Equal("paused", (await service.GetPromptAsync(13, 1)).Data!.Reason);
+
+            // A week after that skip it asks again; a skip before the last review doesn't count.
+            (await context.Set<ExamReviewPromptSkip>().SingleAsync(t => t.ExamId == 22)).CreationDate = now.AddDays(-8);
+            _ = await context.SaveChangesAsync();
+            Assert.True((await service.GetPromptAsync(13, 1)).Data!.Show);
+        }
+
+        [Theory]
+        [InlineData(true, false, false, 0, null, 0, null)]
+        [InlineData(false, false, false, 0, null, 0, "notParticipated")]
+        [InlineData(true, true, false, 0, null, 0, "reviewed")]
+        [InlineData(true, false, true, 0, null, 0, "skipped")]
+        [InlineData(true, false, false, 2, 1, 0, null)]
+        [InlineData(true, false, false, 3, 1, 0, "paused")]
+        [InlineData(true, false, false, 3, 8, 0, null)]
+        [InlineData(true, false, false, 0, null, 2, "dailyLimit")]
+        public void TheReviewStepRules(bool finished, bool reviewed, bool skipped, int skipsInARow, int? lastSkipDaysAgo, int answeredToday, string? expected)
+        {
+            var now = DateTimeOffset.UtcNow;
+            DateTimeOffset? lastSkip = lastSkipDaysAgo is int days ? now.AddDays(-days) : null;
+            Assert.Equal(expected, ExamReviewPromptRules.WhyNot(finished, reviewed, skipped, skipsInARow, lastSkip, answeredToday, now));
+        }
+
         public void Dispose()
         {
             context.Dispose();
