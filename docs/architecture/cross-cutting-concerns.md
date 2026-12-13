@@ -104,6 +104,7 @@ claims to the contrary — see `ANALYZE.md` §2).
   | `EvaluateAndSendNudges` | `INudgeService.EvaluateAndSendNudgesAsync()` | Daily 01:00 — see `docs/business/notifications.md`, "Nudge system" |
   | `SendWeeklyReports` | `IWeeklyReportService.SendWeeklyReportsAsync()` | Hourly on Mondays 06:00–23:00 UTC; does nothing unless `WeeklyReport:Enabled` — see `docs/business/notifications.md`, "Weekly report" |
   | `DeleteOldUserActivities` | `IUserActivityService.DeleteOldAsync()` | Daily 03:30 — deletes reads/listens older than `UserActivity:RetentionDays`, see `docs/business/exams-and-content.md`, "Reads and listens" |
+  | `PublishTutorialVideos` | `ITutorialVideoService.PublishApprovedAsync()` | Every 10 minutes — uploads approved tutorial videos to YouTube within `VideoHost:YouTube:MaxUploadsPerDay`; nothing until the credentials are set, see `docs/business/tutorials.md`, "Videos" |
 
   The MCP exam import uses no job: it saves into the draft exam on gama-api within each tool call (see
   `docs/business/exams-and-content.md`, "Exam import through the MCP connector").
@@ -158,7 +159,7 @@ user-given URL with another client.
 Files go through `IFileProvider` (`FileProvider:Type`: Local, Azure or AmazonS3; R2 is used through the S3 one), one
 folder per `ContainerType`. A container is either public or private (`ContainerType.IsPrivate()`):
 
-| | Public (School, Post, Ticket, User, Default, Thumbnail, SubjectPicture, Tutorial, EditorImage, ExamImage, BoardLogo) | Private (PastPaper) |
+| | Public (School, Post, Ticket, User, Default, Thumbnail, SubjectPicture, Tutorial, EditorImage, ExamImage, BoardLogo) | Private (PastPaper, TutorialVideo) |
 |---|---|---|
 | S3/R2 bucket | `AmazonS3:BucketName` | `AmazonS3:PrivateBucketName`; never the public bucket, a missing setting fails the call |
 | Permanent link (`GetStaticFileUrl`, `Core:Cdn`) | yes | never (`null`) |

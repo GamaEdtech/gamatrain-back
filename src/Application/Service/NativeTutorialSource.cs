@@ -75,6 +75,7 @@ namespace GamaEdtech.Application.Service
                 data["title_url"] = PastPaperOutput.TitleUrl(tutorial.Title);
                 data["pageTitle"] = (tutorial.Title ?? string.Empty).Trim();
                 data["pageDescription"] = PageDescription(tutorial.Title, tutorial.Description, (string?)data["lesson_title"], (string?)data["base_title"]);
+                data["video"] = await VideoAsync(uow, id);
                 return new(OperationResult.Succeeded) { Data = data };
             }
             catch (Exception exc)
@@ -488,6 +489,26 @@ namespace GamaEdtech.Application.Service
                 Logger.Value.LogException(exc);
                 return false;
             }
+        }
+
+        /// <summary>The tutorial's latest video on YouTube that can be embedded (public or unlisted), for the page's player and
+        /// its <c>VideoObject</c> structured data; null when there is none. See docs/business/tutorials.md, "Videos".</summary>
+        private static async Task<JsonObject?> VideoAsync(IUnitOfWork uow, long tutorialId)
+        {
+            var video = await uow.GetRepository<TutorialVideo>()
+                .GetManyQueryable(t => t.TutorialId == tutorialId && t.Status == TutorialVideoStatus.Published && t.Privacy != VideoPrivacy.Private && t.YouTubeVideoId != null)
+                .OrderByDescending(t => t.PublishDate).Select(t => new { t.YouTubeVideoId, t.Title, t.Description, t.DurationSeconds, t.PublishDate })
+                .FirstOrDefaultAsync();
+            return video is null ? null : new()
+            {
+                ["youtubeId"] = video.YouTubeVideoId,
+                ["title"] = video.Title,
+                ["description"] = video.Description,
+                ["duration"] = TutorialVideoService.IsoDuration(video.DurationSeconds),
+                ["uploadDate"] = video.PublishDate?.ToString("yyyy-MM-ddTHH:mm:ssK", CultureInfo.InvariantCulture),
+                ["embedUrl"] = $"https://www.youtube.com/embed/{video.YouTubeVideoId}",
+                ["thumbnailUrl"] = $"https://i.ytimg.com/vi/{video.YouTubeVideoId}/hqdefault.jpg",
+            };
         }
 
         private static ResultData<T> NoResult<T>() => new(OperationResult.Failed) { Errors = [new() { Message = "No result for this request." }] };
