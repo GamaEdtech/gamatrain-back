@@ -5,6 +5,10 @@
 - **140 migrations** (counted 2026-10-08) in `src/Infrastructure/Infrastructure/Migrations/` (one `<Timestamp>_<Name>.cs` + one matching `<Timestamp>_<Name>.Designer.cs` per migration, plus one shared `ApplicationDBContextModelSnapshot.cs`).
 - `20261213131732_AddTutorialVideos` — creates `TutorialVideos` (identity id; FK `TutorialId` → `Tutorials` Cascade; indexes
   `TutorialId`+`Status` and `Status`+`CreationDate`). Only a new table. See `docs/business/tutorials.md`, "Videos".
+  As first released (2026-12-13) it declared `Description` as `nvarchar(5000)`, which SQL Server refuses (a sized
+  `nvarchar` stops at 4000): the migration failed at startup and production and the sandbox crash-looped for a few
+  minutes. The table was created by hand on both with `Description nvarchar(max)` and the migration recorded as applied;
+  the migration was then corrected in place (same id) so a fresh database gets the same table.
 - `20261213113847_AddExamReviewPromptSkips` — creates `ExamReviewPromptSkips` (identity id; unique `UserId`+`ExamId`; index `UserId`+`CreationDate`; FK `UserId` Cascade). Only a new table. See `docs/business/exams-and-content.md`, "Review step before the result".
 - `20261209144503_MoveExamSubmissionIntoAttempt` — adds nullable `ExamAttempts.PointsDate` and `TimeSpentSeconds`, copies each `ExamSubmissions` row's
   `CreationDate` and `TimeTakenSeconds` onto its attempt (the submission's `ExamId` is the attempt's id), points the exam

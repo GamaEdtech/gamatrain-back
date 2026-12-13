@@ -5952,8 +5952,7 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnName("CreationUserId");
 
                     b.Property<string>("Description")
-                        .HasMaxLength(5000)
-                        .HasColumnType("nvarchar")
+                        .HasColumnType("nvarchar(max)")
                         .HasColumnName("Description");
 
                     b.Property<int>("DurationSeconds")

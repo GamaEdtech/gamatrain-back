@@ -23,7 +23,7 @@ namespace GamaEdtech.Infrastructure.Migrations
                     DurationSeconds = table.Column<int>(type: "int", nullable: false),
                     Status = table.Column<byte>(type: "tinyint", nullable: false),
                     Title = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
-                    Description = table.Column<string>(type: "nvarchar(5000)", maxLength: 5000, nullable: true),
+                    Description = table.Column<string>(type: "nvarchar(max)", nullable: true),
                     Tags = table.Column<string>(type: "nvarchar(1000)", maxLength: 1000, nullable: true),
                     CategoryId = table.Column<string>(type: "varchar(10)", maxLength: 10, nullable: false),
                     Privacy = table.Column<byte>(type: "tinyint", nullable: false),
