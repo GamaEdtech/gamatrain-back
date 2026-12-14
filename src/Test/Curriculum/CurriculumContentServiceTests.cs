@@ -101,11 +101,11 @@ namespace GamaEdtech.Test.Curriculum
             var items = handler.GetSiteMapData(uow).ToList();
             List<string> urls = [.. items.Select(t => handler.Slug(t.Path2) is { } last ? $"{t.Path1}/{last}" : t.Path1!).Order()];
             Assert.Equal([
-                "paper/cambridge",
-                "paper/cambridge/igcse",
-                "paper/cambridge/igcse/0625-physics",
-                "paper/cambridge/igcse/0625-physics/2023",
-                "paper/cambridge/igcse/0625-physics/2023-may-june",
+                "past-papers/cambridge",
+                "past-papers/cambridge/igcse",
+                "past-papers/cambridge/igcse/0625-physics",
+                "past-papers/cambridge/igcse/0625-physics/2023",
+                "past-papers/cambridge/igcse/0625-physics/2023-may-june",
             ], urls);
             Assert.Equal(items.Count, items.Select(t => t.Id).Distinct().Count());
         }

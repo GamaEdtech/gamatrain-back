@@ -92,13 +92,15 @@ namespace GamaEdtech.Application.Service
     /// <summary>
     /// The search's lists (since 2026-12-04): <c>/search/{type}/{board}/{level}/{subject}</c> for past papers, study materials,
     /// exams and tutorials, and for past papers of one subject <c>/{year}</c> and <c>/{year}-{session}</c>
-    /// (<c>/search/paper/cambridge/igcse/0625-physics/2024-may-june</c>), each only when it has content of its own. The
+    /// (<c>/search/past-papers/cambridge/igcse/0625-physics/2024-may-june</c>), each only when it has content of its own. The
     /// website's URLs are these (its utils/searchPath.ts); a session's name is <see cref="SearchSessionSlugs"/>. Ids are
-    /// offset per type and kind of page so each URL has its own.
+    /// offset per type and kind of page so each URL has its own. Past papers' segment is <c>past-papers</c> since 2026-12-14
+    /// (it was <c>paper</c>; the website redirects the old URLs with a 301).
     /// </summary>
     public sealed class SearchSiteMapHandler : ISiteMapHandler
     {
         private const string Separator = "/";
+        private const string PastPapersSegment = "past-papers";
         private const long TypeOffset = 1_000_000_000_000_000;
         private const long PageOffset = 100_000_000_000_000;
         private const long EntityOffset = 1_000_000;
@@ -111,7 +113,7 @@ namespace GamaEdtech.Application.Service
             var exams = uow.GetRepository<Exam>().GetManyQueryable(t => (t.Status == 1 || t.Status == 5 || t.Status == 7) && !t.IsDeleted && t.CurriculumSyllabusId != null);
             var tutorials = uow.GetRepository<Tutorial>().GetManyQueryable(t => t.Status == TutorialStatus.Confirmed && t.CurriculumSyllabusId != null);
 
-            var pages = Lists(uow, 1, "paper", papers.Where(t => t.IsPaper).Select(t => new Content { SubjectId = t.CurriculumSyllabusId!.Value, Date = t.LastModifyDate ?? t.CreationDate }))
+            var pages = Lists(uow, 1, PastPapersSegment, papers.Where(t => t.IsPaper).Select(t => new Content { SubjectId = t.CurriculumSyllabusId!.Value, Date = t.LastModifyDate ?? t.CreationDate }))
                 .Concat(Lists(uow, 2, "study-materials", papers.Where(t => !t.IsPaper).Select(t => new Content { SubjectId = t.CurriculumSyllabusId!.Value, Date = t.LastModifyDate ?? t.CreationDate })))
                 .Concat(Lists(uow, 3, "exam", exams.Select(t => new Content { SubjectId = t.CurriculumSyllabusId!.Value, Date = t.LastModifyDate ?? t.CreationDate })))
                 .Concat(Lists(uow, 4, "tutorial", tutorials.Select(t => new Content { SubjectId = t.CurriculumSyllabusId!.Value, Date = t.LastModifyDate ?? t.CreationDate })));
@@ -123,14 +125,14 @@ namespace GamaEdtech.Application.Service
             var years = dated.GroupBy(t => new { t.SubjectId, t.Path, t.Year }).Select(g => new SiteMapItemDto
             {
                 Id = TypeOffset + (4 * PageOffset) + (g.Key.SubjectId * EntityOffset) + ((long)g.Key.Year * 100),
-                Path1 = "paper" + Separator + g.Key.Path,
+                Path1 = PastPapersSegment + Separator + g.Key.Path,
                 Path2 = g.Key.Year.ToString(),
                 LastModifyDate = g.Max(t => t.Date),
             });
             var sessions = dated.Where(t => t.EduMonth >= 1 && t.EduMonth <= 12).GroupBy(t => new { t.SubjectId, t.Path, t.Year, Month = t.EduMonth!.Value }).Select(g => new SiteMapItemDto
             {
                 Id = TypeOffset + (5 * PageOffset) + (g.Key.SubjectId * EntityOffset) + ((long)g.Key.Year * 100) + g.Key.Month,
-                Path1 = "paper" + Separator + g.Key.Path,
+                Path1 = PastPapersSegment + Separator + g.Key.Path,
                 Path2 = g.Key.Year.ToString() + "-" + g.Key.Month.ToString(),
                 LastModifyDate = g.Max(t => t.Date),
             });
