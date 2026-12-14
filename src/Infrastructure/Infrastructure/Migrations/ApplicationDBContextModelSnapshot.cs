@@ -5975,6 +5975,15 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("bit")
                         .HasColumnName("MadeForKids");
 
+                    b.Property<DateTimeOffset?>("PlaylistAttemptDate")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("PlaylistAttemptDate");
+
+                    b.Property<string>("PlaylistError")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar")
+                        .HasColumnName("PlaylistError");
+
                     b.Property<byte>("Privacy")
                         .HasColumnType("tinyint")
                         .HasColumnName("Privacy");
@@ -6035,6 +6044,11 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("datetimeoffset")
                         .HasColumnName("UploadStartDate");
 
+                    b.Property<string>("YouTubePlaylistItemId")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar")
+                        .HasColumnName("YouTubePlaylistItemId");
+
                     b.Property<string>("YouTubeVideoId")
                         .HasMaxLength(20)
                         .HasColumnType("varchar")
@@ -6047,6 +6061,90 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.HasIndex("TutorialId", "Status");
 
                     b.ToTable("TutorialVideos");
+                });
+
+            modelBuilder.Entity("GamaEdtech.Domain.Entity.TutorialVideoChannelSection", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("Id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CurriculumQualificationId")
+                        .HasColumnType("int")
+                        .HasColumnName("CurriculumQualificationId");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar")
+                        .HasColumnName("Error");
+
+                    b.Property<DateTimeOffset?>("LastSyncDate")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("LastSyncDate");
+
+                    b.Property<string>("YouTubeSectionId")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar")
+                        .HasColumnName("YouTubeSectionId");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CurriculumQualificationId")
+                        .IsUnique();
+
+                    b.ToTable("TutorialVideoChannelSections");
+                });
+
+            modelBuilder.Entity("GamaEdtech.Domain.Entity.TutorialVideoPlaylist", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("Id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("CreationDate")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("CreationDate");
+
+                    b.Property<int>("CurriculumQualificationId")
+                        .HasColumnType("int")
+                        .HasColumnName("CurriculumQualificationId");
+
+                    b.Property<int>("CurriculumSyllabusId")
+                        .HasColumnType("int")
+                        .HasColumnName("CurriculumSyllabusId");
+
+                    b.Property<bool>("IsPublic")
+                        .HasColumnType("bit")
+                        .HasColumnName("IsPublic");
+
+                    b.Property<DateTimeOffset?>("PublishAttemptDate")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("PublishAttemptDate");
+
+                    b.Property<int>("VideoCount")
+                        .HasColumnType("int")
+                        .HasColumnName("VideoCount");
+
+                    b.Property<string>("YouTubePlaylistId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar")
+                        .HasColumnName("YouTubePlaylistId");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CurriculumQualificationId");
+
+                    b.HasIndex("CurriculumSyllabusId")
+                        .IsUnique();
+
+                    b.ToTable("TutorialVideoPlaylists");
                 });
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.UserActivity", b =>
@@ -7848,6 +7946,30 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Tutorial");
+                });
+
+            modelBuilder.Entity("GamaEdtech.Domain.Entity.TutorialVideoChannelSection", b =>
+                {
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumQualification", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumQualificationId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GamaEdtech.Domain.Entity.TutorialVideoPlaylist", b =>
+                {
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumQualification", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumQualificationId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("GamaEdtech.Domain.Entity.Curriculum.CurriculumSyllabus", null)
+                        .WithMany()
+                        .HasForeignKey("CurriculumSyllabusId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.UserActivity", b =>

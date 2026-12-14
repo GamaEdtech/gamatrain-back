@@ -134,6 +134,16 @@ the website's YouTube channel and embedded on the tutorial's page.
    `ThumbnailError` without undoing the publish (the cover file is kept, so it can be sent again by replacing it). A failure becomes `Failed` with YouTube's message; the admin can **retry**
    it (also a video stuck in `Uploading` for over 2 hours, after checking the channel for it). Nothing is uploaded while
    the server has no YouTube credentials: approved videos wait.
+   **Playlists** (since 2026-12-14): after publishing, the same job puts each **public** published video in its
+   subject's YouTube playlist, keyed by the tutorial's curriculum subject (`CurriculumSyllabusId`) and titled
+   `{level} · {subject}` (e.g. "High School · Physics": the same subject name can be in two levels). A playlist is made
+   private on first use and goes **public at 3 videos**; then the level's **channel section** (one per level,
+   `CurriculumQualificationId`, titled with the level's name) is saved with the level's public playlists in the
+   curriculum's subject order. A channel has at most 12 sections. Videos published earlier are picked up the same way,
+   at most 3 per run of each step (each YouTube call costs 50 quota units). A refusal never touches the publish: it is
+   kept (`PlaylistError` on the video, `Error` on the section) and tried again a day later; a tutorial with no level and
+   subject is left out. Unlisted or private videos are not added. State: `TutorialVideoPlaylists`,
+   `TutorialVideoChannelSections`, `TutorialVideos.YouTubePlaylistItemId`.
 4. **Edit after publishing**: a change to a published video's fields is sent to YouTube first (`videos.update`); when
    YouTube refuses, nothing is saved here. A new cover for a published video likewise goes to YouTube first.
 5. **The page**: `GET Search/tutorials/{id}` has `video` (null when none): the latest published video that is `Public` or

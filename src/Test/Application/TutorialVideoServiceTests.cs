@@ -51,6 +51,9 @@ namespace GamaEdtech.Test.Application
         private readonly List<(string Id, string ContentType)> thumbnails = [];
         private ResultData<bool> thumbnailAnswer = new(OperationResult.Succeeded) { Data = true };
         private int maxUploadsPerDay = 5;
+        private readonly List<string> playlistCalls = [];
+        private ResultData<string> createPlaylistAnswer = new(OperationResult.Succeeded) { Data = "PL-physics" };
+        private ResultData<string> sectionAnswer = new(OperationResult.Succeeded) { Data = "SEC-high" };
 
         public TutorialVideoServiceTests()
         {
@@ -279,6 +282,96 @@ namespace GamaEdtech.Test.Application
             Assert.Equal(2, thumbnails.Count);
         }
 
+        [Fact]
+        public async Task PublishedVideosGoIntoTheirSubjectsPlaylistWhichGoesPublicInItsLevelsSectionAtThree()
+        {
+            await PlaceTutorialAsync();
+            var first = await AddAsync(TutorialVideoStatus.Published, "vid1");
+            _ = await AddAsync(TutorialVideoStatus.Published, "vid2");
+
+            await Service().PublishApprovedAsync();
+
+            Assert.Equal(["create High School · Physics Private", "add PL-physics vid1", "add PL-physics vid2"], playlistCalls);
+            var playlist = await context.Set<TutorialVideoPlaylist>().SingleAsync();
+            Assert.Equal((2, false), (playlist.VideoCount, playlist.IsPublic));
+            Assert.Equal("item-vid1", (await VideoAsync(first)).YouTubePlaylistItemId);
+            Assert.Empty(context.Set<TutorialVideoChannelSection>());
+
+            playlistCalls.Clear();
+            _ = await AddAsync(TutorialVideoStatus.Published, "vid3");
+            await Service().PublishApprovedAsync();
+
+            Assert.Equal(["add PL-physics vid3", "update PL-physics High School · Physics Public", "section  High School PL-physics"], playlistCalls);
+            context.ChangeTracker.Clear();
+            playlist = await context.Set<TutorialVideoPlaylist>().SingleAsync();
+            Assert.Equal((3, true), (playlist.VideoCount, playlist.IsPublic));
+            Assert.Equal(("SEC-high", null), ((await context.Set<TutorialVideoChannelSection>().SingleAsync()).YouTubeSectionId, (await context.Set<TutorialVideoChannelSection>().SingleAsync()).Error));
+
+            playlistCalls.Clear();
+            await Service().PublishApprovedAsync();
+            Assert.Empty(playlistCalls);
+        }
+
+        [Fact]
+        public async Task APlaylistYouTubeRefusesIsTriedAgainADayLaterAndNeverUndoesThePublish()
+        {
+            await PlaceTutorialAsync();
+            var id = await AddAsync(TutorialVideoStatus.Published, "vid1");
+            createPlaylistAnswer = new(OperationResult.Failed) { Errors = [new() { Message = "quota exceeded" }] };
+
+            await Service().PublishApprovedAsync();
+            await Service().PublishApprovedAsync();
+
+            var video = await VideoAsync(id);
+            Assert.Equal(TutorialVideoStatus.Published, video.Status);
+            Assert.Contains("quota exceeded", video.PlaylistError, StringComparison.Ordinal);
+            _ = Assert.Single(playlistCalls);
+            Assert.Empty(context.Set<TutorialVideoPlaylist>());
+
+            video.PlaylistAttemptDate = DateTimeOffset.UtcNow.AddDays(-2);
+            _ = context.Set<TutorialVideo>().Update(video);
+            _ = await context.SaveChangesAsync();
+            createPlaylistAnswer = new(OperationResult.Succeeded) { Data = "PL-physics" };
+            await Service().PublishApprovedAsync();
+
+            video = await VideoAsync(id);
+            Assert.Equal(("item-vid1", null), (video.YouTubePlaylistItemId, video.PlaylistError));
+        }
+
+        [Fact]
+        public async Task OnlyPublicVideosOfAPlacedTutorialGoIntoAPlaylist()
+        {
+            var unplaced = await AddAsync(TutorialVideoStatus.Published, "vid1");
+
+            await Service().PublishApprovedAsync();
+
+            Assert.Empty(playlistCalls);
+            Assert.Equal("The tutorial has no level and subject in the curriculum.", (await VideoAsync(unplaced)).PlaylistError);
+
+            await PlaceTutorialAsync();
+            var hidden = await AddAsync(TutorialVideoStatus.Published, "vid2");
+            var video = await VideoAsync(hidden);
+            video.Privacy = VideoPrivacy.Unlisted;
+            _ = context.Set<TutorialVideo>().Update(video);
+            _ = await context.SaveChangesAsync();
+
+            await Service().PublishApprovedAsync();
+
+            Assert.Empty(playlistCalls);
+            Assert.Null((await VideoAsync(hidden)).YouTubePlaylistItemId);
+        }
+
+        private async Task PlaceTutorialAsync()
+        {
+            _ = context.Set<Domain.Entity.Curriculum.CurriculumQualification>().Add(new() { Id = 21, BoardId = 5, Slug = "high-school", Name = "High School", CreationDate = DateTimeOffset.UtcNow });
+            _ = context.Set<Domain.Entity.Curriculum.CurriculumSyllabus>().Add(new() { Id = 30, QualificationId = 21, Slug = "physics", Name = "Physics", CreationDate = DateTimeOffset.UtcNow });
+            var tutorial = await context.Set<Tutorial>().SingleAsync(t => t.Id == TutorialId);
+            tutorial.CurriculumQualificationId = 21;
+            tutorial.CurriculumSyllabusId = 30;
+            _ = await context.SaveChangesAsync();
+            context.ChangeTracker.Clear();
+        }
+
         private static FormFile Jpeg() => Image([0xFF, 0xD8, 0xFF, 0xE0, 0x00], "cover.jpg");
 
         private static FormFile Image(byte[] bytes, string name) => new(new MemoryStream(bytes), 0, bytes.Length, "file", name);
@@ -335,6 +428,28 @@ namespace GamaEdtech.Test.Application
                 {
                     thumbnails.Add(((string)args[0]!, (string)args[2]!));
                     return Task.FromResult(thumbnailAnswer);
+                },
+                ["CreatePlaylistAsync"] = args =>
+                {
+                    var playlist = (VideoPlaylistDto)args[0]!;
+                    playlistCalls.Add($"create {playlist.Title} {playlist.Privacy.Name}");
+                    return Task.FromResult(createPlaylistAnswer);
+                },
+                ["UpdatePlaylistAsync"] = args =>
+                {
+                    var playlist = (VideoPlaylistDto)args[1]!;
+                    playlistCalls.Add($"update {args[0]} {playlist.Title} {playlist.Privacy.Name}");
+                    return Task.FromResult(new ResultData<bool>(OperationResult.Succeeded) { Data = true });
+                },
+                ["AddToPlaylistAsync"] = args =>
+                {
+                    playlistCalls.Add($"add {args[0]} {args[1]}");
+                    return Task.FromResult(new ResultData<string>(OperationResult.Succeeded) { Data = $"item-{args[1]}" });
+                },
+                ["SaveChannelSectionAsync"] = args =>
+                {
+                    playlistCalls.Add($"section {args[0]} {args[1]} {string.Join(",", (IReadOnlyList<string>)args[2]!)}");
+                    return Task.FromResult(sectionAnswer);
                 },
             });
             return new(
