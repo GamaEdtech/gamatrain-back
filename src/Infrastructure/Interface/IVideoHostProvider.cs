@@ -23,5 +23,18 @@ namespace GamaEdtech.Infrastructure.Interface
 
         /// <summary>Sets a published video's custom thumbnail (JPEG or PNG, at most 2 MB).</summary>
         Task<ResultData<bool>> SetThumbnailAsync([NotNull] string videoId, [NotNull] Stream content, [NotNull] string contentType, CancellationToken cancellationToken);
+
+        /// <summary>Makes a playlist on the channel; answers the host's playlist id.</summary>
+        Task<ResultData<string>> CreatePlaylistAsync([NotNull] VideoPlaylistDto playlist, CancellationToken cancellationToken);
+
+        /// <summary>Replaces a playlist's title, description and privacy.</summary>
+        Task<ResultData<bool>> UpdatePlaylistAsync([NotNull] string playlistId, [NotNull] VideoPlaylistDto playlist, CancellationToken cancellationToken);
+
+        /// <summary>Adds a video at the end of a playlist; answers the host's id of the playlist entry.</summary>
+        Task<ResultData<string>> AddToPlaylistAsync([NotNull] string playlistId, [NotNull] string videoId, CancellationToken cancellationToken);
+
+        /// <summary>Makes (no <paramref name="sectionId"/>) or replaces a section of the channel page that shows these playlists,
+        /// in this order; answers the host's section id.</summary>
+        Task<ResultData<string>> SaveChannelSectionAsync(string? sectionId, [NotNull] string title, [NotNull] IReadOnlyList<string> playlistIds, CancellationToken cancellationToken);
     }
 }

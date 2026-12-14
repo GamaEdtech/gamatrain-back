@@ -108,6 +108,19 @@ namespace GamaEdtech.Domain.Entity
         [StringLength(1000)]
         public string? PublishError { get; set; }
 
+        /// <summary>Its entry in its subject's YouTube playlist (<see cref="TutorialVideoPlaylist"/>); null until it was added.</summary>
+        [Column(nameof(YouTubePlaylistItemId), DataType.String)]
+        [StringLength(100)]
+        public string? YouTubePlaylistItemId { get; set; }
+
+        /// <summary>Why the video could not be put in its playlist; the job tries again a day after <see cref="PlaylistAttemptDate"/>.</summary>
+        [Column(nameof(PlaylistError), DataType.UnicodeString)]
+        [StringLength(1000)]
+        public string? PlaylistError { get; set; }
+
+        [Column(nameof(PlaylistAttemptDate), DataType.DateTimeOffset)]
+        public DateTimeOffset? PlaylistAttemptDate { get; set; }
+
         [Column(nameof(CreationUserId), DataType.Long)]
         [Required]
         public long CreationUserId { get; set; }

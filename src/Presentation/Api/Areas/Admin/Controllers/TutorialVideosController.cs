@@ -170,6 +170,8 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
             PreviewUrl = t.PreviewUrl,
             ThumbnailUrl = t.ThumbnailUrl,
             ThumbnailError = t.ThumbnailError,
+            InPlaylist = t.InPlaylist,
+            PlaylistError = t.PlaylistError,
         };
 
         private async Task<IActionResult<T>> AnswerAsync<T>(Func<Task<ResultData<T>>> call)

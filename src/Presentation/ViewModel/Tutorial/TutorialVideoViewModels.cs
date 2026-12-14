@@ -126,6 +126,12 @@ namespace GamaEdtech.Presentation.ViewModel.Tutorial
 
         public string? ThumbnailError { get; set; }
 
+        /// <summary>Whether the video is in its subject's YouTube playlist.</summary>
+        public bool InPlaylist { get; set; }
+
+        /// <summary>Why it could not be put in its playlist; the job tries again a day later.</summary>
+        public string? PlaylistError { get; set; }
+
         public DateTimeOffset CreationDate { get; set; }
 
         public DateTimeOffset? ReviewDate { get; set; }

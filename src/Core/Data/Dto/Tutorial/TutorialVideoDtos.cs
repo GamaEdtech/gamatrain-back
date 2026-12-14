@@ -102,6 +102,11 @@ namespace GamaEdtech.Data.Dto.Tutorial
 
         public string? ThumbnailError { get; set; }
 
+        /// <summary>Whether the video is in its subject's YouTube playlist.</summary>
+        public bool InPlaylist { get; set; }
+
+        public string? PlaylistError { get; set; }
+
         public DateTimeOffset CreationDate { get; set; }
 
         public DateTimeOffset? ReviewDate { get; set; }

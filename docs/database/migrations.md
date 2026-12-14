@@ -3,6 +3,10 @@
 ## Inventory
 
 - **140 migrations** (counted 2026-10-08) in `src/Infrastructure/Infrastructure/Migrations/` (one `<Timestamp>_<Name>.cs` + one matching `<Timestamp>_<Name>.Designer.cs` per migration, plus one shared `ApplicationDBContextModelSnapshot.cs`).
+- `20261214092115_AddTutorialVideoPlaylists` — creates `TutorialVideoPlaylists` (unique `CurriculumSyllabusId`) and
+  `TutorialVideoChannelSections` (unique `CurriculumQualificationId`), FKs to the curriculum (NoAction), and adds
+  `TutorialVideos.YouTubePlaylistItemId` (`varchar(100)`), `PlaylistError` (`nvarchar(1000)`), `PlaylistAttemptDate`, all
+  nullable. No data changes; checked against the sandbox SQL Server in a rolled-back transaction (2026-12-14).
 - `20261214072251_AddTutorialVideoThumbnail` — adds `TutorialVideos.ThumbnailFileId` (`varchar(200)`) and `ThumbnailError` (`nvarchar(1000)`), both nullable. Only new columns; run against a real SQL Server (in a rolled-back transaction) before release.
 - `20261213131732_AddTutorialVideos` — creates `TutorialVideos` (identity id; FK `TutorialId` → `Tutorials` Cascade; indexes
   `TutorialId`+`Status` and `Status`+`CreationDate`). Only a new table. See `docs/business/tutorials.md`, "Videos".
