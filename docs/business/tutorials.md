@@ -117,20 +117,25 @@ the website's YouTube channel and embedded on the tutorial's page.
    and, optionally, the YouTube title, description, tags and language. What it leaves out comes from the tutorial: its
    title, its description followed by a link to the tutorial's page, its keywords as tags; category 27 (Education),
    language `en`, `Public`, not made for kids. The file goes to the private `TutorialVideo` container (signed links only,
-   `docs/architecture/cross-cutting-concerns.md`, "File storage"). The video waits as `Pending`.
+   `docs/architecture/cross-cutting-concerns.md`, "File storage"). The video waits as `Pending`. Since 2026-12-14 the
+   bot also sends its **cover** (`thumbnail`: JPEG or PNG, at most 2 MB, checked by its first bytes, not only its name),
+   stored in the same private container.
 2. **Review**: the admin watches it (a short signed link, `previewUrl`), checks it against the tutorial, and sees and edits
    everything that will be sent to YouTube: title (100 characters), description (5000), tags (500 characters together, no
-   commas), category, privacy, made for kids, language; no `<` or `>` anywhere (YouTube refuses them). **Approve** saves
+   commas), category, privacy, made for kids, language; no `<` or `>` anywhere (YouTube refuses them). It also sees the
+   cover (`thumbnailUrl`, a short signed link) and can replace it (`PUT admin/tutorialvideos/{id}/thumbnail`). **Approve** saves
    the fields and makes it `Approved`; **Reject** keeps a note for the bot. A rejected video can still be approved.
 3. **Publish**: the `PublishTutorialVideos` job (every 10 minutes) uploads approved videos, oldest review first, at most
    `VideoHost:YouTube:MaxUploadsPerDay` (default 5) started in 24 hours, since the API project's daily quota allows about 6
    uploads. It claims a video by moving it to `Uploading` (the status is a concurrency token, so two runs can't upload one
    video twice). On success it becomes `Published` with its YouTube id, the stored file is removed (YouTube holds it now)
-   and the tutorial's cached page is dropped. A failure becomes `Failed` with YouTube's message; the admin can **retry**
+   and the tutorial's cached page is dropped. Then the cover is set as the video's YouTube thumbnail
+   (`thumbnails.set`); YouTube takes custom thumbnails only from a **verified** channel, and a refusal is kept in
+   `ThumbnailError` without undoing the publish (the cover file is kept, so it can be sent again by replacing it). A failure becomes `Failed` with YouTube's message; the admin can **retry**
    it (also a video stuck in `Uploading` for over 2 hours, after checking the channel for it). Nothing is uploaded while
    the server has no YouTube credentials: approved videos wait.
 4. **Edit after publishing**: a change to a published video's fields is sent to YouTube first (`videos.update`); when
-   YouTube refuses, nothing is saved here.
+   YouTube refuses, nothing is saved here. A new cover for a published video likewise goes to YouTube first.
 5. **The page**: `GET Search/tutorials/{id}` has `video` (null when none): the latest published video that is `Public` or
    `Unlisted` (a private one can't be embedded), with `youtubeId`, `title`, `description`, `duration` (ISO 8601),
    `uploadDate`, `embedUrl` and `thumbnailUrl`. The website shows it under the tutorial and adds it as the `video`

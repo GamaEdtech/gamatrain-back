@@ -48,6 +48,8 @@ namespace GamaEdtech.Test.Application
         private bool youTubeConfigured = true;
         private ResultData<string> uploadAnswer = new(OperationResult.Succeeded) { Data = "abcDEF12345" };
         private ResultData<bool> updateAnswer = new(OperationResult.Succeeded) { Data = true };
+        private readonly List<(string Id, string ContentType)> thumbnails = [];
+        private ResultData<bool> thumbnailAnswer = new(OperationResult.Succeeded) { Data = true };
         private int maxUploadsPerDay = 5;
 
         public TutorialVideoServiceTests()
@@ -218,6 +220,69 @@ namespace GamaEdtech.Test.Application
             serviceProvider.Dispose();
         }
 
+        [Fact]
+        public async Task ACoverMustReallyBeASmallJpegOrPng()
+        {
+            Assert.Null(await TutorialVideoService.CheckThumbnailAsync(Jpeg()));
+            Assert.Null(await TutorialVideoService.CheckThumbnailAsync(Image([0x89, 0x50, 0x4E, 0x47, 0x0D], "cover.png")));
+            Assert.NotNull(await TutorialVideoService.CheckThumbnailAsync(Image([0x3C, 0x73, 0x76, 0x67], "cover.jpg")));
+            Assert.NotNull(await TutorialVideoService.CheckThumbnailAsync(Image([0xFF, 0xD8, 0xFF, 0xE0], "cover.gif")));
+            Assert.NotNull(await TutorialVideoService.CheckThumbnailAsync(new FormFile(new MemoryStream(new byte[16]), 0, TutorialVideoService.MaxThumbnailBytes + 1L, "file", "cover.jpg")));
+            Assert.Equal(OperationResult.NotValid, (await Service().CreateAsync(Bot, new() { TutorialId = TutorialId, File = Mp4(), Thumbnail = Image([1, 2, 3, 4], "cover.jpg"), DurationSeconds = 207 })).OperationResult);
+        }
+
+        [Fact]
+        public async Task TheCoverIsStoredWithTheVideoAndSetOnYouTubeWhenItIsPublished()
+        {
+            var created = await Service().CreateAsync(Bot, new() { TutorialId = TutorialId, File = Mp4(), Thumbnail = Jpeg(), DurationSeconds = 207 });
+            var video = await VideoAsync(created.Data);
+            Assert.Equal("stored-1", video.ThumbnailFileId);
+            video.Status = TutorialVideoStatus.Approved;
+            _ = context.Set<TutorialVideo>().Update(video);
+            _ = await context.SaveChangesAsync();
+
+            await Service().PublishApprovedAsync();
+
+            video = await VideoAsync(created.Data);
+            Assert.Equal((TutorialVideoStatus.Published, "stored-1", null), (video.Status, video.ThumbnailFileId, video.ThumbnailError));
+            Assert.Equal(("abcDEF12345", "image/jpeg"), Assert.Single(thumbnails));
+        }
+
+        [Fact]
+        public async Task ACoverYouTubeRefusesLeavesTheVideoPublished()
+        {
+            var created = await Service().CreateAsync(Bot, new() { TutorialId = TutorialId, File = Mp4(), Thumbnail = Jpeg(), DurationSeconds = 207 });
+            var video = await VideoAsync(created.Data);
+            video.Status = TutorialVideoStatus.Approved;
+            _ = context.Set<TutorialVideo>().Update(video);
+            _ = await context.SaveChangesAsync();
+            thumbnailAnswer = new(OperationResult.Failed) { Errors = [new() { Message = "The channel is not verified." }] };
+
+            await Service().PublishApprovedAsync();
+
+            video = await VideoAsync(created.Data);
+            Assert.Equal((TutorialVideoStatus.Published, "The channel is not verified."), (video.Status, video.ThumbnailError));
+        }
+
+        [Fact]
+        public async Task ReplacingThePublishedCoverGoesToYouTubeFirst()
+        {
+            var id = await AddAsync(TutorialVideoStatus.Published, "abcDEF12345");
+            thumbnailAnswer = new(OperationResult.Failed) { Errors = [new() { Message = "uploadRateLimitExceeded" }] };
+
+            Assert.Equal(OperationResult.Failed, (await Service().SetThumbnailAsync(id, Jpeg())).OperationResult);
+            Assert.Null((await VideoAsync(id)).ThumbnailFileId);
+
+            thumbnailAnswer = new(OperationResult.Succeeded) { Data = true };
+            Assert.Equal(OperationResult.Succeeded, (await Service().SetThumbnailAsync(id, Jpeg())).OperationResult);
+            Assert.Equal("stored-1", (await VideoAsync(id)).ThumbnailFileId);
+            Assert.Equal(2, thumbnails.Count);
+        }
+
+        private static FormFile Jpeg() => Image([0xFF, 0xD8, 0xFF, 0xE0, 0x00], "cover.jpg");
+
+        private static FormFile Image(byte[] bytes, string name) => new(new MemoryStream(bytes), 0, bytes.Length, "file", name);
+
         private static FormFile Mp4(string name = "thermal_energy.mp4") => new(new MemoryStream([0, 0, 0, 24]), 0, 4, "file", name);
 
         private async Task<long> AddAsync(TutorialVideoStatus status, string? youTubeId = null)
@@ -265,6 +330,11 @@ namespace GamaEdtech.Test.Application
                 {
                     updates.Add(((string)args[0]!, (VideoMetadataDto)args[1]!));
                     return Task.FromResult(updateAnswer);
+                },
+                ["SetThumbnailAsync"] = args =>
+                {
+                    thumbnails.Add(((string)args[0]!, (string)args[2]!));
+                    return Task.FromResult(thumbnailAnswer);
                 },
             });
             return new(

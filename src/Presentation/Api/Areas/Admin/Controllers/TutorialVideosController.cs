@@ -31,8 +31,8 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
     public class TutorialVideosController(Lazy<ILogger<TutorialVideosController>> logger, Lazy<ITutorialVideoService> tutorialVideoService)
         : ApiControllerBase<TutorialVideosController>(logger)
     {
-        // The largest video plus room for the form around it.
-        private const long MaxUploadRequestBytes = TutorialVideoService.MaxFileBytes + (1024L * 1024);
+        // The largest video and cover plus room for the form around them.
+        private const long MaxUploadRequestBytes = TutorialVideoService.MaxFileBytes + TutorialVideoService.MaxThumbnailBytes + (1024L * 1024);
 
         /// <summary>Videos, newest first: <c>status</c>, <c>privacy</c> (names or values), <c>tutorialId</c>, <c>page</c>,
         /// <c>pageSize</c> (max 100).</summary>
@@ -90,6 +90,7 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
             {
                 TutorialId = request.TutorialId.GetValueOrDefault(),
                 File = request.File!,
+                Thumbnail = request.Thumbnail,
                 DurationSeconds = request.DurationSeconds.GetValueOrDefault(),
                 Metadata = new()
                 {
@@ -104,6 +105,13 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
         [HttpPut("{id:long}"), Produces<ApiResponse<bool>>()]
         public Task<IActionResult<bool>> UpdateVideo([FromRoute] long id, [NotNull, FromBody] TutorialVideoEditRequestViewModel request) =>
             AnswerAsync(() => tutorialVideoService.Value.UpdateAsync(id, ToDto(request)));
+
+        /// <summary>Replaces the cover (multipart form, JPEG or PNG up to 2 MB); a published video's YouTube thumbnail is
+        /// replaced too (nothing is saved if YouTube refuses).</summary>
+        [HttpPut("{id:long}/thumbnail"), Produces<ApiResponse<bool>>()]
+        [RequestSizeLimit(TutorialVideoService.MaxThumbnailBytes + (64L * 1024))]
+        public Task<IActionResult<bool>> UpdateThumbnail([FromRoute] long id, [NotNull, FromForm] TutorialVideoThumbnailRequestViewModel request) =>
+            AnswerAsync(() => tutorialVideoService.Value.SetThumbnailAsync(id, request.File!));
 
         /// <summary>Saves the fields sent and approves the video; the job uploads it to YouTube within minutes.</summary>
         [HttpPut("{id:long}/approve"), Produces<ApiResponse<bool>>()]
@@ -160,6 +168,8 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
             ReviewDate = t.ReviewDate,
             PublishDate = t.PublishDate,
             PreviewUrl = t.PreviewUrl,
+            ThumbnailUrl = t.ThumbnailUrl,
+            ThumbnailError = t.ThumbnailError,
         };
 
         private async Task<IActionResult<T>> AnswerAsync<T>(Func<Task<ResultData<T>>> call)

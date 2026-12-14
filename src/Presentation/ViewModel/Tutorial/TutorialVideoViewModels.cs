@@ -20,6 +20,10 @@ namespace GamaEdtech.Presentation.ViewModel.Tutorial
         [Required]
         public IFormFile? File { get; set; }
 
+        /// <summary>The cover: JPEG or PNG, 1280x720, at most 2 MB (optional).</summary>
+        [Display]
+        public IFormFile? Thumbnail { get; set; }
+
         [Display]
         [Required]
         public int? DurationSeconds { get; set; }
@@ -120,6 +124,8 @@ namespace GamaEdtech.Presentation.ViewModel.Tutorial
 
         public string? PublishError { get; set; }
 
+        public string? ThumbnailError { get; set; }
+
         public DateTimeOffset CreationDate { get; set; }
 
         public DateTimeOffset? ReviewDate { get; set; }
@@ -127,5 +133,15 @@ namespace GamaEdtech.Presentation.ViewModel.Tutorial
         public DateTimeOffset? PublishDate { get; set; }
 
         public Uri? PreviewUrl { get; set; }
+
+        public Uri? ThumbnailUrl { get; set; }
+    }
+
+    public sealed class TutorialVideoThumbnailRequestViewModel
+    {
+        /// <summary>JPEG or PNG, 1280x720, at most 2 MB.</summary>
+        [Display]
+        [Required]
+        public IFormFile? File { get; set; }
     }
 }

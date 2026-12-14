@@ -20,5 +20,8 @@ namespace GamaEdtech.Infrastructure.Interface
 
         /// <summary>Replaces a published video's metadata on the host.</summary>
         Task<ResultData<bool>> UpdateAsync([NotNull] string videoId, [NotNull] VideoMetadataDto metadata, CancellationToken cancellationToken);
+
+        /// <summary>Sets a published video's custom thumbnail (JPEG or PNG, at most 2 MB).</summary>
+        Task<ResultData<bool>> SetThumbnailAsync([NotNull] string videoId, [NotNull] Stream content, [NotNull] string contentType, CancellationToken cancellationToken);
     }
 }

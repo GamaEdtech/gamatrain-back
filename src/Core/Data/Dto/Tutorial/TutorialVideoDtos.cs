@@ -50,6 +50,9 @@ namespace GamaEdtech.Data.Dto.Tutorial
 
         public required IFormFile File { get; set; }
 
+        /// <summary>The cover (JPEG or PNG, at most 2 MB), set as the YouTube thumbnail when the video is published.</summary>
+        public IFormFile? Thumbnail { get; set; }
+
         public required int DurationSeconds { get; set; }
 
         /// <summary>The bot's YouTube fields; anything missing is filled from the tutorial.</summary>
@@ -97,6 +100,8 @@ namespace GamaEdtech.Data.Dto.Tutorial
 
         public string? PublishError { get; set; }
 
+        public string? ThumbnailError { get; set; }
+
         public DateTimeOffset CreationDate { get; set; }
 
         public DateTimeOffset? ReviewDate { get; set; }
@@ -105,5 +110,8 @@ namespace GamaEdtech.Data.Dto.Tutorial
 
         /// <summary>A short signed link to the file for watching it (one video only, while it is still stored).</summary>
         public Uri? PreviewUrl { get; set; }
+
+        /// <summary>A short signed link to the cover (one video only).</summary>
+        public Uri? ThumbnailUrl { get; set; }
     }
 }
