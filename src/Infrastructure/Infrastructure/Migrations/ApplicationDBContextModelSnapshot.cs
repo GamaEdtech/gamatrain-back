@@ -6011,6 +6011,16 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("nvarchar")
                         .HasColumnName("Tags");
 
+                    b.Property<string>("ThumbnailError")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar")
+                        .HasColumnName("ThumbnailError");
+
+                    b.Property<string>("ThumbnailFileId")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar")
+                        .HasColumnName("ThumbnailFileId");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(100)

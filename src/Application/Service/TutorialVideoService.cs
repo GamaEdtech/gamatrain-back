@@ -33,6 +33,9 @@ namespace GamaEdtech.Application.Service
         /// <summary>The largest video file accepted (and downloaded again for YouTube).</summary>
         public const int MaxFileBytes = 300 * 1024 * 1024;
 
+        /// <summary>The largest cover accepted: YouTube's own limit for a thumbnail.</summary>
+        public const int MaxThumbnailBytes = 2 * 1024 * 1024;
+
         internal const int TitleLength = 100;
         internal const int DescriptionLength = 5000;
         internal const int TagsLength = 500;
@@ -100,6 +103,11 @@ namespace GamaEdtech.Application.Service
                     data.PreviewUrl = await fileService.Value.GetFileUrlAsync(new() { FileId = row.Video.FileId, ContainerType = ContainerType.TutorialVideo });
                 }
 
+                if (!string.IsNullOrEmpty(row.Video.ThumbnailFileId))
+                {
+                    data.ThumbnailUrl = await fileService.Value.GetFileUrlAsync(new() { FileId = row.Video.ThumbnailFileId, ContainerType = ContainerType.TutorialVideo });
+                }
+
                 return new(OperationResult.Succeeded) { Data = data };
             }
             catch (Exception exc)
@@ -127,6 +135,12 @@ namespace GamaEdtech.Application.Service
                 if (requestDto.DurationSeconds is <= 0 or > MaxDurationSeconds)
                 {
                     return NotValid<long>("The duration is not valid.", "durationSeconds");
+                }
+
+                var thumbnailError = requestDto.Thumbnail is null ? null : await CheckThumbnailAsync(requestDto.Thumbnail);
+                if (thumbnailError is not null)
+                {
+                    return NotValid<long>(thumbnailError, "thumbnail");
                 }
 
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
@@ -164,6 +178,12 @@ namespace GamaEdtech.Application.Service
                 }
 
                 video.FileId = upload.Data;
+                if (requestDto.Thumbnail is not null)
+                {
+                    var cover = await fileService.Value.CreateFileAsync(new() { File = requestDto.Thumbnail, ContainerType = ContainerType.TutorialVideo });
+                    video.ThumbnailFileId = string.IsNullOrEmpty(cover.Data) ? null : cover.Data;
+                }
+
                 uow.GetRepository<TutorialVideo>().Add(video);
                 _ = await uow.SaveChangesAsync();
                 return new(OperationResult.Succeeded) { Data = video.Id };
@@ -349,9 +369,65 @@ namespace GamaEdtech.Application.Service
                 }
 
                 var fileId = video.FileId;
+                var thumbnailFileId = video.ThumbnailFileId;
                 repository.Remove(video);
                 _ = await uow.SaveChangesAsync();
                 await RemoveFileAsync(fileId);
+                await RemoveFileAsync(thumbnailFileId);
+                return new(OperationResult.Succeeded) { Data = true };
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message }] };
+            }
+        }
+
+        public async Task<ResultData<bool>> SetThumbnailAsync(long id, [NotNull] IFormFile file)
+        {
+            try
+            {
+                var error = await CheckThumbnailAsync(file);
+                if (error is not null)
+                {
+                    return NotValid<bool>(error, "file");
+                }
+
+                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+                var video = await uow.GetRepository<TutorialVideo>().GetAsync(id);
+                if (video is null)
+                {
+                    return NotFound<bool>();
+                }
+
+                if (video.Status == TutorialVideoStatus.Uploading)
+                {
+                    return NotValid<bool>("The video is being uploaded to YouTube; change the cover once it is published.", "status");
+                }
+
+                // A published video's thumbnail is replaced on YouTube first; when YouTube refuses, nothing is saved here.
+                if (video.Status == TutorialVideoStatus.Published && !string.IsNullOrEmpty(video.YouTubeVideoId))
+                {
+                    await using var content = file.OpenReadStream();
+                    var set = await videoHostFactory.Value.GetProvider(VideoHostType.YouTube)!
+                        .SetThumbnailAsync(video.YouTubeVideoId, content, ThumbnailContentType(file.FileName), CancellationToken.None);
+                    if (set.OperationResult != OperationResult.Succeeded)
+                    {
+                        return new(set.OperationResult) { Errors = set.Errors };
+                    }
+                }
+
+                var upload = await fileService.Value.CreateFileAsync(new() { File = file, ContainerType = ContainerType.TutorialVideo });
+                if (string.IsNullOrEmpty(upload.Data))
+                {
+                    return new(OperationResult.Failed) { Errors = upload.Errors ?? [new() { Message = "The cover could not be stored." }] };
+                }
+
+                var old = video.ThumbnailFileId;
+                video.ThumbnailFileId = upload.Data;
+                video.ThumbnailError = null;
+                _ = await uow.SaveChangesAsync();
+                await RemoveFileAsync(old);
                 return new(OperationResult.Succeeded) { Data = true };
             }
             catch (Exception exc)
@@ -531,6 +607,7 @@ namespace GamaEdtech.Application.Service
             YouTubeVideoId = video.YouTubeVideoId,
             YouTubeUrl = string.IsNullOrEmpty(video.YouTubeVideoId) ? null : $"https://www.youtube.com/watch?v={video.YouTubeVideoId}",
             PublishError = video.PublishError,
+            ThumbnailError = video.ThumbnailError,
             CreationDate = video.CreationDate,
             ReviewDate = video.ReviewDate,
             PublishDate = video.PublishDate,
@@ -594,6 +671,15 @@ namespace GamaEdtech.Application.Service
                 _ = await uow.SaveChangesAsync();
                 await RemoveFileAsync(fileId);
                 await cacheProvider.Value.RemoveAsync(SearchService.TutorialCacheKey(video.TutorialId));
+
+                // The cover goes up after the video; a refusal (e.g. a channel that isn't verified) never undoes the publish.
+                if (!string.IsNullOrEmpty(video.ThumbnailFileId))
+                {
+                    var cover = await PushStoredThumbnailAsync(provider, video.YouTubeVideoId, video.ThumbnailFileId);
+                    video.ThumbnailError = cover.OperationResult == OperationResult.Succeeded ? null : Cut(string.Join(" ", cover.Errors?.Select(t => t.Message) ?? []), 1000);
+                    _ = await uow.SaveChangesAsync();
+                }
+
                 return;
             }
 
@@ -618,6 +704,58 @@ namespace GamaEdtech.Application.Service
 
             using MemoryStream content = new(download.Data, writable: false);
             return await provider.UploadAsync(new() { Content = content, ContentType = "video/mp4", Metadata = Metadata(video) }, CancellationToken.None);
+        }
+
+        // A JPEG or PNG by its own bytes (not only its name), at most YouTube's 2 MB.
+        internal static async Task<string?> CheckThumbnailAsync(IFormFile file)
+        {
+            var extension = Path.GetExtension(file.FileName).ToUpperInvariant();
+            if (file.Length == 0 || extension is not (".JPG" or ".JPEG" or ".PNG"))
+            {
+                return "The cover must be a JPEG or PNG image.";
+            }
+
+            if (file.Length > MaxThumbnailBytes)
+            {
+                return $"The cover is larger than {MaxThumbnailBytes / (1024 * 1024)} MB.";
+            }
+
+            var head = new byte[4];
+            await using var stream = file.OpenReadStream();
+            var read = await stream.ReadAtLeastAsync(head, head.Length, throwOnEndOfStream: false);
+            var isJpeg = read >= 3 && head[0] == 0xFF && head[1] == 0xD8 && head[2] == 0xFF;
+            var isPng = read == 4 && head[0] == 0x89 && head[1] == 0x50 && head[2] == 0x4E && head[3] == 0x47;
+            var matches = extension == ".PNG" ? isPng : isJpeg;
+            return matches ? null : "The cover must be a JPEG or PNG image.";
+        }
+
+        private static string ThumbnailContentType(string fileName) =>
+            string.Equals(Path.GetExtension(fileName), ".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg";
+
+        private async Task<ResultData<bool>> PushStoredThumbnailAsync(IVideoHostProvider provider, string youTubeVideoId, string thumbnailFileId)
+        {
+            try
+            {
+                var url = await fileService.Value.GetFileUrlAsync(new() { FileId = thumbnailFileId, ContainerType = ContainerType.TutorialVideo });
+                if (url is null)
+                {
+                    return new(OperationResult.Failed) { Errors = [new() { Message = "The cover could not be read from storage." }] };
+                }
+
+                var download = await webDownloadProvider.Value.DownloadAsync(url, MaxThumbnailBytes, CancellationToken.None);
+                if (download.Data is null)
+                {
+                    return new(OperationResult.Failed) { Errors = download.Errors ?? [new() { Message = "The cover could not be read from storage." }] };
+                }
+
+                using MemoryStream content = new(download.Data, writable: false);
+                return await provider.SetThumbnailAsync(youTubeVideoId, content, ThumbnailContentType(thumbnailFileId), CancellationToken.None);
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message }] };
+            }
         }
 
         private async Task RemoveFileAsync(string? fileId)

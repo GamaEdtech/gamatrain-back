@@ -90,6 +90,29 @@ namespace GamaEdtech.Infrastructure.Provider.Video
             }
         }
 
+        public async Task<ResultData<bool>> SetThumbnailAsync([NotNull] string videoId, [NotNull] Stream content, [NotNull] string contentType, CancellationToken cancellationToken)
+        {
+            try
+            {
+                if (!IsConfigured)
+                {
+                    return NotConfigured<bool>();
+                }
+
+                using var flow = Flow();
+                using var service = Service(flow);
+                var progress = await service.Thumbnails.Set(videoId, content, contentType).UploadAsync(cancellationToken);
+                return progress.Status == UploadStatus.Completed
+                    ? new(OperationResult.Succeeded) { Data = true }
+                    : new(OperationResult.Failed) { Errors = [new() { Message = progress.Exception?.Message ?? "YouTube did not take the thumbnail." }] };
+            }
+            catch (Exception exc)
+            {
+                logger.Value.LogException(exc);
+                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message }] };
+            }
+        }
+
         private static Video ToVideo(VideoMetadataDto metadata) => new()
         {
             Snippet = new()

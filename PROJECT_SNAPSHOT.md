@@ -105,6 +105,9 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **Tutorial video covers (2026-12-14).** The video bot sends a cover with each video; the admin sees and can replace it,
+  and it becomes the YouTube thumbnail when the video is published (needs a verified channel; a refusal is shown, the
+  video stays published). New columns `TutorialVideos.ThumbnailFileId`/`ThumbnailError`. See `docs/business/tutorials.md`, "Videos".
 - **Tutorial videos to YouTube (2026-12-13).** The video bot uploads a tutorial's video into private storage
   (`admin/tutorialvideos`, new `TutorialVideos` table); an admin watches it, edits its YouTube title, description, tags and
   settings and approves it; the `PublishTutorialVideos` job uploads it to the channel and the tutorial page's API answer
