@@ -44,6 +44,16 @@ namespace GamaEdtech.Application.Service
         private const int MaxDurationSeconds = 12 * 60 * 60;
         private const int DefaultUploadsPerDay = 5;
 
+        /// <summary>A subject's playlist stays private until it holds this many videos, then goes public in its level's section.</summary>
+        internal const int PlaylistPublicAt = 3;
+
+        // Playlist work per run of the job (every 10 minutes); each YouTube call costs 50 quota units.
+        private const int PlaylistWorkPerRun = 3;
+        private const int PlaylistTitleLength = 150;
+
+        // A playlist or section change YouTube refused is tried again this much later, not on every run.
+        private static readonly TimeSpan PlaylistRetry = TimeSpan.FromDays(1);
+
         // An upload that stayed Uploading this long died with the process; the admin may queue it again.
         private static readonly TimeSpan StuckUpload = TimeSpan.FromHours(2);
 
@@ -458,6 +468,8 @@ namespace GamaEdtech.Application.Service
                 {
                     await PublishAsync(provider, id);
                 }
+
+                await ArrangePlaylistsAsync(provider);
             }
             catch (Exception exc)
             {
@@ -608,6 +620,8 @@ namespace GamaEdtech.Application.Service
             YouTubeUrl = string.IsNullOrEmpty(video.YouTubeVideoId) ? null : $"https://www.youtube.com/watch?v={video.YouTubeVideoId}",
             PublishError = video.PublishError,
             ThumbnailError = video.ThumbnailError,
+            InPlaylist = !string.IsNullOrEmpty(video.YouTubePlaylistItemId),
+            PlaylistError = video.PlaylistError,
             CreationDate = video.CreationDate,
             ReviewDate = video.ReviewDate,
             PublishDate = video.PublishDate,
@@ -687,6 +701,176 @@ namespace GamaEdtech.Application.Service
             video.PublishError = Cut(string.Join(" ", upload.Errors?.Select(t => t.Message) ?? []), 1000);
             _ = await uow.SaveChangesAsync();
         }
+
+        // Playlists: each public video goes into its subject's playlist (made on first use, private), a playlist with enough
+        // videos goes public, and its level's channel section is saved with the level's public playlists. Videos published
+        // before playlists existed are picked up the same way. A refusal never touches the video's publish; it is kept as
+        // the reason and tried again a day later.
+        private async Task ArrangePlaylistsAsync(IVideoHostProvider provider)
+        {
+            var retryBefore = DateTimeOffset.UtcNow - PlaylistRetry;
+            var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+            var videoIds = await uow.GetRepository<TutorialVideo>().GetManyQueryable(t => t.Status == TutorialVideoStatus.Published
+                    && t.YouTubeVideoId != null && t.YouTubePlaylistItemId == null && t.Privacy == VideoPrivacy.Public
+                    && (t.PlaylistAttemptDate == null || t.PlaylistAttemptDate < retryBefore))
+                .OrderBy(t => t.PublishDate).Select(t => t.Id).Take(PlaylistWorkPerRun).ToListAsync();
+            foreach (var id in videoIds)
+            {
+                await AddToPlaylistAsync(provider, id);
+            }
+
+            var playlistIds = await uow.GetRepository<TutorialVideoPlaylist, int>().GetManyQueryable(t => !t.IsPublic && t.VideoCount >= PlaylistPublicAt
+                    && (t.PublishAttemptDate == null || t.PublishAttemptDate < retryBefore))
+                .Select(t => t.Id).Take(PlaylistWorkPerRun).ToListAsync();
+            foreach (var id in playlistIds)
+            {
+                await MakePlaylistPublicAsync(provider, id);
+            }
+
+            var levelIds = await uow.GetRepository<TutorialVideoChannelSection, int>().GetManyQueryable(t => t.Error != null && t.LastSyncDate < retryBefore)
+                .Select(t => t.CurriculumQualificationId).Take(PlaylistWorkPerRun).ToListAsync();
+            foreach (var id in levelIds)
+            {
+                await SaveChannelSectionAsync(provider, id);
+            }
+        }
+
+        private async Task AddToPlaylistAsync(IVideoHostProvider provider, long id)
+        {
+            var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+            var video = await uow.GetRepository<TutorialVideo>().GetAsync(id);
+            if (video?.YouTubeVideoId is null || video.YouTubePlaylistItemId is not null)
+            {
+                return;
+            }
+
+            video.PlaylistAttemptDate = DateTimeOffset.UtcNow;
+            var place = await uow.GetRepository<Tutorial>().GetManyQueryable(t => t.Id == video.TutorialId)
+                .Select(t => new { t.CurriculumQualificationId, t.CurriculumSyllabusId }).FirstOrDefaultAsync();
+            if (place?.CurriculumQualificationId is not int levelId || place.CurriculumSyllabusId is not int subjectId)
+            {
+                video.PlaylistError = "The tutorial has no level and subject in the curriculum.";
+                _ = await uow.SaveChangesAsync();
+                return;
+            }
+
+            var playlists = uow.GetRepository<TutorialVideoPlaylist, int>();
+            var playlist = await playlists.GetManyQueryable(t => t.CurriculumSyllabusId == subjectId, tracking: true).FirstOrDefaultAsync();
+            if (playlist is null)
+            {
+                // Saved as soon as YouTube made it, so a failure further on never makes a second playlist for the subject.
+                var created = await provider.CreatePlaylistAsync(await PlaylistOfAsync(uow, levelId, subjectId, VideoPrivacy.Private), CancellationToken.None);
+                if (created.OperationResult != OperationResult.Succeeded || string.IsNullOrEmpty(created.Data))
+                {
+                    video.PlaylistError = Cut("YouTube did not make the subject's playlist: " + Reasons(created.Errors), 1000);
+                    _ = await uow.SaveChangesAsync();
+                    return;
+                }
+
+                playlist = new()
+                {
+                    CurriculumSyllabusId = subjectId,
+                    CurriculumQualificationId = levelId,
+                    YouTubePlaylistId = created.Data,
+                    CreationDate = DateTimeOffset.UtcNow,
+                };
+                playlists.Add(playlist);
+                _ = await uow.SaveChangesAsync();
+            }
+
+            var added = await provider.AddToPlaylistAsync(playlist.YouTubePlaylistId!, video.YouTubeVideoId, CancellationToken.None);
+            if (added.OperationResult != OperationResult.Succeeded || string.IsNullOrEmpty(added.Data))
+            {
+                video.PlaylistError = Cut("YouTube did not add the video to its playlist: " + Reasons(added.Errors), 1000);
+                _ = await uow.SaveChangesAsync();
+                return;
+            }
+
+            video.YouTubePlaylistItemId = added.Data;
+            video.PlaylistError = null;
+            playlist.VideoCount++;
+            _ = await uow.SaveChangesAsync();
+            if (!playlist.IsPublic && playlist.VideoCount >= PlaylistPublicAt)
+            {
+                await MakePlaylistPublicAsync(provider, playlist.Id);
+            }
+        }
+
+        private async Task MakePlaylistPublicAsync(IVideoHostProvider provider, int id)
+        {
+            var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+            var playlist = await uow.GetRepository<TutorialVideoPlaylist, int>().GetAsync(id);
+            if (playlist is null || playlist.IsPublic)
+            {
+                return;
+            }
+
+            playlist.PublishAttemptDate = DateTimeOffset.UtcNow;
+            var shown = await provider.UpdatePlaylistAsync(playlist.YouTubePlaylistId!,
+                await PlaylistOfAsync(uow, playlist.CurriculumQualificationId, playlist.CurriculumSyllabusId, VideoPrivacy.Public), CancellationToken.None);
+            playlist.IsPublic = shown.OperationResult == OperationResult.Succeeded;
+            _ = await uow.SaveChangesAsync();
+            if (playlist.IsPublic)
+            {
+                await SaveChannelSectionAsync(provider, playlist.CurriculumQualificationId);
+            }
+            else
+            {
+                Logger.Value.LogWarning("YouTube did not make playlist {PlaylistId} public: {Reason}", playlist.Id, Reasons(shown.Errors));
+            }
+        }
+
+        // The level's section shows its public playlists in the curriculum's subject order.
+        private async Task SaveChannelSectionAsync(IVideoHostProvider provider, int levelId)
+        {
+            var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+            var sections = uow.GetRepository<TutorialVideoChannelSection, int>();
+            var section = await sections.GetManyQueryable(t => t.CurriculumQualificationId == levelId, tracking: true).FirstOrDefaultAsync();
+            if (section is null)
+            {
+                section = new() { CurriculumQualificationId = levelId };
+                sections.Add(section);
+            }
+
+            var playlistIds = await uow.GetRepository<TutorialVideoPlaylist, int>().GetManyQueryable(t => t.CurriculumQualificationId == levelId && t.IsPublic)
+                .Join(uow.GetRepository<Domain.Entity.Curriculum.CurriculumSyllabus, int>().GetManyQueryable(), t => t.CurriculumSyllabusId, t => t.Id, (playlist, subject) => new { playlist.YouTubePlaylistId, subject.ListOrder, subject.Id })
+                .OrderBy(t => t.ListOrder).ThenBy(t => t.Id).Select(t => t.YouTubePlaylistId!).ToListAsync();
+            var level = await uow.GetRepository<Domain.Entity.Curriculum.CurriculumQualification, int>().GetManyQueryable(t => t.Id == levelId).Select(t => t.Name).FirstOrDefaultAsync();
+            var saved = await provider.SaveChannelSectionAsync(section.YouTubeSectionId, Cut(level, 100) ?? "Lessons", playlistIds, CancellationToken.None);
+            if (saved.OperationResult == OperationResult.Succeeded && !string.IsNullOrEmpty(saved.Data))
+            {
+                section.YouTubeSectionId = saved.Data;
+                section.Error = null;
+            }
+            else
+            {
+                section.Error = Cut(Reasons(saved.Errors), 1000) ?? "YouTube did not save the section.";
+            }
+
+            section.LastSyncDate = DateTimeOffset.UtcNow;
+            _ = await uow.SaveChangesAsync();
+        }
+
+        // "{level} · {subject}": the same subject name can be in two levels (Physics in middle and high school).
+        private static async Task<VideoPlaylistDto> PlaylistOfAsync(IUnitOfWork uow, int levelId, int subjectId, VideoPrivacy privacy)
+        {
+            var level = await uow.GetRepository<Domain.Entity.Curriculum.CurriculumQualification, int>().GetManyQueryable(t => t.Id == levelId).Select(t => t.Name).FirstOrDefaultAsync();
+            var subject = await uow.GetRepository<Domain.Entity.Curriculum.CurriculumSyllabus, int>().GetManyQueryable(t => t.Id == subjectId).Select(t => t.Name).FirstOrDefaultAsync();
+            return PlaylistOf(level, subject, privacy);
+        }
+
+        internal static VideoPlaylistDto PlaylistOf(string? level, string? subject, VideoPrivacy privacy)
+        {
+            var name = string.Join(" · ", new[] { level, subject }.Select(t => Collapse(t ?? string.Empty)).Where(t => t.Length > 0));
+            return new()
+            {
+                Title = Cut(name.Length == 0 ? "Lessons" : name, PlaylistTitleLength)!,
+                Description = Cut($"Video lessons for {(name.Length == 0 ? "this subject" : name)} from Gamatrain. Read every lesson, practise with exams and past papers: {ExamWordDocumentBuilder.GamatrainWebsiteUrl}", DescriptionLength),
+                Privacy = privacy,
+            };
+        }
+
+        private static string Reasons(IEnumerable<Error>? errors) => string.Join(" ", errors?.Select(t => t.Message) ?? []);
 
         private async Task<ResultData<string>> UploadAsync(IVideoHostProvider provider, TutorialVideo video)
         {

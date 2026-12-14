@@ -25,13 +25,16 @@ namespace GamaEdtech.Infrastructure.Provider.Video
     /// <summary>
     /// Uploads to the website's YouTube channel through the YouTube Data API, signed in as the channel by a refresh token
     /// (<c>VideoHost:YouTube:ClientId</c>, <c>ClientSecret</c>, <c>RefreshToken</c>; set only in a server's own settings,
-    /// never in a tracked file). An upload costs about 1,600 of the project's 10,000 daily quota units, an update 50.
+    /// never in a tracked file). An upload costs about 1,600 of the project's 10,000 daily quota units, an update 50, and each
+    /// playlist or channel-section call 50.
     /// Until Google audits the API project, YouTube keeps every video it uploads private, whatever privacy is asked.
     /// </summary>
     public sealed class YouTubeVideoHostProvider(Lazy<IConfiguration> configuration, Lazy<ILogger<YouTubeVideoHostProvider>> logger) : IVideoHostProvider
     {
         private const string ApplicationName = "GamaTrain";
         private const string Parts = "snippet,status";
+        private const string PlaylistParts = "snippet,status";
+        private const string SectionParts = "snippet,contentDetails";
 
         public VideoHostType ProviderType => VideoHostType.YouTube;
 
@@ -113,6 +116,46 @@ namespace GamaEdtech.Infrastructure.Provider.Video
             }
         }
 
+        public Task<ResultData<string>> CreatePlaylistAsync([NotNull] VideoPlaylistDto playlist, CancellationToken cancellationToken) =>
+            RunAsync(async service => (await service.Playlists.Insert(ToPlaylist(playlist), PlaylistParts).ExecuteAsync(cancellationToken)).Id);
+
+        public Task<ResultData<bool>> UpdatePlaylistAsync([NotNull] string playlistId, [NotNull] VideoPlaylistDto playlist, CancellationToken cancellationToken) =>
+            RunAsync(async service =>
+            {
+                var item = ToPlaylist(playlist);
+                item.Id = playlistId;
+                _ = await service.Playlists.Update(item, PlaylistParts).ExecuteAsync(cancellationToken);
+                return true;
+            });
+
+        public Task<ResultData<string>> AddToPlaylistAsync([NotNull] string playlistId, [NotNull] string videoId, CancellationToken cancellationToken) =>
+            RunAsync(async service =>
+            {
+                PlaylistItem item = new() { Snippet = new() { PlaylistId = playlistId, ResourceId = new() { Kind = "youtube#video", VideoId = videoId } } };
+                return (await service.PlaylistItems.Insert(item, "snippet").ExecuteAsync(cancellationToken)).Id;
+            });
+
+        public Task<ResultData<string>> SaveChannelSectionAsync(string? sectionId, [NotNull] string title, [NotNull] IReadOnlyList<string> playlistIds, CancellationToken cancellationToken) =>
+            RunAsync(async service =>
+            {
+                ChannelSection section = new()
+                {
+                    Id = sectionId,
+                    Snippet = new() { Type = "multiplePlaylists", Title = title },
+                    ContentDetails = new() { Playlists = [.. playlistIds] },
+                };
+                var saved = string.IsNullOrEmpty(sectionId)
+                    ? await service.ChannelSections.Insert(section, SectionParts).ExecuteAsync(cancellationToken)
+                    : await service.ChannelSections.Update(section, SectionParts).ExecuteAsync(cancellationToken);
+                return saved.Id;
+            });
+
+        private static Playlist ToPlaylist(VideoPlaylistDto playlist) => new()
+        {
+            Snippet = new() { Title = playlist.Title, Description = playlist.Description ?? string.Empty, DefaultLanguage = "en" },
+            Status = new() { PrivacyStatus = playlist.Privacy.Name.ToLowerInvariant() },
+        };
+
         private static Video ToVideo(VideoMetadataDto metadata) => new()
         {
             Snippet = new()
@@ -131,6 +174,30 @@ namespace GamaEdtech.Infrastructure.Provider.Video
                 Embeddable = true,
             },
         };
+
+        // One call on the channel: not configured, an answer without an id and an exception are failures with the reason.
+        private async Task<ResultData<T>> RunAsync<T>(Func<YouTubeService, Task<T?>> call)
+        {
+            try
+            {
+                if (!IsConfigured)
+                {
+                    return NotConfigured<T>();
+                }
+
+                using var flow = Flow();
+                using var service = Service(flow);
+                var data = await call(service);
+                return data is null || (data is string text && text.Length == 0)
+                    ? new(OperationResult.Failed) { Errors = [new() { Message = "YouTube answered without an id." }] }
+                    : new(OperationResult.Succeeded) { Data = data };
+            }
+            catch (Exception exc)
+            {
+                logger.Value.LogException(exc);
+                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message }] };
+            }
+        }
 
         private static ResultData<T> NotConfigured<T>() =>
             new(OperationResult.NotValid) { Errors = [new() { Message = "YouTube is not configured on this server." }] };

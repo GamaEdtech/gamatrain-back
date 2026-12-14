@@ -105,6 +105,10 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **Tutorial video playlists (2026-12-14).** The publish job puts each public video in its subject's YouTube playlist
+  ("{level} · {subject}", public from 3 videos) and keeps one channel-page section per level with its public playlists;
+  earlier videos are picked up too. A refusal is kept and retried a day later, never undoing the publish. New tables
+  `TutorialVideoPlaylists`, `TutorialVideoChannelSections`. See `docs/business/tutorials.md`, "Videos".
 - **Tutorial video covers (2026-12-14).** The video bot sends a cover with each video; the admin sees and can replace it,
   and it becomes the YouTube thumbnail when the video is published (needs a verified channel; a refusal is shown, the
   video stays published). New columns `TutorialVideos.ThumbnailFileId`/`ThumbnailError`. See `docs/business/tutorials.md`, "Videos".
