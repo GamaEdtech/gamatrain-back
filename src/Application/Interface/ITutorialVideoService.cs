@@ -6,6 +6,8 @@ namespace GamaEdtech.Application.Interface
     using GamaEdtech.Common.DataAnnotation;
     using GamaEdtech.Data.Dto.Tutorial;
 
+    using Microsoft.AspNetCore.Http;
+
     /// <summary>
     /// Tutorial videos: the bot's upload into private storage, the admin's review of the video and its YouTube fields, the
     /// upload to YouTube and later edits there. See docs/business/tutorials.md, "Videos".
@@ -31,6 +33,9 @@ namespace GamaEdtech.Application.Interface
 
         /// <summary>Queues a failed upload again (or one that stayed <c>Uploading</c> for hours).</summary>
         Task<ResultData<bool>> RetryAsync(long id);
+
+        /// <summary>Replaces the cover; a published video's YouTube thumbnail is replaced first (nothing saved if YouTube refuses).</summary>
+        Task<ResultData<bool>> SetThumbnailAsync(long id, [NotNull] IFormFile file);
 
         /// <summary>Deletes a video that isn't on YouTube, with its file.</summary>
         Task<ResultData<bool>> DeleteAsync(long id);

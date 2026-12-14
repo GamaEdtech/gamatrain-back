@@ -536,9 +536,10 @@ Accepts `from` and `to` as inclusive UTC dates (`YYYY-MM-DD`), up to 366 days. O
 | Verb | Route | Purpose | Request model | Response model |
 |---|---|---|---|---|
 | GET | `` | Videos, newest first, with the tutorial's title and page link | query: `status`, `privacy` (names or values), `tutorialId`, `page`, `pageSize` (max 100) | `TutorialVideoListResponseViewModel` (`total`, `items`) |
-| GET | `{id:long}` | One video with a short signed `previewUrl` (while its file is stored) | route | `TutorialVideoResponseViewModel` |
-| POST | `` | The video bot's upload (multipart: `tutorialId`, `file` MP4 up to 300 MB, `durationSeconds`, optional `title`, `description`, `tags` one per line or comma separated, `language`); waits as `Pending`; answers its id | `TutorialVideoCreateRequestViewModel` (form) | `long` |
+| GET | `{id:long}` | One video with a short signed `previewUrl` (while its file is stored) and `thumbnailUrl` (its cover), plus `thumbnailError` | route | `TutorialVideoResponseViewModel` |
+| POST | `` | The video bot's upload (multipart: `tutorialId`, `file` MP4 up to 300 MB, `durationSeconds`, optional `thumbnail` (the cover, JPEG/PNG up to 2 MB), `title`, `description`, `tags` one per line or comma separated, `language`); waits as `Pending`; answers its id | `TutorialVideoCreateRequestViewModel` (form) | `long` |
 | PUT | `{id:long}` | Change the YouTube fields (a field left out stays); a published video is changed on YouTube first | `TutorialVideoEditRequestViewModel` (`title`, `description`, `tags[]`, `categoryId`, `privacy`, `madeForKids`, `language`) | `bool` |
+| PUT | `{id:long}/thumbnail` | Replace the cover (multipart `file`, JPEG/PNG up to 2 MB); a published video's YouTube thumbnail is replaced first (nothing saved if YouTube refuses) | `TutorialVideoThumbnailRequestViewModel` (form) | `bool` |
 | PUT | `{id:long}/approve` | Save the fields sent and approve (from `Pending` or `Rejected`); the job uploads it within minutes | `TutorialVideoEditRequestViewModel` | `bool` |
 | PUT | `{id:long}/reject` | Reject (from `Pending` or `Approved`) with an optional `note` | `TutorialVideoRejectRequestViewModel` | `bool` |
 | PUT | `{id:long}/retry` | Queue a `Failed` upload again (or one `Uploading` for over 2 hours) | route | `bool` |

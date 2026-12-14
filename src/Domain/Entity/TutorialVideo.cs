@@ -36,6 +36,17 @@ namespace GamaEdtech.Domain.Entity
         [StringLength(200)]
         public string? FileId { get; set; }
 
+        /// <summary>The cover image (JPEG/PNG, at most 2 MB) in the same private container, set as the video's YouTube
+        /// thumbnail when it is published; kept afterwards so the admin page can show it.</summary>
+        [Column(nameof(ThumbnailFileId), DataType.String)]
+        [StringLength(200)]
+        public string? ThumbnailFileId { get; set; }
+
+        /// <summary>Why YouTube did not take the cover (for example a channel that is not verified); the video stays published.</summary>
+        [Column(nameof(ThumbnailError), DataType.UnicodeString)]
+        [StringLength(1000)]
+        public string? ThumbnailError { get; set; }
+
         [Column(nameof(FileSize), DataType.Long)]
         public long? FileSize { get; set; }
 
