@@ -108,6 +108,24 @@ Admin / Tutorials), manage the tutorials.
 - A change drops the cached tutorial page and the lesson trees of its old and new subject; the search lists follow within
   their few minutes of cache.
 
+### Image sizes (since 2026-12-15)
+
+Old tutorials' images had no `width`/`height`, so the browser gave them no room until they loaded and the text below
+jumped (layout shift, CLS; on tutorial 278 the content moved 113 px). `TutorialImageSizeService` writes each image's own
+size into the stored HTML (`<img width="…" height="…">`; the page's CSS keeps `max-width: 100%; height: auto`, so they
+only fix the shape):
+
+- **On save** (create and edit in `TutorialAdminService`), after sanitizing.
+- **Old tutorials**: the manual job `SizeTutorialImages` (`FillAsync`, `Cron.Never()`, run once from the dashboard after
+  release). It goes through tutorials whose HTML has an `<img>` in batches, drops each changed one's cached page, and is
+  safe to run again (sized images are skipped). It is not an edit: `LastModifyDate` stays.
+
+Only images in this site's own storage are measured: the `Tutorial` and `EditorImage` containers' public addresses, and
+gama-api's old tutorial links read from the `Tutorial` container (the link in the HTML is not changed). Any other address is
+never fetched. Reading uses the public-network HTTP client and the first 64 KB of the file (the whole file, up to 20 MB, only
+when the size is further in). An image that already has a width or height, or that cannot be read (missing, not an image,
+an SVG), is left as it is.
+
 ## Videos (`TutorialVideoService`, `admin/tutorialvideos`)
 
 Since 2026-12-13 a tutorial can have a short video, made by the video bot on the sandbox, reviewed by an admin, uploaded to
@@ -146,8 +164,8 @@ the website's YouTube channel and embedded on the tutorial's page.
    `TutorialVideoChannelSections`, `TutorialVideos.YouTubePlaylistItemId`.
 4. **Edit after publishing**: a change to a published video's fields is sent to YouTube first (`videos.update`); when
    YouTube refuses, nothing is saved here. A new cover for a published video likewise goes to YouTube first.
-5. **The page**: `GET Search/tutorials/{id}` has `video` (null when none): the latest published video that is `Public` or
-   `Unlisted` (a private one can't be embedded), with `youtubeId`, `title`, `description`, `duration` (ISO 8601),
+5. **The page**: `GET Search/tutorials/{id}` has `video` (null when none) and `videos` (a series' parts, see "Video
+   series"): the latest published video that is `Public` or `Unlisted` (a private one can't be embedded), with `youtubeId`, `title`, `description`, `duration` (ISO 8601),
    `uploadDate`, `embedUrl` and `thumbnailUrl`. The website shows it under the tutorial and adds it as the `video`
    (`VideoObject`) of the page's structured data. The page stays an article: Google may list the video in its video
    results only where a video is the page's main content, so no video rich result is expected from it.
@@ -159,6 +177,30 @@ whatever privacy is asked, so nothing shows on the website or Telegram before th
 embeddable). The channel's credentials (`VideoHost:YouTube`) are a refresh token of the channel's owner; see
 `docs/deployment/configuration.md`. A deleted video row (allowed only before it is on YouTube) removes its file too; a
 video on YouTube is removed on YouTube itself.
+
+### Video series (since 2026-12-15)
+
+A long tutorial is made as a **series**: one 3-4 minute video per part instead of one short video that skims it all. The
+video bot splits the tutorial at its own headings (neighbouring sections grouped into 2-5 parts of similar length) and
+uploads each part as its own `TutorialVideo` with `PartNumber`/`PartCount`, `PartTitle` (the part's name) and
+`AfterHeading` (the heading of the section the part ends with). A single video leaves them empty.
+
+- **Upload**: a part needs a number from 1 to its count, a count of 2 to 10 and a title (at most 100 characters, no `<`
+  or `>`). A tutorial has one series: a second live copy of a part, or a part with another count, is refused until the
+  old one is rejected or deleted. A long `AfterHeading` is cut to 300 characters, never refused (it is the tutorial's own text).
+- **Review**: each part is reviewed and approved on its own, like a single video; the admin list shows `part`.
+- **Publish order**: the job uploads a part only when every earlier part of its tutorial is already `Published`, so part 2
+  is never public (on the page, in a playlist, on Telegram) before part 1, whatever order they were approved in.
+- **Series playlist**: just before part 1's upload the job makes the series' own YouTube playlist (public, "{tutorial
+  title} ({n} parts)", `SeriesPlaylistId`); every part (the first included) gets "Watch all parts: {playlist link}" at
+  the end of its description before it goes up, and each public part is added to the playlist after its upload
+  (`SeriesPlaylistItemId`; a refusal is retried a day later, `SeriesAttemptDate`). A refusal to make the playlist never
+  stops the upload: the part goes up without the link. The parts also go into their subject's playlist like any video.
+- **The page**: `GET Search/tutorials/{id}` has `videos`: the series' published public or unlisted parts in part order
+  (the latest upload of each part), each with `part`, `partCount`, `partTitle`, `afterHeading` and `playlistUrl`, or, for
+  a tutorial without one, its single latest video. A series replaces an older single video on the page (that one stays on
+  YouTube). `video` is still the first of them, for the website until it reads `videos`. The website shows each part
+  after the section named by `afterHeading` ("watch to review"), with a list of the parts at the top.
 
 ## Topic matching (`TopicMatchAdminService`, `admin/topicmatches`)
 

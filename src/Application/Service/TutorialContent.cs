@@ -65,7 +65,7 @@ namespace GamaEdtech.Application.Service
         }
 
         [GeneratedRegex(@"https?://(?:core\.)?gamatrain\.com/uploads/tutorials/", RegexOptions.IgnoreCase)]
-        private static partial Regex TutorialImageRegex();
+        internal static partial Regex TutorialImageRegex();
 
         [GeneratedRegex(@"<h[23]\b[^>]*>(.*?)</h[23]\s*>", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
         private static partial Regex HeadingRegex();

@@ -105,6 +105,11 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **Tutorial video series (2026-12-15).** A long tutorial can be one short video per part: the bot uploads each part with
+  its number, count, name and the heading it ends after; parts go up to YouTube in order, into the series' own public
+  playlist (linked from every part's description), and the tutorial page's answer gets `videos` (the parts in order) next
+  to `video`. New `TutorialVideos` columns `PartNumber`, `PartCount`, `PartTitle`, `AfterHeading`, `SeriesPlaylistId`,
+  `SeriesPlaylistItemId`, `SeriesAttemptDate`. See `docs/business/tutorials.md`, "Video series".
 - **Tutorial video playlists (2026-12-14).** The publish job puts each public video in its subject's YouTube playlist
   ("{level} · {subject}", public from 3 videos) and keeps one channel-page section per level with its public playlists;
   earlier videos are picked up too. A refusal is kept and retried a day later, never undoing the publish. New tables
@@ -360,6 +365,9 @@ be treated as "someone already fixed this."
   router; `ICoreProvider`
   keeps only the cross-type search and the sign-in bridge. Every route is `Legacy` and no native source exists yet, so
   nothing changes for users. See `docs/architecture/legacy-migration.md`.
+- **Tutorial image sizes (2026-12-15).** Saving a tutorial writes each of its own images' width/height into the HTML, and
+  the manual job `SizeTutorialImages` does the same for old tutorials, so the page no longer jumps while images load (CLS).
+  See `docs/business/tutorials.md`, "Image sizes".
 - **Past paper file check (2026-11-15).** `CheckPastPaperFiles` (manual) lists the private bucket and matches every
   `PastPaperFiles` row to its stored file, recording its `Size` (the paper page shows it) and reporting missing and unused
   files. File providers gained `ListFilesAsync`. See `docs/business/past-papers.md`, "Checking the copy".

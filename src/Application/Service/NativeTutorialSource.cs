@@ -75,7 +75,9 @@ namespace GamaEdtech.Application.Service
                 data["title_url"] = PastPaperOutput.TitleUrl(tutorial.Title);
                 data["pageTitle"] = (tutorial.Title ?? string.Empty).Trim();
                 data["pageDescription"] = PageDescription(tutorial.Title, tutorial.Description, (string?)data["lesson_title"], (string?)data["base_title"]);
-                data["video"] = await VideoAsync(uow, id);
+                var videos = await VideosAsync(uow, id);
+                data["video"] = videos.Count == 0 ? null : videos[0]!.DeepClone();
+                data["videos"] = videos;
                 return new(OperationResult.Succeeded) { Data = data };
             }
             catch (Exception exc)
@@ -491,15 +493,20 @@ namespace GamaEdtech.Application.Service
             }
         }
 
-        /// <summary>The tutorial's latest video on YouTube that can be embedded (public or unlisted), for the page's player and
-        /// its <c>VideoObject</c> structured data; null when there is none. See docs/business/tutorials.md, "Videos".</summary>
-        private static async Task<JsonObject?> VideoAsync(IUnitOfWork uow, long tutorialId)
+        /// <summary>The tutorial's videos on YouTube that can be embedded (public or unlisted), for the page's players and their
+        /// <c>VideoObject</c> structured data: a series' published parts in part order (the latest video of each part), or
+        /// else its latest single video; empty when there is none. <c>video</c> on the page is the first of them, kept for the
+        /// website until it reads <c>videos</c>. See docs/business/tutorials.md, "Videos" and "Video series".</summary>
+        private static async Task<JsonArray> VideosAsync(IUnitOfWork uow, long tutorialId)
         {
-            var video = await uow.GetRepository<TutorialVideo>()
+            var rows = await uow.GetRepository<TutorialVideo>()
                 .GetManyQueryable(t => t.TutorialId == tutorialId && t.Status == TutorialVideoStatus.Published && t.Privacy != VideoPrivacy.Private && t.YouTubeVideoId != null)
-                .OrderByDescending(t => t.PublishDate).Select(t => new { t.YouTubeVideoId, t.Title, t.Description, t.DurationSeconds, t.PublishDate })
-                .FirstOrDefaultAsync();
-            return video is null ? null : new()
+                .OrderByDescending(t => t.PublishDate)
+                .Select(t => new { t.YouTubeVideoId, t.Title, t.Description, t.DurationSeconds, t.PublishDate, t.PartNumber, t.PartCount, t.PartTitle, t.AfterHeading, t.SeriesPlaylistId })
+                .ToListAsync();
+            var parts = rows.Where(t => t.PartNumber is not null).GroupBy(t => t.PartNumber).Select(t => t.First()).OrderBy(t => t.PartNumber).ToList();
+            var shown = parts.Count > 0 ? parts : [.. rows.Take(1)];
+            return [.. shown.Select(video => (JsonNode)new JsonObject
             {
                 ["youtubeId"] = video.YouTubeVideoId,
                 ["title"] = video.Title,
@@ -508,7 +515,12 @@ namespace GamaEdtech.Application.Service
                 ["uploadDate"] = video.PublishDate?.ToString("yyyy-MM-ddTHH:mm:ssK", CultureInfo.InvariantCulture),
                 ["embedUrl"] = $"https://www.youtube.com/embed/{video.YouTubeVideoId}",
                 ["thumbnailUrl"] = $"https://i.ytimg.com/vi/{video.YouTubeVideoId}/hqdefault.jpg",
-            };
+                ["part"] = video.PartNumber,
+                ["partCount"] = video.PartCount,
+                ["partTitle"] = video.PartTitle,
+                ["afterHeading"] = video.AfterHeading,
+                ["playlistUrl"] = video.SeriesPlaylistId is null ? null : $"https://www.youtube.com/playlist?list={video.SeriesPlaylistId}",
+            })];
         }
 
         private static ResultData<T> NoResult<T>() => new(OperationResult.Failed) { Errors = [new() { Message = "No result for this request." }] };

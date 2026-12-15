@@ -3,6 +3,9 @@
 ## Inventory
 
 - **140 migrations** (counted 2026-10-08) in `src/Infrastructure/Infrastructure/Migrations/` (one `<Timestamp>_<Name>.cs` + one matching `<Timestamp>_<Name>.Designer.cs` per migration, plus one shared `ApplicationDBContextModelSnapshot.cs`).
+- `20261215075733_AddTutorialVideoSeries` — adds `TutorialVideos.PartNumber`, `PartCount` (`int`), `PartTitle` (`nvarchar(100)`),
+  `AfterHeading` (`nvarchar(300)`), `SeriesPlaylistId`, `SeriesPlaylistItemId` (`varchar(100)`) and `SeriesAttemptDate`, all
+  nullable. Only new columns. See `docs/business/tutorials.md`, "Video series".
 - `20261214092115_AddTutorialVideoPlaylists` — creates `TutorialVideoPlaylists` (unique `CurriculumSyllabusId`) and
   `TutorialVideoChannelSections` (unique `CurriculumQualificationId`), FKs to the curriculum (NoAction), and adds
   `TutorialVideos.YouTubePlaylistItemId` (`varchar(100)`), `PlaylistError` (`nvarchar(1000)`), `PlaylistAttemptDate`, all
