@@ -5934,6 +5934,11 @@ namespace GamaEdtech.Infrastructure.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
 
+                    b.Property<string>("AfterHeading")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar")
+                        .HasColumnName("AfterHeading");
+
                     b.Property<string>("CategoryId")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -5975,6 +5980,19 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("bit")
                         .HasColumnName("MadeForKids");
 
+                    b.Property<int?>("PartCount")
+                        .HasColumnType("int")
+                        .HasColumnName("PartCount");
+
+                    b.Property<int?>("PartNumber")
+                        .HasColumnType("int")
+                        .HasColumnName("PartNumber");
+
+                    b.Property<string>("PartTitle")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar")
+                        .HasColumnName("PartTitle");
+
                     b.Property<DateTimeOffset?>("PlaylistAttemptDate")
                         .HasColumnType("datetimeoffset")
                         .HasColumnName("PlaylistAttemptDate");
@@ -6009,6 +6027,20 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.Property<long?>("ReviewUserId")
                         .HasColumnType("bigint")
                         .HasColumnName("ReviewUserId");
+
+                    b.Property<DateTimeOffset?>("SeriesAttemptDate")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("SeriesAttemptDate");
+
+                    b.Property<string>("SeriesPlaylistId")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar")
+                        .HasColumnName("SeriesPlaylistId");
+
+                    b.Property<string>("SeriesPlaylistItemId")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar")
+                        .HasColumnName("SeriesPlaylistItemId");
 
                     b.Property<byte>("Status")
                         .IsConcurrencyToken()

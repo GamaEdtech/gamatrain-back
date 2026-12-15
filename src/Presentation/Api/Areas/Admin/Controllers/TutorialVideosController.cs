@@ -81,7 +81,8 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
                 };
             });
 
-        /// <summary>The video bot's upload (multipart form, MP4 up to 300 MB): waits for review; answers its id.</summary>
+        /// <summary>The video bot's upload (multipart form, MP4 up to 300 MB): waits for review; answers its id. A part of a
+        /// series also sends <c>partNumber</c>, <c>partCount</c>, <c>partTitle</c> and <c>afterHeading</c>.</summary>
         [HttpPost(""), Produces<ApiResponse<long>>()]
         [RequestSizeLimit(MaxUploadRequestBytes)]
         [RequestFormLimits(MultipartBodyLengthLimit = MaxUploadRequestBytes)]
@@ -92,6 +93,13 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
                 File = request.File!,
                 Thumbnail = request.Thumbnail,
                 DurationSeconds = request.DurationSeconds.GetValueOrDefault(),
+                Part = request.PartNumber is null && request.PartCount is null && request.PartTitle is null ? null : new()
+                {
+                    Number = request.PartNumber.GetValueOrDefault(),
+                    Count = request.PartCount.GetValueOrDefault(),
+                    Title = request.PartTitle,
+                    AfterHeading = request.AfterHeading,
+                },
                 Metadata = new()
                 {
                     Title = request.Title,
@@ -159,6 +167,15 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
             MadeForKids = t.MadeForKids,
             Language = t.Language,
             DurationSeconds = t.DurationSeconds,
+            Part = t.Part is null ? null : new()
+            {
+                Number = t.Part.Number,
+                Count = t.Part.Count,
+                Title = t.Part.Title,
+                AfterHeading = t.Part.AfterHeading,
+                PlaylistUrl = t.Part.PlaylistUrl,
+                InPlaylist = t.Part.InPlaylist,
+            },
             FileSize = t.FileSize,
             ReviewNote = t.ReviewNote,
             YouTubeVideoId = t.YouTubeVideoId,

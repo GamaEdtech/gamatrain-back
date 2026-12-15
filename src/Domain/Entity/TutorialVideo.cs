@@ -47,6 +47,40 @@ namespace GamaEdtech.Domain.Entity
         [StringLength(1000)]
         public string? ThumbnailError { get; set; }
 
+        /// <summary>Its place in a series: a long tutorial gets one short video per part (null for a single video). See
+        /// docs/business/tutorials.md, "Video series".</summary>
+        [Column(nameof(PartNumber), DataType.Int)]
+        public int? PartNumber { get; set; }
+
+        /// <summary>How many parts its series has (set with <see cref="PartNumber"/>).</summary>
+        [Column(nameof(PartCount), DataType.Int)]
+        public int? PartCount { get; set; }
+
+        /// <summary>The part's own name for students, e.g. "How People Use Water".</summary>
+        [Column(nameof(PartTitle), DataType.UnicodeString)]
+        [StringLength(100)]
+        public string? PartTitle { get; set; }
+
+        /// <summary>The heading of the tutorial's section the part ends with: the page shows the video after that section.</summary>
+        [Column(nameof(AfterHeading), DataType.UnicodeString)]
+        [StringLength(300)]
+        public string? AfterHeading { get; set; }
+
+        /// <summary>The series' own YouTube playlist (every part of the tutorial, in order), made when its first part is
+        /// published and copied to each later part; null for a single video.</summary>
+        [Column(nameof(SeriesPlaylistId), DataType.String)]
+        [StringLength(100)]
+        public string? SeriesPlaylistId { get; set; }
+
+        /// <summary>The part's entry in <see cref="SeriesPlaylistId"/>; null until it was added.</summary>
+        [Column(nameof(SeriesPlaylistItemId), DataType.String)]
+        [StringLength(100)]
+        public string? SeriesPlaylistItemId { get; set; }
+
+        /// <summary>When adding the part to its series playlist last failed; tried again a day later.</summary>
+        [Column(nameof(SeriesAttemptDate), DataType.DateTimeOffset)]
+        public DateTimeOffset? SeriesAttemptDate { get; set; }
+
         [Column(nameof(FileSize), DataType.Long)]
         public long? FileSize { get; set; }
 
