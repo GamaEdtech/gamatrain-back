@@ -80,6 +80,34 @@ namespace GamaEdtech.Test.Application
         }
 
         [Fact]
+        public async Task ExamsComeFirstThenTutorialsStudyMaterialsAndPapers()
+        {
+            // Enough of every kind for a tab: two more exams (6), 5 tutorials and 5 study materials, next to the 6 papers.
+            var now = DateTimeOffset.UtcNow;
+            await context.Set<Exam>().AddRangeAsync(
+                new Exam { Id = 5, Title = "Exam 5", Status = 1, CurriculumBoardId = 1, CreationDate = now },
+                new Exam { Id = 6, Title = "Exam 6", Status = 1, CurriculumBoardId = 1, CreationDate = now });
+            await context.Set<Tutorial>().AddRangeAsync(Enumerable.Range(1, 5).Select(t =>
+                new Tutorial { Id = t, Title = $"Tutorial {t}", Status = TutorialStatus.Confirmed, CurriculumBoardId = 1, CreationDate = now }));
+            await context.Set<PastPaper>().AddRangeAsync(Enumerable.Range(40, 5).Select(t => new PastPaper
+            {
+                Id = t,
+                Title = $"Notes {t}",
+                IsPaper = false,
+                Status = PastPaperStatus.Confirmed,
+                CurriculumBoardId = 1,
+                CreationDate = now,
+                SyncDate = now,
+            }));
+            _ = await context.SaveChangesAsync();
+
+            var result = await Service().GetSchoolResourcesAsync(SchoolWithBoards);
+
+            var tabs = result.Data!["boards"]![0]!["tabs"]!.AsArray().Select(t => (string?)t!["type"]).ToList();
+            Assert.Equal(["exam", "tutorial", "study-materials", "paper"], tabs);
+        }
+
+        [Fact]
         public async Task OnlyTabsWithFiveOrMorePublishedItemsOfEnabledBoardsAreShown()
         {
             var result = await Service().GetSchoolResourcesAsync(SchoolWithBoards);

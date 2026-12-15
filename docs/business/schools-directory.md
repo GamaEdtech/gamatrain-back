@@ -145,8 +145,9 @@ school has a board.
 
 - **Boards:** the school's enabled curriculum boards (`SchoolQualifications`), in the boards' order. A hidden board has no
   public search page, so it is never listed. A school's qualification isn't used yet (no school has one).
-- **Tabs:** `paper` and `study-materials` (published past papers, `IsPaper` true/false), `exam` (confirmed exams) and
-  `tutorial` (confirmed tutorials) of the board, named like the search page's types. **A tab with fewer than 5 items is not
+- **Tabs, in this order:** `exam` (confirmed exams; first, so the section opens on it), `tutorial` (confirmed tutorials),
+  `study-materials` and `paper` (published past papers, `IsPaper` false/true) of the board, named like the search page's
+  types; the website shows them in the order given and opens the first. **A tab with fewer than 5 items is not
   shown**, and a board with no tab left is left out, so a page never links a near-empty list (an empty search list is
   `noindex`). The website links each tab's "See all" to that search list, `/search/{type}/{board}`.
 - **Items:** 5 per tab, drawn from the board's 60 newest items by a fixed per-school order (a hash of school id and item
@@ -154,7 +155,7 @@ school has a board.
   `related` rows' shape, from each content source (`GetPaperRowsAsync`, `GetExamRowsAsync`, `GetTutorialRowsAsync`), which
   re-check that each item is still published.
 - **Cost:** a board's count and pool are cached for an hour per tab (shared by all its schools), a school's answer for 5
-  minutes, and Cloudflare keeps the response like the other search answers. A school with nothing to show is answered from
+  minutes, and the CDN keeps the response like the other search answers. A school with nothing to show is answered from
   one indexed lookup and **not cached**, so walking school ids can't fill the cache. One failed part fails the whole answer,
   which is then not cached either.
 - **Coverage (2026-12-15, production):** 339 of about 594,000 live schools had a board, and 254 of them have a tab with 5+

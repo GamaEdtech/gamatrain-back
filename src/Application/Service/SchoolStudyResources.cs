@@ -17,13 +17,15 @@ namespace GamaEdtech.Application.Service
     /// </summary>
     internal static class SchoolStudyResources
     {
-        /// <summary>The tabs, by the search page's type names (<c>/search/{type}/{board}</c>).</summary>
+        // The tabs, by the search page's type names (/search/{type}/{board}).
         public const string PaperTab = "paper";
         public const string StudyMaterialsTab = "study-materials";
         public const string ExamTab = "exam";
         public const string TutorialTab = "tutorial";
 
-        public static readonly string[] Tabs = [PaperTab, StudyMaterialsTab, ExamTab, TutorialTab];
+        /// <summary>The tabs in their order on the page: exams first (the one a page opens on), then tutorials, study
+        /// materials and past papers.</summary>
+        public static readonly string[] Tabs = [ExamTab, TutorialTab, StudyMaterialsTab, PaperTab];
 
         /// <summary>The fewest items a tab needs to be shown.</summary>
         public const int MinItems = 5;
