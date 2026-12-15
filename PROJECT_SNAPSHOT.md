@@ -360,6 +360,9 @@ be treated as "someone already fixed this."
   router; `ICoreProvider`
   keeps only the cross-type search and the sign-in bridge. Every route is `Legacy` and no native source exists yet, so
   nothing changes for users. See `docs/architecture/legacy-migration.md`.
+- **Tutorial image sizes (2026-12-15).** Saving a tutorial writes each of its own images' width/height into the HTML, and
+  the manual job `SizeTutorialImages` does the same for old tutorials, so the page no longer jumps while images load (CLS).
+  See `docs/business/tutorials.md`, "Image sizes".
 - **Past paper file check (2026-11-15).** `CheckPastPaperFiles` (manual) lists the private bucket and matches every
   `PastPaperFiles` row to its stored file, recording its `Size` (the paper page shows it) and reporting missing and unused
   files. File providers gained `ListFilesAsync`. See `docs/business/past-papers.md`, "Checking the copy".

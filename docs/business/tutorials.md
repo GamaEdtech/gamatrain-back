@@ -108,6 +108,24 @@ Admin / Tutorials), manage the tutorials.
 - A change drops the cached tutorial page and the lesson trees of its old and new subject; the search lists follow within
   their few minutes of cache.
 
+### Image sizes (since 2026-12-15)
+
+Old tutorials' images had no `width`/`height`, so the browser gave them no room until they loaded and the text below
+jumped (layout shift, CLS; on tutorial 278 the content moved 113 px). `TutorialImageSizeService` writes each image's own
+size into the stored HTML (`<img width="…" height="…">`; the page's CSS keeps `max-width: 100%; height: auto`, so they
+only fix the shape):
+
+- **On save** (create and edit in `TutorialAdminService`), after sanitizing.
+- **Old tutorials**: the manual job `SizeTutorialImages` (`FillAsync`, `Cron.Never()`, run once from the dashboard after
+  release). It goes through tutorials whose HTML has an `<img>` in batches, drops each changed one's cached page, and is
+  safe to run again (sized images are skipped). It is not an edit: `LastModifyDate` stays.
+
+Only images in this site's own storage are measured: the `Tutorial` and `EditorImage` containers' public addresses, and
+gama-api's old tutorial links read from the `Tutorial` container (the link in the HTML is not changed). Any other address is
+never fetched. Reading uses the public-network HTTP client and the first 64 KB of the file (the whole file, up to 20 MB, only
+when the size is further in). An image that already has a width or height, or that cannot be read (missing, not an image,
+an SVG), is left as it is.
+
 ## Videos (`TutorialVideoService`, `admin/tutorialvideos`)
 
 Since 2026-12-13 a tutorial can have a short video, made by the video bot on the sandbox, reviewed by an admin, uploaded to

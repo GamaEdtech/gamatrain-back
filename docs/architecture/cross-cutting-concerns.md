@@ -79,6 +79,8 @@ claims to the contrary — see `ANALYZE.md` §2).
   answered 401 even to a signed-in admin; see `docs/api/authentication.md`, "The cookie is bound to the device".
 - `CheckPastPaperFiles` (`IPastPaperFileCheckService.CheckAsync`, since 2026-11-15) is registered with `Cron.Never()`: it
   lists the private bucket's `PastPaper` container and records each paper file's size. See `docs/business/past-papers.md`.
+- `SizeTutorialImages` (`ITutorialImageSizeService.FillAsync`, since 2026-12-15) is registered with `Cron.Never()`: run once
+  after release, it writes each image's width/height into old tutorials' HTML. See `docs/business/tutorials.md`, "Image sizes".
 - `LinkPastPaperPurchases` (daily 01:15) only reads this database and turns the purchases copied from gama-api into
   ownership once their buyer has an account. See `docs/business/past-papers.md`.
 - The copies from gama-api (`ImportPastPapers`, `ImportPastPaperPurchases`, `ImportTutorials`, `ImportTopicMatches`,
