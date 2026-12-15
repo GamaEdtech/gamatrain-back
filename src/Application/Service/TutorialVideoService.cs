@@ -40,6 +40,9 @@ namespace GamaEdtech.Application.Service
         internal const int DescriptionLength = 5000;
         internal const int TagsLength = 500;
         internal const string EducationCategory = "27";
+        internal const int MaxParts = 10;
+        internal const int PartTitleLength = 100;
+        internal const int AfterHeadingLength = 300;
         private const int MaxPageSize = 100;
         private const int MaxDurationSeconds = 12 * 60 * 60;
         private const int DefaultUploadsPerDay = 5;
@@ -153,6 +156,12 @@ namespace GamaEdtech.Application.Service
                     return NotValid<long>(thumbnailError, "thumbnail");
                 }
 
+                var part = requestDto.Part is null ? null : CleanPart(requestDto.Part);
+                if (requestDto.Part is not null && part is null)
+                {
+                    return NotValid<long>($"A part needs its number (1 to its count), a count of 2 to {MaxParts} and a title of at most {PartTitleLength} characters without < or >.", "part");
+                }
+
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
                 var tutorial = await uow.GetRepository<Tutorial>().GetManyQueryable(t => t.Id == requestDto.TutorialId)
                     .Select(t => new { t.Id, t.Title, t.Description, t.Keywords }).FirstOrDefaultAsync();
@@ -161,11 +170,33 @@ namespace GamaEdtech.Application.Service
                     return NotValid<long>("Tutorial not found.", "tutorialId");
                 }
 
+                if (part is not null)
+                {
+                    // One live video per part, and one series per tutorial: a part is made again only after the old one is
+                    // rejected or deleted.
+                    var others = await uow.GetRepository<TutorialVideo>()
+                        .GetManyQueryable(t => t.TutorialId == tutorial.Id && t.PartNumber != null && t.Status != TutorialVideoStatus.Rejected)
+                        .Select(t => new { t.PartNumber, t.PartCount }).ToListAsync();
+                    if (others.Exists(t => t.PartNumber == part.Number))
+                    {
+                        return NotValid<long>($"Part {part.Number} of this tutorial is already uploaded; reject or delete it first.", "part");
+                    }
+
+                    if (others.Exists(t => t.PartCount != part.Count))
+                    {
+                        return NotValid<long>($"This tutorial's series has {others[0].PartCount} parts.", "part");
+                    }
+                }
+
                 // What the bot left out comes from the tutorial: its title, its description with a link to the page, its keywords.
                 TutorialVideo video = new()
                 {
                     TutorialId = tutorial.Id,
                     DurationSeconds = requestDto.DurationSeconds,
+                    PartNumber = part?.Number,
+                    PartCount = part?.Count,
+                    PartTitle = part?.Title,
+                    AfterHeading = part?.AfterHeading,
                     FileSize = file.Length,
                     Title = Cut(tutorial.Title, TitleLength),
                     Description = Cut($"{tutorial.Description}\n\nRead the full lesson on GamaTrain: {TutorialUrl(tutorial.Id, tutorial.Title)}".Trim(), DescriptionLength),
@@ -462,8 +493,14 @@ namespace GamaEdtech.Application.Service
                 var since = DateTimeOffset.UtcNow.AddDays(-1);
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
                 var started = await uow.GetRepository<TutorialVideo>().GetManyQueryable(t => t.UploadStartDate >= since).CountAsync();
-                var ids = await uow.GetRepository<TutorialVideo>().GetManyQueryable(t => t.Status == TutorialVideoStatus.Approved)
-                    .OrderBy(t => t.ReviewDate).Select(t => t.Id).Take(Math.Max(perDay - started, 0)).ToListAsync();
+
+                // A series goes up in order: a part waits until every earlier part of its tutorial is on YouTube, so part 2
+                // is never public (on the page, in the playlist, on Telegram) before part 1.
+                var videos = uow.GetRepository<TutorialVideo>().GetManyQueryable(t => true);
+                var ids = await uow.GetRepository<TutorialVideo>().GetManyQueryable(t => t.Status == TutorialVideoStatus.Approved
+                        && (t.PartNumber == null || t.PartNumber == 1
+                            || videos.Count(o => o.TutorialId == t.TutorialId && o.PartNumber < t.PartNumber && o.Status == TutorialVideoStatus.Published) >= t.PartNumber - 1))
+                    .OrderBy(t => t.ReviewDate).ThenBy(t => t.PartNumber).Select(t => t.Id).Take(Math.Max(perDay - started, 0)).ToListAsync();
                 foreach (var id in ids)
                 {
                     await PublishAsync(provider, id);
@@ -614,6 +651,7 @@ namespace GamaEdtech.Application.Service
             MadeForKids = video.MadeForKids,
             Language = video.Language,
             DurationSeconds = video.DurationSeconds,
+            Part = PartOf(video),
             FileSize = video.FileSize,
             ReviewNote = video.ReviewNote,
             YouTubeVideoId = video.YouTubeVideoId,
@@ -626,6 +664,74 @@ namespace GamaEdtech.Application.Service
             ReviewDate = video.ReviewDate,
             PublishDate = video.PublishDate,
         };
+
+        internal static TutorialVideoPartDto? PartOf(TutorialVideo video) => video.PartNumber is int number && video.PartCount is int count
+            ? new()
+            {
+                Number = number,
+                Count = count,
+                Title = video.PartTitle,
+                AfterHeading = video.AfterHeading,
+                PlaylistUrl = PlaylistUrl(video.SeriesPlaylistId),
+                InPlaylist = !string.IsNullOrEmpty(video.SeriesPlaylistItemId),
+            }
+            : null;
+
+        internal static string? PlaylistUrl(string? playlistId) => string.IsNullOrEmpty(playlistId) ? null : $"https://www.youtube.com/playlist?list={playlistId}";
+
+        /// <summary>The series playlist's name and description: the tutorial's title and how many parts it has.</summary>
+        internal static VideoPlaylistDto SeriesPlaylistOf(string? tutorialTitle, int partCount, string tutorialUrl)
+        {
+            var title = Collapse(tutorialTitle ?? string.Empty);
+            var suffix = string.Create(CultureInfo.InvariantCulture, $" ({partCount} parts)");
+            return new()
+            {
+                Title = Cut(title.Length == 0 ? "Lesson" : title, PlaylistTitleLength - suffix.Length) + suffix,
+                Description = Cut($"All {partCount.ToString(CultureInfo.InvariantCulture)} parts of the lesson, in order. Read the full lesson on GamaTrain: {tutorialUrl}", DescriptionLength),
+                Privacy = VideoPrivacy.Public,
+            };
+        }
+
+        /// <summary>The description with a link to the series playlist added at its end (once; never past YouTube's limit).</summary>
+        internal static string? WithPlaylistLink(string? description, string playlistUrl)
+        {
+            var text = description ?? string.Empty;
+            if (text.Contains(playlistUrl, StringComparison.Ordinal))
+            {
+                return description;
+            }
+
+            var line = $"Watch all parts: {playlistUrl}";
+            var room = DescriptionLength - line.Length - 2;
+            if (room < 0)
+            {
+                return description;
+            }
+
+            var kept = text.Length > room ? text[..room].TrimEnd() : text;
+            return $"{kept}\n\n{line}".Trim();
+        }
+
+        /// <summary>The part with its title and heading tidied, or null when it doesn't hold together.</summary>
+        internal static TutorialVideoPartDto? CleanPart(TutorialVideoPartDto part)
+        {
+            var title = Collapse(part.Title ?? string.Empty);
+            if (part.Count is < 2 or > MaxParts || part.Number < 1 || part.Number > part.Count
+                || title.Length == 0 || title.Length > PartTitleLength || HasAngleBrackets(title))
+            {
+                return null;
+            }
+
+            // A heading is the tutorial's own text, only used to place the video; one too long is cut, not refused.
+            var heading = Collapse(part.AfterHeading ?? string.Empty);
+            return new()
+            {
+                Number = part.Number,
+                Count = part.Count,
+                Title = title,
+                AfterHeading = heading.Length == 0 ? null : heading[..Math.Min(heading.Length, AfterHeadingLength)].TrimEnd(),
+            };
+        }
 
         private static ResultData<T> NotFound<T>() => new(OperationResult.NotFound) { Errors = [new() { Message = "Video not found." }] };
 
@@ -666,6 +772,11 @@ namespace GamaEdtech.Application.Service
             ResultData<string> upload;
             try
             {
+                if (video.PartNumber is not null)
+                {
+                    await PrepareSeriesAsync(provider, uow, video);
+                }
+
                 upload = await UploadAsync(provider, video);
             }
             catch (Exception exc)
@@ -694,6 +805,11 @@ namespace GamaEdtech.Application.Service
                     _ = await uow.SaveChangesAsync();
                 }
 
+                if (video.SeriesPlaylistId is not null && video.Privacy == VideoPrivacy.Public)
+                {
+                    await AddToSeriesAsync(provider, uow, video);
+                }
+
                 return;
             }
 
@@ -719,6 +835,21 @@ namespace GamaEdtech.Application.Service
                 await AddToPlaylistAsync(provider, id);
             }
 
+            // A part YouTube didn't add to its series playlist right after its upload.
+            var partIds = await uow.GetRepository<TutorialVideo>().GetManyQueryable(t => t.Status == TutorialVideoStatus.Published
+                    && t.YouTubeVideoId != null && t.SeriesPlaylistId != null && t.SeriesPlaylistItemId == null && t.Privacy == VideoPrivacy.Public
+                    && (t.SeriesAttemptDate == null || t.SeriesAttemptDate < retryBefore))
+                .OrderBy(t => t.TutorialId).ThenBy(t => t.PartNumber).Select(t => t.Id).Take(PlaylistWorkPerRun).ToListAsync();
+            foreach (var id in partIds)
+            {
+                var partUow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+                var part = await partUow.GetRepository<TutorialVideo>().GetAsync(id);
+                if (part is not null)
+                {
+                    await AddToSeriesAsync(provider, partUow, part);
+                }
+            }
+
             var playlistIds = await uow.GetRepository<TutorialVideoPlaylist, int>().GetManyQueryable(t => !t.IsPublic && t.VideoCount >= PlaylistPublicAt
                     && (t.PublishAttemptDate == null || t.PublishAttemptDate < retryBefore))
                 .Select(t => t.Id).Take(PlaylistWorkPerRun).ToListAsync();
@@ -733,6 +864,49 @@ namespace GamaEdtech.Application.Service
             {
                 await SaveChannelSectionAsync(provider, id);
             }
+        }
+
+        // A part's series playlist: the one an earlier part of the tutorial already has, else made now (public, named after the
+        // tutorial). Its link goes at the end of the part's description before the upload, so every part points to all of
+        // them. A refusal never stops the upload: the part goes up without the link.
+        private async Task PrepareSeriesAsync(IVideoHostProvider provider, IUnitOfWork uow, TutorialVideo video)
+        {
+            var playlistId = video.SeriesPlaylistId ?? await uow.GetRepository<TutorialVideo>()
+                .GetManyQueryable(t => t.TutorialId == video.TutorialId && t.Id != video.Id && t.SeriesPlaylistId != null)
+                .Select(t => t.SeriesPlaylistId).FirstOrDefaultAsync();
+            if (playlistId is null)
+            {
+                var title = await uow.GetRepository<Tutorial>().GetManyQueryable(t => t.Id == video.TutorialId).Select(t => t.Title).FirstOrDefaultAsync();
+                var created = await provider.CreatePlaylistAsync(SeriesPlaylistOf(title, video.PartCount ?? 0, TutorialUrl(video.TutorialId, title)), CancellationToken.None);
+                if (created.OperationResult != OperationResult.Succeeded || string.IsNullOrEmpty(created.Data))
+                {
+                    Logger.Value.LogWarning("YouTube did not make the series playlist of tutorial {TutorialId}: {Reason}", video.TutorialId, Reasons(created.Errors));
+                    return;
+                }
+
+                playlistId = created.Data;
+            }
+
+            video.SeriesPlaylistId = playlistId;
+            video.Description = WithPlaylistLink(video.Description, PlaylistUrl(playlistId)!);
+            _ = await uow.SaveChangesAsync();
+        }
+
+        private async Task AddToSeriesAsync(IVideoHostProvider provider, IUnitOfWork uow, TutorialVideo video)
+        {
+            var added = await provider.AddToPlaylistAsync(video.SeriesPlaylistId!, video.YouTubeVideoId!, CancellationToken.None);
+            if (added.OperationResult == OperationResult.Succeeded && !string.IsNullOrEmpty(added.Data))
+            {
+                video.SeriesPlaylistItemId = added.Data;
+                video.SeriesAttemptDate = null;
+            }
+            else
+            {
+                video.SeriesAttemptDate = DateTimeOffset.UtcNow;
+                Logger.Value.LogWarning("YouTube did not add video {VideoId} to its series playlist: {Reason}", video.Id, Reasons(added.Errors));
+            }
+
+            _ = await uow.SaveChangesAsync();
         }
 
         private async Task AddToPlaylistAsync(IVideoHostProvider provider, long id)

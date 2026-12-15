@@ -147,6 +147,51 @@ namespace GamaEdtech.Test.Application
                 ((string?)video["youtubeId"], (string?)video["title"], (string?)video["duration"], (string?)video["uploadDate"]));
             Assert.Equal(("https://www.youtube.com/embed/newUnlist01", "https://i.ytimg.com/vi/newUnlist01/hqdefault.jpg"),
                 ((string?)video["embedUrl"], (string?)video["thumbnailUrl"]));
+            Assert.Equal(["newUnlist01"], (await source.GetTutorialAsync(1862)).Data!["videos"]!.AsArray().Select(t => (string?)t!["youtubeId"]));
+        }
+
+        [Fact]
+        public async Task AVideoSeriesShowsItsPublishedPartsInOrderAndReplacesTheSingleVideo()
+        {
+            // An older single video, then a series whose part 2 went up before part 1's newer upload, and an unpublished part 3.
+            foreach (var (youTubeId, part, status, day) in new (string, int?, TutorialVideoStatus, int)[]
+            {
+                ("single00001", null, TutorialVideoStatus.Published, 1),
+                ("part2xxxxxx", 2, TutorialVideoStatus.Published, 2),
+                ("part1xxxxxx", 1, TutorialVideoStatus.Published, 3),
+                ("part3xxxxxx", 3, TutorialVideoStatus.Approved, 4),
+            })
+            {
+                _ = context.Set<TutorialVideo>().Add(new()
+                {
+                    TutorialId = 1862,
+                    DurationSeconds = 240,
+                    Status = status,
+                    Privacy = VideoPrivacy.Public,
+                    Title = $"Forces explained {part}",
+                    CategoryId = "27",
+                    Language = "en",
+                    CreationUserId = 1,
+                    CreationDate = DateTimeOffset.UtcNow,
+                    YouTubeVideoId = youTubeId,
+                    PublishDate = new DateTimeOffset(2026, 12, day, 9, 30, 0, TimeSpan.Zero),
+                    PartNumber = part,
+                    PartCount = part is null ? null : 3,
+                    PartTitle = part is null ? null : $"Part name {part}",
+                    AfterHeading = part is null ? null : $"Heading {part}",
+                    SeriesPlaylistId = part is null ? null : "PL-series",
+                });
+            }
+
+            _ = await context.SaveChangesAsync();
+            context.ChangeTracker.Clear();
+
+            var data = (await source.GetTutorialAsync(1862)).Data!;
+            var videos = data["videos"]!.AsArray();
+            Assert.Equal(["part1xxxxxx", "part2xxxxxx"], videos.Select(t => (string?)t!["youtubeId"]));
+            Assert.Equal((1, 3, "Part name 1", "Heading 1", "https://www.youtube.com/playlist?list=PL-series"),
+                ((int?)videos[0]!["part"], (int?)videos[0]!["partCount"], (string?)videos[0]!["partTitle"], (string?)videos[0]!["afterHeading"], (string?)videos[0]!["playlistUrl"]));
+            Assert.Equal("part1xxxxxx", (string?)data["video"]!["youtubeId"]);
         }
 
         [Fact]

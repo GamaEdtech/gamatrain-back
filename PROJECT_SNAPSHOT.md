@@ -105,6 +105,11 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **Tutorial video series (2026-12-15).** A long tutorial can be one short video per part: the bot uploads each part with
+  its number, count, name and the heading it ends after; parts go up to YouTube in order, into the series' own public
+  playlist (linked from every part's description), and the tutorial page's answer gets `videos` (the parts in order) next
+  to `video`. New `TutorialVideos` columns `PartNumber`, `PartCount`, `PartTitle`, `AfterHeading`, `SeriesPlaylistId`,
+  `SeriesPlaylistItemId`, `SeriesAttemptDate`. See `docs/business/tutorials.md`, "Video series".
 - **Tutorial video playlists (2026-12-14).** The publish job puts each public video in its subject's YouTube playlist
   ("{level} · {subject}", public from 3 videos) and keeps one channel-page section per level with its public playlists;
   earlier videos are picked up too. A refusal is kept and retried a day later, never undoing the publish. New tables

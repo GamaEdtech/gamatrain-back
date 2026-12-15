@@ -55,8 +55,30 @@ namespace GamaEdtech.Data.Dto.Tutorial
 
         public required int DurationSeconds { get; set; }
 
+        /// <summary>The part of a series this video is (null for a single video); see <see cref="TutorialVideoPartDto"/>.</summary>
+        public TutorialVideoPartDto? Part { get; set; }
+
         /// <summary>The bot's YouTube fields; anything missing is filled from the tutorial.</summary>
         public TutorialVideoEditDto Metadata { get; set; } = new();
+    }
+
+    /// <summary>A video's place in a series made from one long tutorial.</summary>
+    public sealed class TutorialVideoPartDto
+    {
+        public int Number { get; set; }
+
+        public int Count { get; set; }
+
+        public string? Title { get; set; }
+
+        /// <summary>The heading of the section the part ends with; the page shows the video after it.</summary>
+        public string? AfterHeading { get; set; }
+
+        /// <summary>The series' YouTube playlist (all parts), once its first part is published.</summary>
+        public string? PlaylistUrl { get; set; }
+
+        /// <summary>Whether this part is in the series playlist.</summary>
+        public bool InPlaylist { get; set; }
     }
 
     public sealed class TutorialVideoDto
@@ -89,6 +111,9 @@ namespace GamaEdtech.Data.Dto.Tutorial
         public string? Language { get; set; }
 
         public int DurationSeconds { get; set; }
+
+        /// <summary>Its place in a series; null for a single video.</summary>
+        public TutorialVideoPartDto? Part { get; set; }
 
         public long? FileSize { get; set; }
 

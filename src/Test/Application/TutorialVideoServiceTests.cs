@@ -25,6 +25,7 @@ namespace GamaEdtech.Test.Application
     using static GamaEdtech.Common.Core.Constants;
 
     using Fake = GamaEdtech.Test.ExamImport.McpSignOutTests.Fake;
+    using Part = GamaEdtech.Data.Dto.Tutorial.TutorialVideoPartDto;
     using TestApplicationDBContext = GamaEdtech.Test.Application.ExamAnalysisServiceTests.TestApplicationDBContext;
 
     /// <summary>
@@ -155,6 +156,65 @@ namespace GamaEdtech.Test.Application
             Assert.Equal(["file-1"], removedFiles);
             Assert.Contains(SearchService.TutorialCacheKey(TutorialId), removedCacheKeys);
             Assert.Equal(TutorialVideoStatus.Pending, (await VideoAsync(pending)).Status);
+        }
+
+        [Fact]
+        public async Task APartIsStoredAndASecondCopyOrAnotherPartCountIsRefused()
+        {
+            var service = Service();
+            Part part = new() { Number = 1, Count = 3, Title = "  Why   freshwater is scarce ", AfterHeading = "Population and Water Resources" };
+
+            var first = await service.CreateAsync(Bot, new() { TutorialId = TutorialId, File = Mp4(), DurationSeconds = 240, Part = part });
+
+            Assert.Equal(OperationResult.Succeeded, first.OperationResult);
+            var video = await VideoAsync(first.Data);
+            Assert.Equal((1, 3, "Why freshwater is scarce", "Population and Water Resources"), (video.PartNumber, video.PartCount, video.PartTitle, video.AfterHeading));
+            Assert.Equal((1, 3), ((await service.GetAsync(first.Data)).Data!.Part!.Number, (await service.GetAsync(first.Data)).Data!.Part!.Count));
+
+            Assert.Equal(OperationResult.NotValid, (await service.CreateAsync(Bot, new() { TutorialId = TutorialId, File = Mp4(), DurationSeconds = 240, Part = part })).OperationResult);
+            Assert.Equal(OperationResult.NotValid, (await service.CreateAsync(Bot, new() { TutorialId = TutorialId, File = Mp4(), DurationSeconds = 240, Part = new() { Number = 2, Count = 4, Title = "Use" } })).OperationResult);
+            Assert.Equal(OperationResult.NotValid, (await service.CreateAsync(Bot, new() { TutorialId = TutorialId, File = Mp4(), DurationSeconds = 240, Part = new() { Number = 4, Count = 3, Title = "Use" } })).OperationResult);
+            Assert.Equal(OperationResult.NotValid, (await service.CreateAsync(Bot, new() { TutorialId = TutorialId, File = Mp4(), DurationSeconds = 240, Part = new() { Number = 2, Count = 3, Title = " " } })).OperationResult);
+
+            // Once rejected, the part can be made again.
+            Assert.True((await service.RejectAsync(first.Data, Admin, "redo")).Data);
+            Assert.Equal(OperationResult.Succeeded, (await service.CreateAsync(Bot, new() { TutorialId = TutorialId, File = Mp4(), DurationSeconds = 240, Part = part })).OperationResult);
+        }
+
+        [Fact]
+        public async Task ASeriesGoesUpInOrderInItsOwnPlaylistLinkedFromEveryPart()
+        {
+            var second = await AddAsync(TutorialVideoStatus.Approved, part: 2);
+            var first = await AddAsync(TutorialVideoStatus.Approved, part: 1);
+            createPlaylistAnswer = new(OperationResult.Succeeded) { Data = "PL-series" };
+
+            // Part 2 was reviewed first but waits for part 1.
+            await Service().PublishApprovedAsync();
+
+            Assert.Equal((TutorialVideoStatus.Published, TutorialVideoStatus.Approved), ((await VideoAsync(first)).Status, (await VideoAsync(second)).Status));
+            Assert.Equal("create Thermal energy (2 parts) Public", playlistCalls[0]);
+            Assert.EndsWith("Watch all parts: https://www.youtube.com/playlist?list=PL-series", Assert.Single(uploads).Metadata.Description, StringComparison.Ordinal);
+            Assert.Contains("add PL-series abcDEF12345", playlistCalls);
+            Assert.Equal(("PL-series", "item-abcDEF12345"), ((await VideoAsync(first)).SeriesPlaylistId, (await VideoAsync(first)).SeriesPlaylistItemId));
+
+            await Service().PublishApprovedAsync();
+
+            Assert.Equal(TutorialVideoStatus.Published, (await VideoAsync(second)).Status);
+            Assert.Equal(2, uploads.Count);
+            Assert.Contains("list=PL-series", uploads[1].Metadata.Description, StringComparison.Ordinal);
+            _ = Assert.Single(playlistCalls, t => t.StartsWith("create Thermal energy", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void ThePlaylistLinkIsAddedOnceAndKeepsTheDescriptionWithinYouTubesLimit()
+        {
+            const string url = "https://www.youtube.com/playlist?list=PL1";
+            Assert.Equal($"Heat\n\nWatch all parts: {url}", TutorialVideoService.WithPlaylistLink("Heat", url));
+            Assert.Equal($"Heat\n\nWatch all parts: {url}", TutorialVideoService.WithPlaylistLink($"Heat\n\nWatch all parts: {url}", url));
+            var cut = TutorialVideoService.WithPlaylistLink(new string('a', 6000), url)!;
+            Assert.True(cut.Length <= TutorialVideoService.DescriptionLength);
+            Assert.EndsWith(url, cut, StringComparison.Ordinal);
+            Assert.Equal("Thermal energy (4 parts)", TutorialVideoService.SeriesPlaylistOf("Thermal energy", 4, "https://gamatrain.com/tutorial/1").Title);
         }
 
         [Fact]
@@ -378,11 +438,14 @@ namespace GamaEdtech.Test.Application
 
         private static FormFile Mp4(string name = "thermal_energy.mp4") => new(new MemoryStream([0, 0, 0, 24]), 0, 4, "file", name);
 
-        private async Task<long> AddAsync(TutorialVideoStatus status, string? youTubeId = null)
+        private async Task<long> AddAsync(TutorialVideoStatus status, string? youTubeId = null, int? part = null, int partCount = 2)
         {
             TutorialVideo video = new()
             {
                 TutorialId = TutorialId,
+                PartNumber = part,
+                PartCount = part is null ? null : partCount,
+                PartTitle = part is null ? null : $"Part {part}",
                 FileId = status == TutorialVideoStatus.Published ? null : "file-1",
                 DurationSeconds = 207,
                 Status = status,

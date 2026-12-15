@@ -39,6 +39,40 @@ namespace GamaEdtech.Presentation.ViewModel.Tutorial
 
         [Display]
         public string? Language { get; set; }
+
+        /// <summary>For one part of a series (a long tutorial as several short videos): its number, 1 to <see cref="PartCount"/>.
+        /// Leave the four part fields out for a single video.</summary>
+        [Display]
+        public int? PartNumber { get; set; }
+
+        /// <summary>How many parts the series has (2 to 10).</summary>
+        [Display]
+        public int? PartCount { get; set; }
+
+        /// <summary>The part's own name (at most 100 characters).</summary>
+        [Display]
+        public string? PartTitle { get; set; }
+
+        /// <summary>The heading of the tutorial's section the part ends with; the page shows the video after that section.</summary>
+        [Display]
+        public string? AfterHeading { get; set; }
+    }
+
+    /// <summary>A video's place in a series made from one long tutorial.</summary>
+    public sealed class TutorialVideoPartViewModel
+    {
+        public int Number { get; set; }
+
+        public int Count { get; set; }
+
+        public string? Title { get; set; }
+
+        public string? AfterHeading { get; set; }
+
+        /// <summary>The series' YouTube playlist (all parts), once its first part is published.</summary>
+        public string? PlaylistUrl { get; set; }
+
+        public bool InPlaylist { get; set; }
     }
 
     /// <summary>The YouTube fields an admin reviews; a field left out keeps its value.</summary>
@@ -113,6 +147,9 @@ namespace GamaEdtech.Presentation.ViewModel.Tutorial
         public string? Language { get; set; }
 
         public int DurationSeconds { get; set; }
+
+        /// <summary>Its place in a series; null for a single video.</summary>
+        public TutorialVideoPartViewModel? Part { get; set; }
 
         public long? FileSize { get; set; }
 
