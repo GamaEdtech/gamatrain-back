@@ -86,6 +86,13 @@ namespace GamaEdtech.Presentation.Api.Controllers
         [HttpGet("related"), Produces<ApiResponse<JsonObject>>()]
         public Task<IActionResult<JsonObject>> GetRelated() => SearchAsync(() => searchService.Value.GetRelatedAsync(Request.Query));
 
+        /// <summary>A school page's study resources: for each board the school follows, the tabs (papers, study materials, exams,
+        /// tutorials) with at least 5 published items, each with its total and this school's 5 related rows. The same for
+        /// every visitor, so cached like the rest.</summary>
+        [HttpGet("schools/{schoolId:long}/resources"), Produces<ApiResponse<JsonObject>>()]
+        public Task<IActionResult<JsonObject>> GetSchoolResources([FromRoute] long schoolId)
+            => SearchAsync(() => searchService.Value.GetSchoolResourcesAsync(schoolId));
+
         [HttpGet("homestats"), Produces<ApiResponse<JsonObject>>()]
         public Task<IActionResult<JsonObject>> GetHomeStats([FromQuery] string? section, [FromQuery(Name = "base")] string? grade)
             => SearchAsync(() => searchService.Value.GetHomeStatsAsync(section, grade));

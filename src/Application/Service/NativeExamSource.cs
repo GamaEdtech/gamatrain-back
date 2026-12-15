@@ -383,23 +383,49 @@ namespace GamaEdtech.Application.Service
                     subject = null;
                 }
 
-                var exams = await uow.GetRepository<Exam>().GetManyQueryable(t => picked.Contains(t.Id)).ToDictionaryAsync(t => t.Id);
-                var context = await LoadContextAsync(uow, [.. exams.Values]);
-                JsonArray list = [];
-                foreach (var exam in picked.Where(exams.ContainsKey).Select(t => exams[t]))
-                {
-                    var row = SearchItem(exam, context);
-                    row["thumb_pic"] = ThumbnailUrl(exam.Thumbnail);
-                    list.Add(row);
-                }
-
-                return new(OperationResult.Succeeded) { Data = list };
+                return new(OperationResult.Succeeded) { Data = await RelatedRowsAsync(uow, picked) };
             }
             catch (Exception exc)
             {
                 Logger.Value.LogException(exc);
                 return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message }] };
             }
+        }
+
+        /// <summary>The confirmed exams among <paramref name="ids"/>, in their order, as related rows (a school page's study
+        /// resources). An exam unpublished since its id was picked is left out.</summary>
+        public async Task<ResultData<JsonArray>> GetExamRowsAsync([NotNull] IReadOnlyList<long> ids)
+        {
+            try
+            {
+                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+                List<long> wanted = [.. ids];
+                var published = await uow.GetRepository<Exam>()
+                    .GetManyQueryable(t => wanted.Contains(t.Id) && t.Status == ConfirmedExamStatus && !t.IsDeleted)
+                    .Select(t => t.Id).ToListAsync();
+                return new(OperationResult.Succeeded) { Data = await RelatedRowsAsync(uow, [.. wanted.Where(published.Contains)]) };
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message }] };
+            }
+        }
+
+        /// <summary>These exams' related rows (search rows with their thumbnail), in the order of <paramref name="picked"/>.</summary>
+        private async Task<JsonArray> RelatedRowsAsync(IUnitOfWork uow, List<long> picked)
+        {
+            var exams = await uow.GetRepository<Exam>().GetManyQueryable(t => picked.Contains(t.Id)).ToDictionaryAsync(t => t.Id);
+            var context = await LoadContextAsync(uow, [.. exams.Values]);
+            JsonArray list = [];
+            foreach (var exam in picked.Where(exams.ContainsKey).Select(t => exams[t]))
+            {
+                var row = SearchItem(exam, context);
+                row["thumb_pic"] = ThumbnailUrl(exam.Thumbnail);
+                list.Add(row);
+            }
+
+            return list;
         }
 
         public async Task<ResultData<ExamInformationResponseDto>> GetExamInformationAsync([NotNull] ExamInformationRequestDto requestDto)

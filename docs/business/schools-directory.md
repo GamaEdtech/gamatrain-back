@@ -136,6 +136,30 @@ filter. See `docs/business/curriculum.md`, "Schools on the model". `SchoolImage`
 `FileId`, optional `Tag`, `IsDefault` flag, and an optional link back to the
 `Contribution` that introduced it.
 
+### Study resources (since 2026-12-15)
+
+A school page lists study resources of the boards the school follows, under its "Education board" section, for search
+engines (unique, relevant links from each school page to papers, exams and tutorials) and for its students. The page asks
+`GET Search/schools/{schoolId}/resources` (`SearchService.GetSchoolResourcesAsync`, `SchoolStudyResources`), only when the
+school has a board.
+
+- **Boards:** the school's enabled curriculum boards (`SchoolQualifications`), in the boards' order. A hidden board has no
+  public search page, so it is never listed. A school's qualification isn't used yet (no school has one).
+- **Tabs:** `paper` and `study-materials` (published past papers, `IsPaper` true/false), `exam` (confirmed exams) and
+  `tutorial` (confirmed tutorials) of the board, named like the search page's types. **A tab with fewer than 5 items is not
+  shown**, and a board with no tab left is left out, so a page never links a near-empty list (an empty search list is
+  `noindex`). The website links each tab's "See all" to that search list, `/search/{type}/{board}`.
+- **Items:** 5 per tab, drawn from the board's 60 newest items by a fixed per-school order (a hash of school id and item
+  id): the same school always shows the same items, and schools on the same board link to different ones. Rows have the
+  `related` rows' shape, from each content source (`GetPaperRowsAsync`, `GetExamRowsAsync`, `GetTutorialRowsAsync`), which
+  re-check that each item is still published.
+- **Cost:** a board's count and pool are cached for an hour per tab (shared by all its schools), a school's answer for 5
+  minutes, and Cloudflare keeps the response like the other search answers. A school with nothing to show is answered from
+  one indexed lookup and **not cached**, so walking school ids can't fill the cache. One failed part fails the whole answer,
+  which is then not cached either.
+- **Coverage (2026-12-15, production):** 339 of about 594,000 live schools had a board, and 254 of them have a tab with 5+
+  items. The school bots add boards over time; the section grows with them, with no change here.
+
 ## Geospatial search
 
 The list takes two area filters (`SchoolFilterRequestViewModel`, shared by the list, its facets and the map tiles):

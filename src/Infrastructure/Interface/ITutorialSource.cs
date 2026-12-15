@@ -27,5 +27,9 @@ namespace GamaEdtech.Infrastructure.Interface
         /// <summary>The tutorials related to a page's item (<paramref name="source"/> <c>test</c>, <c>exam</c> or
         /// <c>tutorial</c>), for its "Related Tutorials" row: gama-api's <c>recommendations/related</c> <c>tutorials</c>.</summary>
         Task<ResultData<JsonArray>> GetRelatedTutorialsAsync([NotNull] string source, long id);
+
+        /// <summary>The published tutorials among <paramref name="ids"/>, in their order, as related rows (a school page's
+        /// study resources).</summary>
+        Task<ResultData<JsonArray>> GetTutorialRowsAsync([NotNull] IReadOnlyList<long> ids);
     }
 }
