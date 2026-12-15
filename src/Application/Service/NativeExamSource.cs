@@ -392,8 +392,8 @@ namespace GamaEdtech.Application.Service
             }
         }
 
-        /// <summary>The confirmed exams among <paramref name="ids"/>, in their order, as related rows (a school page's study
-        /// resources). An exam unpublished since its id was picked is left out.</summary>
+        /// <summary>The published exams among <paramref name="ids"/> (the statuses every public exam list shows), in their
+        /// order, as related rows (a school page's study resources). An exam unpublished since its id was picked is left out.</summary>
         public async Task<ResultData<JsonArray>> GetExamRowsAsync([NotNull] IReadOnlyList<long> ids)
         {
             try
@@ -401,7 +401,7 @@ namespace GamaEdtech.Application.Service
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
                 List<long> wanted = [.. ids];
                 var published = await uow.GetRepository<Exam>()
-                    .GetManyQueryable(t => wanted.Contains(t.Id) && t.Status == ConfirmedExamStatus && !t.IsDeleted)
+                    .GetManyQueryable(t => wanted.Contains(t.Id) && !t.IsDeleted && PublicStatuses.Contains(t.Status))
                     .Select(t => t.Id).ToListAsync();
                 return new(OperationResult.Succeeded) { Data = await RelatedRowsAsync(uow, [.. wanted.Where(published.Contains)]) };
             }

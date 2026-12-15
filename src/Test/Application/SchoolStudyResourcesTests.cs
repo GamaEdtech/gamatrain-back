@@ -82,11 +82,13 @@ namespace GamaEdtech.Test.Application
         [Fact]
         public async Task ExamsComeFirstThenTutorialsStudyMaterialsAndPapers()
         {
-            // Enough of every kind for a tab: two more exams (6), 5 tutorials and 5 study materials, next to the 6 papers.
+            // Enough of every kind for a tab: two more public exams (6; statuses 5 and 7 are public like 1, a draft isn't),
+            // 5 tutorials and 5 study materials, next to the 6 papers.
             var now = DateTimeOffset.UtcNow;
             await context.Set<Exam>().AddRangeAsync(
-                new Exam { Id = 5, Title = "Exam 5", Status = 1, CurriculumBoardId = 1, CreationDate = now },
-                new Exam { Id = 6, Title = "Exam 6", Status = 1, CurriculumBoardId = 1, CreationDate = now });
+                new Exam { Id = 5, Title = "Exam 5", Status = 5, CurriculumBoardId = 1, CreationDate = now },
+                new Exam { Id = 6, Title = "Exam 6", Status = 7, CurriculumBoardId = 1, CreationDate = now },
+                new Exam { Id = 7, Title = "Draft", Status = 0, CurriculumBoardId = 1, CreationDate = now });
             await context.Set<Tutorial>().AddRangeAsync(Enumerable.Range(1, 5).Select(t =>
                 new Tutorial { Id = t, Title = $"Tutorial {t}", Status = TutorialStatus.Confirmed, CurriculumBoardId = 1, CreationDate = now }));
             await context.Set<PastPaper>().AddRangeAsync(Enumerable.Range(40, 5).Select(t => new PastPaper
@@ -105,6 +107,7 @@ namespace GamaEdtech.Test.Application
 
             var tabs = result.Data!["boards"]![0]!["tabs"]!.AsArray().Select(t => (string?)t!["type"]).ToList();
             Assert.Equal(["exam", "tutorial", "study-materials", "paper"], tabs);
+            Assert.Equal(6, (int)result.Data!["boards"]![0]!["tabs"]![0]!["total"]!);
         }
 
         [Fact]
