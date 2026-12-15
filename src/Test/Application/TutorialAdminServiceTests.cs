@@ -45,6 +45,7 @@ namespace GamaEdtech.Test.Application
         private readonly TestApplicationDBContext context;
         private readonly List<string> removedCacheKeys = [];
         private readonly List<ChatCompletionRequestDto> aiRequests = [];
+        private readonly List<string> requestedImages = [];
         private string aiAnswer = "KEYWORDS: Newton's Second Law | friction | Friction\nTOPICS: Forces and Motion";
 
         public TutorialAdminServiceTests()
@@ -175,6 +176,37 @@ namespace GamaEdtech.Test.Application
         }
 
         [Fact]
+        public async Task ASavedTutorialsImagesGetTheirSize()
+        {
+            var result = await Service().CreateAsync(56, Edit(content: """<p>Clock</p><p><img src="https://cdn.test/editorimage/a.png" alt="clock"></p>"""));
+
+            var tutorial = await TutorialAsync(result.Data);
+            Assert.Equal("""<p>Clock</p><p><img width="40" height="30" src="https://cdn.test/editorimage/a.png" alt="clock"></p>""", tutorial.Content);
+            Assert.Equal(tutorial.Content!.Length, tutorial.ContentSize);
+        }
+
+        [Fact]
+        public async Task TheFillJobSizesOldTutorialsWithoutCountingItAsAnEdit()
+        {
+            var old = await context.Set<Tutorial>().SingleAsync(t => t.Id == 1862);
+            old.Content = """<p><img src="https://cdn.test/tutorial/2022/08/a.png"></p><p>Pushes and pulls</p>""";
+            _ = await context.SaveChangesAsync();
+
+            var result = await ImageSizes().FillAsync();
+
+            Assert.Equal(1, result.Data);
+            var tutorial = await TutorialAsync(1862);
+            Assert.Equal("""<p><img width="40" height="30" src="https://cdn.test/tutorial/2022/08/a.png"></p><p>Pushes and pulls</p>""", tutorial.Content);
+            Assert.Equal(new DateTimeOffset(2026, 9, 16, 0, 0, 0, TimeSpan.Zero), tutorial.LastModifyDate);
+            Assert.Contains("Search:v1:tutorial:1862", removedCacheKeys);
+
+            // A second run finds nothing left to size and fetches nothing more.
+            var fetched = requestedImages.Count;
+            Assert.Equal(0, (await ImageSizes().FillAsync()).Data);
+            Assert.Equal(fetched, requestedImages.Count);
+        }
+
+        [Fact]
         public void TheAisAnswerIsReadEvenWithMarks()
         {
             var found = TutorialAdminService.ParseKeywords("```\n**KEYWORDS:** `vector` | acceleration |  | Vector\nTOPICS: Motion\n```");
@@ -225,7 +257,19 @@ namespace GamaEdtech.Test.Application
                     aiRequests.Add((ChatCompletionRequestDto)args[0]!);
                     return Task.FromResult(new ResultData<ChatCompletionResponseDto>(OperationResult.Succeeded) { Data = new() { Content = aiAnswer } });
                 },
-            })));
+            })),
+            new(ImageSizes));
+
+        private TutorialImageSizeService ImageSizes() => TutorialImageSizeServiceTests.Create(requestedImages,
+            serviceProvider.GetRequiredService<IUnitOfWorkProvider>(),
+            Fake.Create<ICacheProvider>(new()
+            {
+                ["RemoveAsync"] = args =>
+                {
+                    removedCacheKeys.Add((string)args[0]!);
+                    return Task.CompletedTask;
+                },
+            }));
 
         private async Task<Tutorial> TutorialAsync(long id)
         {

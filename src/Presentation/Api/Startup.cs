@@ -297,6 +297,8 @@
 
             // Checks the copied paper files in the private bucket and records their sizes. By hand, never scheduled.
             RecurringJob.AddOrUpdate<IPastPaperFileCheckService>("CheckPastPaperFiles", t => t.CheckAsync(), Cron.Never());
+            // Manual (run from the dashboard once after release): writes image sizes into old tutorials' HTML (CLS).
+            RecurringJob.AddOrUpdate<ITutorialImageSizeService>("SizeTutorialImages", t => t.FillAsync(), Cron.Never());
             // Content's curriculum keys are written on every save since 2026-12-02 (CurriculumKeys): the 15-minute job is gone.
             RecurringJob.RemoveIfExists("LinkCurriculumContent");
             // Turns the purchases copied from gama-api into ownership once their buyer has an account here.

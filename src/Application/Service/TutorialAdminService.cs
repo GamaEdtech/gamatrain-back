@@ -25,7 +25,7 @@ namespace GamaEdtech.Application.Service
 
     public sealed class TutorialAdminService(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor,
         Lazy<ILogger<TutorialAdminService>> logger, Lazy<IFileService> fileService,
-        Lazy<ICacheProvider> cacheProvider, Lazy<IAiService> aiService)
+        Lazy<ICacheProvider> cacheProvider, Lazy<IAiService> aiService, Lazy<ITutorialImageSizeService> imageSizes)
         : ServiceBase<TutorialAdminService>(unitOfWorkProvider, httpContextAccessor, logger), ITutorialAdminService
     {
         private const int MaxPageSize = 100;
@@ -187,6 +187,7 @@ namespace GamaEdtech.Application.Service
                     SyncDate = now,
                 };
                 Apply(tutorial, requestDto, checkedEdit.TopicOrder);
+                await AddImageSizesAsync(tutorial);
 
                 var id = await NewIds.SaveAsync(UnitOfWorkProvider.Value, Logger.Value, tutorial);
                 await ForgetAsync(id, requestDto.SubjectId);
@@ -218,6 +219,7 @@ namespace GamaEdtech.Application.Service
 
                 var oldSubject = await SubjectOfAsync(uow, tutorial);
                 Apply(tutorial, requestDto, checkedEdit.TopicOrder);
+                await AddImageSizesAsync(tutorial);
                 if (requestDto.Status is { } status)
                 {
                     tutorial.Status = status;
@@ -444,6 +446,13 @@ namespace GamaEdtech.Application.Service
                 var keywords = ContentFields.JoinKeywords(edit.Keywords);
                 tutorial.Keywords = keywords.Length > 0 ? keywords : null;
             }
+        }
+
+        /// <summary>Each image's width/height in the saved HTML, so the page keeps its place before it loads (CLS).</summary>
+        private async Task AddImageSizesAsync(Tutorial tutorial)
+        {
+            tutorial.Content = await imageSizes.Value.AddSizesAsync(tutorial.Content);
+            tutorial.ContentSize = tutorial.Content.Length;
         }
 
         /// <summary>Drops the website's cached page and lesson trees of a changed tutorial, so the change shows at once (the
