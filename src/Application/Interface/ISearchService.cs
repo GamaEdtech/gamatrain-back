@@ -51,8 +51,9 @@ namespace GamaEdtech.Application.Interface
         Task<ResultData<JsonObject>> GetRelatedAsync([NotNull] IEnumerable<KeyValuePair<string, StringValues>> query);
 
         /// <summary>A school page's study resources, cached: for each board the school follows (in the boards' order, by its old
-        /// id <c>code</c>), the tabs with at least 5 published items, in this order: <c>exam</c>, <c>tutorial</c>,
-        /// <c>study-materials</c>, <c>paper</c>, each with its total and this school's pick of 5 related rows. Empty for an unknown school.</summary>
+        /// id <c>code</c>), the tabs <c>exam</c>, <c>tutorial</c>, <c>study-materials</c>, <c>paper</c> (in that order) whose
+        /// board search list has at least 5 items, each with that list's total and this school's pick of 5 of its rows. Empty
+        /// for an unknown school.</summary>
         Task<ResultData<JsonObject>> GetSchoolResourcesAsync(long schoolId);
     }
 }

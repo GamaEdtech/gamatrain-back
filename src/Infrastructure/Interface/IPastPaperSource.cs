@@ -31,10 +31,6 @@ namespace GamaEdtech.Infrastructure.Interface
         /// sends them.</summary>
         Task<ResultData<JsonArray>> GetRelatedPapersAsync([NotNull] string source, long id);
 
-        /// <summary>The published papers among <paramref name="ids"/>, in their order, as related rows (a school page's
-        /// study resources).</summary>
-        Task<ResultData<JsonArray>> GetPaperRowsAsync([NotNull] IReadOnlyList<long> ids);
-
         /// <summary>gama-api's <c>GET tests</c> for a teacher: the caller's own papers (newest first, also those an admin
         /// deleted), with <see cref="TeacherPaperRequestDto.Query"/> as its query string, and its <c>data</c> as gama-api sends it.</summary>
         Task<ResultData<JsonObject>> GetOwnPapersAsync([NotNull] TeacherPaperRequestDto requestDto);

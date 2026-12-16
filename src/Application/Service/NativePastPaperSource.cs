@@ -211,48 +211,22 @@ namespace GamaEdtech.Application.Service
                     }
                 }
 
-                return new(OperationResult.Succeeded) { Data = await RelatedRowsAsync(uow, picked) };
+                var papers = await uow.GetRepository<PastPaper>().GetManyQueryable(t => picked.Contains(t.Id), includes: t => t.Include(p => p.Files)).ToListAsync();
+                var byId = papers.ToDictionary(t => t.Id);
+                var context = await LoadContextAsync(uow, papers);
+                JsonArray list = [];
+                foreach (var paperId in picked.Where(byId.ContainsKey))
+                {
+                    list.Add(RelatedItem(byId[paperId], context));
+                }
+
+                return new(OperationResult.Succeeded) { Data = list };
             }
             catch (Exception exc)
             {
                 Logger.Value.LogException(exc);
                 return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message }] };
             }
-        }
-
-        /// <summary>The published papers among <paramref name="ids"/>, in their order, as related rows (a school page's study
-        /// resources). A paper unpublished since its id was picked is left out.</summary>
-        public async Task<ResultData<JsonArray>> GetPaperRowsAsync([NotNull] IReadOnlyList<long> ids)
-        {
-            try
-            {
-                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
-                List<long> wanted = [.. ids];
-                var published = await uow.GetRepository<PastPaper>()
-                    .GetManyQueryable(t => wanted.Contains(t.Id) && t.Status == PastPaperStatus.Confirmed && !t.IsDeleted)
-                    .Select(t => t.Id).ToListAsync();
-                return new(OperationResult.Succeeded) { Data = await RelatedRowsAsync(uow, [.. wanted.Where(published.Contains)]) };
-            }
-            catch (Exception exc)
-            {
-                Logger.Value.LogException(exc);
-                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message }] };
-            }
-        }
-
-        /// <summary>These papers' related rows, in the order of <paramref name="picked"/>.</summary>
-        private async Task<JsonArray> RelatedRowsAsync(IUnitOfWork uow, List<long> picked)
-        {
-            var papers = await uow.GetRepository<PastPaper>().GetManyQueryable(t => picked.Contains(t.Id), includes: t => t.Include(p => p.Files)).ToListAsync();
-            var byId = papers.ToDictionary(t => t.Id);
-            var context = await LoadContextAsync(uow, papers);
-            JsonArray list = [];
-            foreach (var paperId in picked.Where(byId.ContainsKey))
-            {
-                list.Add(RelatedItem(byId[paperId], context));
-            }
-
-            return list;
         }
 
         public async Task<ResultData<ExamPaperLinkDto>> GetPaperLinkAsync(long paperId)

@@ -83,10 +83,6 @@ namespace GamaEdtech.Infrastructure.Interface
         /// for its "Related Exams" row: gama-api's <c>recommendations/related</c> <c>exams</c>. Anonymous.</summary>
         Task<ResultData<JsonArray>> GetRelatedExamsAsync([NotNull] string source, long id);
 
-        /// <summary>The published exams among <paramref name="ids"/>, in their order, as related rows (a school page's study
-        /// resources).</summary>
-        Task<ResultData<JsonArray>> GetExamRowsAsync([NotNull] IReadOnlyList<long> ids);
-
         /// <summary><c>GET exams/current</c>: the id of the caller's unpublished draft exam (a teacher has one at most), or null.</summary>
         Task<ResultData<long?>> GetCurrentExamIdAsync([NotNull] ExamImportRequestDto requestDto);
 

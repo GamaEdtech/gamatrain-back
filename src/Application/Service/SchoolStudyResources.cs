@@ -1,25 +1,19 @@
 namespace GamaEdtech.Application.Service
 {
+    using System.Globalization;
     using System.Linq;
-
-    using GamaEdtech.Common.DataAccess.UnitOfWork;
-    using GamaEdtech.Domain.Entity;
-    using GamaEdtech.Domain.Enumeration;
-    using GamaEdtech.Domain.Specification.Exam;
-
-    using Microsoft.EntityFrameworkCore;
+    using System.Text.Json.Nodes;
 
     /// <summary>
-    /// A school page's study resources: for each board the school follows, a few published papers, study materials, exams
-    /// and tutorials of that board, with a link to the board's search list. A tab with fewer than <see cref="MinItems"/>
-    /// items isn't shown, so a page never links a near-empty list. Each school gets its own stable pick from the board's
-    /// newest items (seeded by its id), so schools on the same board link to different items. See
-    /// docs/business/schools-directory.md, "Study resources".
+    /// A school page's study resources: for each board the school follows, a few exams, tutorials, study materials and past
+    /// papers of that board, with a link to the board's search list. Each tab is that search list itself (the same query the
+    /// "See all" page runs), so its total and items are what the link shows: own and linked-in content, public statuses only.
+    /// A tab with fewer than <see cref="MinItems"/> items isn't shown, so a page never links a near-empty list. Each school
+    /// gets its own stable pick from the list's first rows (seeded by its id), so schools on the same board link to different
+    /// items. See docs/business/schools-directory.md, "Study resources".
     /// </summary>
     internal static class SchoolStudyResources
     {
-        private static readonly byte[] PublishedExamStatuses = [.. PublishedExamSpecification.Statuses];
-
         // The tabs, by the search page's type names (/search/{type}/{board}).
         public const string PaperTab = "paper";
         public const string StudyMaterialsTab = "study-materials";
@@ -36,35 +30,32 @@ namespace GamaEdtech.Application.Service
         /// <summary>The items a tab lists.</summary>
         public const int Shown = 5;
 
-        /// <summary>The board's newest items a school's pick is drawn from.</summary>
-        public const int PoolSize = 60;
+        /// <summary>The search list's first rows a school's pick is drawn from (the searches' largest page).</summary>
+        public const int PoolSize = 50;
 
-        /// <summary>A board's tab: how many published items it has, and the ids of its newest <see cref="PoolSize"/>.</summary>
-        public static async Task<(int Total, List<long> Pool)> PoolAsync(IUnitOfWork uow, int boardId, string tab)
+        /// <summary>The search query of a board's tab: the "See all" page's own (board by its old id, papers or study materials
+        /// by <c>is_paper</c>), first page of <see cref="PoolSize"/>.</summary>
+        public static string SearchQuery(string tab, int boardCode)
         {
-            var query = tab switch
+            var query = string.Create(CultureInfo.InvariantCulture, $"section={boardCode}&page=1&perpage={PoolSize}");
+            return tab switch
             {
-                PaperTab or StudyMaterialsTab => uow.GetRepository<PastPaper>()
-                    .GetManyQueryable(t => t.CurriculumBoardId == boardId && t.Status == PastPaperStatus.Confirmed && !t.IsDeleted && t.IsPaper == (tab == PaperTab))
-                    .Select(t => t.Id),
-                // The statuses every public exam list shows, so the tab's total is the board's exam search total.
-                ExamTab => uow.GetRepository<Exam>()
-                    .GetManyQueryable(t => t.CurriculumBoardId == boardId && !t.IsDeleted && PublishedExamStatuses.Contains(t.Status))
-                    .Select(t => t.Id),
-                TutorialTab => uow.GetRepository<Tutorial>()
-                    .GetManyQueryable(t => t.CurriculumBoardId == boardId && t.Status == TutorialStatus.Confirmed)
-                    .Select(t => t.Id),
+                PaperTab => query + "&is_paper=true",
+                StudyMaterialsTab => query + "&is_paper=false",
+                ExamTab or TutorialTab => query,
                 _ => throw new ArgumentOutOfRangeException(nameof(tab), tab, null),
             };
-
-            var total = await query.CountAsync();
-            return total < MinItems ? (total, []) : (total, await query.OrderByDescending(t => t).Take(PoolSize).ToListAsync());
         }
 
-        /// <summary>A school's <paramref name="take"/> items of a pool: the same every time for the same school and pool, and
-        /// spread over the pool across schools.</summary>
-        public static List<long> Pick(IEnumerable<long> pool, long schoolId, int take = Shown)
-            => [.. pool.Distinct().OrderBy(t => Mix(t, schoolId)).ThenBy(t => t).Take(take)];
+        /// <summary>A school's <paramref name="take"/> rows of a pool (rows with an <c>id</c>): the same every time for the same
+        /// school and pool, and spread over the pool across schools.</summary>
+        public static List<JsonNode> Pick(IEnumerable<JsonNode?> pool, long schoolId, int take = Shown)
+            => [.. pool.OfType<JsonNode>().Select(t => (Row: t, Id: IdOf(t))).Where(t => t.Id is not null)
+                .DistinctBy(t => t.Id).OrderBy(t => Mix(t.Id!.Value, schoolId)).ThenBy(t => t.Id).Take(take).Select(t => t.Row)];
+
+        // A row's id, as the searches write it (a number or a string of one).
+        private static long? IdOf(JsonNode row)
+            => row["id"] is JsonValue value && long.TryParse(value.ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : null;
 
         // splitmix64's finalizer over the item and school ids: a fixed, well-spread order per school.
         private static ulong Mix(long id, long schoolId)
