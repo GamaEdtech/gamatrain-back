@@ -49,5 +49,11 @@ namespace GamaEdtech.Application.Interface
         /// <summary>gama-api's <c>recommendations/related</c> (content related to an item, for a page's "related" rows), cached.
         /// On a paper's page its related papers follow the past papers' route.</summary>
         Task<ResultData<JsonObject>> GetRelatedAsync([NotNull] IEnumerable<KeyValuePair<string, StringValues>> query);
+
+        /// <summary>A school page's study resources, cached: for each board the school follows (in the boards' order, by its old
+        /// id <c>code</c>), the tabs <c>exam</c>, <c>tutorial</c>, <c>study-materials</c>, <c>paper</c> (in that order) whose
+        /// board search list has at least 5 items, each with that list's total and this school's pick of 5 of its rows. Empty
+        /// for an unknown school.</summary>
+        Task<ResultData<JsonObject>> GetSchoolResourcesAsync(long schoolId);
     }
 }

@@ -136,6 +136,33 @@ filter. See `docs/business/curriculum.md`, "Schools on the model". `SchoolImage`
 `FileId`, optional `Tag`, `IsDefault` flag, and an optional link back to the
 `Contribution` that introduced it.
 
+### Study resources (since 2026-12-15)
+
+A school page lists study resources of the boards the school follows, under its "Education board" section, for search
+engines (unique, relevant links from each school page to papers, exams and tutorials) and for its students. The page asks
+`GET Search/schools/{schoolId}/resources` (`SearchService.GetSchoolResourcesAsync`, `SchoolStudyResources`), only when the
+school has a board.
+
+- **Boards:** the school's enabled curriculum boards (`SchoolQualifications`), in the boards' order. A hidden board has no
+  public search page, so it is never listed. A school's qualification isn't used yet (no school has one).
+- **Tabs, in this order:** `exam` (first, so the section opens on it), `tutorial`, `study-materials` and `paper`, named
+  like the search page's types; the website shows them in the order given and opens the first. **Each tab is the board's
+  own search list**, the one its "See all" link opens (`/search/{type}/{board}`): the same source search with `section` =
+  the board's old id (and `is_paper` for papers and study materials). So its total and items are exactly what that page
+  lists: the board's own and linked-in content, public statuses only. (The first version, 2026-12-15, counted the board's
+  own rows itself and missed linked-in content and some public exam statuses: GAMA showed 26 exams where its list has 146.)
+  **A tab with fewer than 5 items is not shown**, and a board with no tab left is left out, so a page never links a
+  near-empty list (an empty search list is `noindex`).
+- **Items:** 5 per tab, drawn from the list's first 50 rows (the searches' largest page) by a fixed per-school order (a
+  hash of school id and item id): the same school always shows the same items, and schools on the same board link to
+  different ones. Rows are the search rows as the search sends them.
+- **Cost:** each board's four searches run once an hour (their first page and total are cached per board and tab, shared
+  by all its schools), a school's answer is cached for 5 minutes, and the CDN keeps the response like the other search
+  answers. A school with nothing to show is answered from one indexed lookup and **not cached**, so walking school ids
+  can't fill the cache. One failed search fails the whole answer, which is then not cached either.
+- **Coverage (2026-12-15, production):** 339 of about 594,000 live schools had a board, and 254 of them have a tab with 5+
+  items. The school bots add boards over time; the section grows with them, with no change here.
+
 ## Geospatial search
 
 The list takes two area filters (`SchoolFilterRequestViewModel`, shared by the list, its facets and the map tiles):

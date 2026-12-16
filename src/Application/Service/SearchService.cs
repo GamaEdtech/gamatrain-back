@@ -14,12 +14,14 @@ namespace GamaEdtech.Application.Service
     using GamaEdtech.Common.Service;
     using GamaEdtech.Data.Dto.Taxonomy;
     using GamaEdtech.Domain.Entity;
+    using GamaEdtech.Domain.Entity.Curriculum;
     using GamaEdtech.Domain.Entity.Identity;
     using GamaEdtech.Domain.Specification.Identity;
     using GamaEdtech.Infrastructure.Interface;
 
     using Microsoft.AspNetCore.Http;
     using Microsoft.AspNetCore.WebUtilities;
+    using Microsoft.EntityFrameworkCore;
     using Microsoft.Extensions.Caching.Distributed;
     using Microsoft.Extensions.Localization;
     using Microsoft.Extensions.Logging;
@@ -92,6 +94,9 @@ namespace GamaEdtech.Application.Service
         // A new paper shows up within 5 minutes; the API answer is also cached by Cloudflare (see SearchController).
         private static readonly DistributedCacheEntryOptions CacheOptions = new() { AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5) };
 
+        // A board's pool for the school pages' study resources: shared by every school on the board.
+        private static readonly DistributedCacheEntryOptions BoardPoolCacheOptions = new() { AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(1) };
+
         public Task<ResultData<JsonObject>> SearchAsync([NotNull] IEnumerable<KeyValuePair<string, StringValues>> query, bool typesStats)
         {
             var queryString = NormalizeQuery(query, QueryKeys);
@@ -115,6 +120,96 @@ namespace GamaEdtech.Application.Service
                 _ => () => EmptySearchAsync(parsed),
             });
         }
+
+        public async Task<ResultData<JsonObject>> GetSchoolResourcesAsync(long schoolId)
+        {
+            try
+            {
+                // Most schools have no board yet. Their empty answer isn't cached: one indexed lookup is cheaper than a cache
+                // entry per id, and caching it would let anyone fill the cache by walking ids.
+                var boards = await SchoolResourceBoardsAsync(schoolId);
+                return boards.Count == 0
+                    ? new(OperationResult.Succeeded) { Data = new() { ["boards"] = new JsonArray() } }
+                    : await GetOrFetchAsync($"Search:v2:school:{schoolId}", () => SchoolResourcesAsync(schoolId, boards));
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message }] };
+            }
+        }
+
+        /// <summary>A live school's enabled boards by their old ids (what the searches take), in the boards' order; empty for an
+        /// unknown or deleted school.</summary>
+        private async Task<List<int>> SchoolResourceBoardsAsync(long schoolId)
+        {
+            if (schoolId <= 0)
+            {
+                return [];
+            }
+
+            var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+            var boards = await (from link in uow.GetRepository<SchoolQualification>().GetManyQueryable(t => t.SchoolId == schoolId)
+                                join school in uow.GetRepository<School>().GetManyQueryable(t => t.Id == schoolId && !t.IsDeleted) on link.SchoolId equals school.Id
+                                join board in uow.GetRepository<CurriculumBoard, int>().GetManyQueryable(t => t.LegacyId != null && t.IsEnabled) on link.BoardId equals board.Id
+                                select new { Code = board.LegacyId!.Value, board.ListOrder, board.Name }).Distinct().ToListAsync();
+            return [.. boards.OrderBy(t => t.ListOrder).ThenBy(t => t.Name, StringComparer.Ordinal).Select(t => t.Code)];
+        }
+
+        /// <summary>
+        /// A school's study resources (see <see cref="SchoolStudyResources"/>): its enabled boards, each with the tabs whose
+        /// search list has at least <see cref="SchoolStudyResources.MinItems"/> items, the list's total and this school's pick
+        /// of its rows. A board with no such tab is left out. One failed search fails the answer, so a partial one is never
+        /// cached.
+        /// </summary>
+        private async Task<ResultData<JsonObject>> SchoolResourcesAsync(long schoolId, List<int> boards)
+        {
+            JsonArray list = [];
+            foreach (var code in boards)
+            {
+                JsonArray tabs = [];
+                foreach (var tab in SchoolStudyResources.Tabs)
+                {
+                    var pool = await BoardPoolAsync(code, tab);
+                    if (pool.Data is null)
+                    {
+                        return new(OperationResult.Failed) { Errors = pool.Errors };
+                    }
+
+                    var total = int.TryParse(pool.Data["num"]?.ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0;
+                    var rows = SchoolStudyResources.Pick(pool.Data["list"] as JsonArray ?? [], schoolId);
+                    if (total >= SchoolStudyResources.MinItems && rows.Count >= SchoolStudyResources.MinItems)
+                    {
+                        tabs.Add(new JsonObject { ["type"] = tab, ["total"] = total, ["items"] = new JsonArray([.. rows.Select(t => t.DeepClone())]) });
+                    }
+                }
+
+                if (tabs.Count > 0)
+                {
+                    list.Add(new JsonObject { ["code"] = code, ["tabs"] = tabs });
+                }
+            }
+
+            return new(OperationResult.Succeeded) { Data = new() { ["boards"] = list } };
+        }
+
+        /// <summary>A board's tab: the first page of the "See all" page's own search (its total and rows), shared by every school
+        /// on the board, so kept for an hour: a new item reaches the school pages within that, and each board's searches run
+        /// once an hour.</summary>
+        private Task<ResultData<JsonObject>> BoardPoolAsync(int boardCode, string tab)
+            => GetOrFetchAsync($"Search:v1:schoolPool:{boardCode}:{tab}", async () =>
+            {
+                var query = SchoolStudyResources.SearchQuery(tab, boardCode);
+                var found = tab switch
+                {
+                    SchoolStudyResources.ExamTab => await examSource.Value.SearchExamsAsync(query),
+                    SchoolStudyResources.TutorialTab => await tutorialSource.Value.SearchTutorialsAsync(query),
+                    _ => await pastPaperSource.Value.SearchPapersAsync(query),
+                };
+                return found.Data is null
+                    ? new(OperationResult.Failed) { Errors = found.Errors }
+                    : new(OperationResult.Succeeded) { Data = new() { ["num"] = found.Data["num"]?.DeepClone(), ["list"] = found.Data["list"]?.DeepClone() } };
+            }, BoardPoolCacheOptions);
 
         public Task<ResultData<JsonObject>> GetRelatedAsync([NotNull] IEnumerable<KeyValuePair<string, StringValues>> query)
         {
@@ -444,7 +539,8 @@ namespace GamaEdtech.Application.Service
             }
         }
 
-        private async Task<ResultData<JsonObject>> GetOrFetchAsync(string cacheKey, Func<Task<ResultData<JsonObject>>> fetch)
+        private async Task<ResultData<JsonObject>> GetOrFetchAsync(string cacheKey, Func<Task<ResultData<JsonObject>>> fetch,
+            DistributedCacheEntryOptions? options = null)
         {
             try
             {
@@ -457,7 +553,7 @@ namespace GamaEdtech.Application.Service
                 var result = await fetch();
                 if (result.Data is not null)
                 {
-                    await SetCachedAsync(cacheKey, result.Data);
+                    await SetCachedAsync(cacheKey, result.Data, options ?? CacheOptions);
                 }
 
                 return result;
@@ -491,11 +587,11 @@ namespace GamaEdtech.Application.Service
             }
         }
 
-        private async Task SetCachedAsync(string cacheKey, JsonObject data)
+        private async Task SetCachedAsync(string cacheKey, JsonObject data, DistributedCacheEntryOptions options)
         {
             try
             {
-                await cacheProvider.Value.SetAsync(cacheKey, data, CacheOptions);
+                await cacheProvider.Value.SetAsync(cacheKey, data, options);
             }
             catch (Exception exc)
             {
