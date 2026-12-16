@@ -1,6 +1,7 @@
 ﻿namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
 {
     using System.Diagnostics.CodeAnalysis;
+    using System.Globalization;
 
     using Asp.Versioning;
 
@@ -47,9 +48,29 @@
         {
             try
             {
+                var name = request.Name?.Trim();
+                ISpecification<School>? specification = null;
+                if (long.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out var id))
+                {
+                    specification = new IdEqualsSpecification<School, long>(id);
+                }
+                else if (!string.IsNullOrEmpty(name))
+                {
+                    specification = new Domain.Specification.School.NameContainsSpecification(name);
+                }
+
+                var paging = request.PagingDto ?? new() { PageFilter = new() };
+                // The sort is picked by name, never a column the request names.
+                paging.SortFilter = request.Sort?.ToUpperInvariant() switch
+                {
+                    "NAME" => [new() { Column = nameof(School.Name), SortType = Constants.SortType.Asc }, new() { Column = nameof(School.Id), SortType = Constants.SortType.Asc }],
+                    "NEWEST" => [new() { Column = nameof(School.Id), SortType = Constants.SortType.Desc }],
+                    _ => [new() { Column = nameof(School.ViewCount), SortType = Constants.SortType.Desc }, new() { Column = nameof(School.Id), SortType = Constants.SortType.Desc }],
+                };
                 var result = await schoolService.Value.GetSchoolsAsync(new ListRequestDto<School>
                 {
-                    PagingDto = request.PagingDto,
+                    PagingDto = paging,
+                    Specification = specification,
                 });
                 return Ok(new ApiResponse<ListDataSource<SchoolsResponseViewModel>>
                 {
@@ -66,6 +87,9 @@
                             StateRank = t.StateRank,
                             CityRank = t.CityRank,
                             Rating = t.Rating,
+                            ViewCount = t.ViewCount,
+                            CityTitle = t.CityTitle,
+                            CountryTitle = t.CountryTitle,
                         }),
                         TotalRecordsCount = result.Data.TotalRecordsCount,
                     }

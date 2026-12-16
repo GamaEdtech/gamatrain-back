@@ -158,6 +158,8 @@ namespace GamaEdtech.Domain.Entity
             _ = builder.HasIndex(t => t.CountryId);
             _ = builder.HasIndex(t => new { t.CountryId, t.HasImage, t.LastActivityDate }).IsDescending(false, true, true).HasFilter("[IsDeleted] = 0");
             _ = builder.HasIndex(t => t.LastActivityDate).IsDescending().HasFilter("[IsDeleted] = 0");
+            // The admin's school list, most viewed first.
+            _ = builder.HasIndex(t => t.ViewCount).IsDescending().HasFilter("[IsDeleted] = 0");
         }
     }
 }

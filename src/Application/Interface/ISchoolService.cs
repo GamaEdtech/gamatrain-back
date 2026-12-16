@@ -26,7 +26,11 @@ namespace GamaEdtech.Application.Interface
         Task<ResultData<long>> ManageSchoolAsync([NotNull] ManageSchoolRequestDto requestDto);
         Task<ResultData<bool>> RemoveSchoolAsync([NotNull] ISpecification<School> specification);
         Task<ResultData<bool>> ExistsSchoolAsync([NotNull] ISpecification<School> specification);
-        Task IncreaseSchoolViewAsync(long id);
+        /// <summary>
+        /// Counts a person's view of a school page and answers the school's view count (null when there's no such school).
+        /// <paramref name="visitorKey"/> (the visitor's hashed IP) counts once per school an hour; null counts nothing.
+        /// </summary>
+        Task<ResultData<long?>> RecordSchoolViewAsync(long id, string? visitorKey);
 
         #endregion
 

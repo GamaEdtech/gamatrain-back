@@ -3,6 +3,8 @@
 ## Inventory
 
 - **140 migrations** (counted 2026-10-08) in `src/Infrastructure/Infrastructure/Migrations/` (one `<Timestamp>_<Name>.cs` + one matching `<Timestamp>_<Name>.Designer.cs` per migration, plus one shared `ApplicationDBContextModelSnapshot.cs`).
+- `20261216085651_AddSchoolViewCountIndex` — adds the index `IX_Schools_ViewCount` (`ViewCount` DESC, filtered on `IsDeleted = 0`) for the admin's school
+  list, most viewed first. Index only, no data changes. See `docs/business/schools-directory.md`, "Page views".
 - `20261215075733_AddTutorialVideoSeries` — adds `TutorialVideos.PartNumber`, `PartCount` (`int`), `PartTitle` (`nvarchar(100)`),
   `AfterHeading` (`nvarchar(300)`), `SeriesPlaylistId`, `SeriesPlaylistItemId` (`varchar(100)`) and `SeriesAttemptDate`, all
   nullable. Only new columns. See `docs/business/tutorials.md`, "Video series".

@@ -4912,6 +4912,10 @@ namespace GamaEdtech.Infrastructure.Migrations
 
                     b.HasIndex("StateId");
 
+                    b.HasIndex("ViewCount")
+                        .IsDescending()
+                        .HasFilter("[IsDeleted] = 0");
+
                     b.HasIndex("HasImage", "LastActivityDate")
                         .IsDescending()
                         .HasFilter("[IsDeleted] = 0");

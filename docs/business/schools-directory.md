@@ -163,6 +163,24 @@ school has a board.
 - **Coverage (2026-12-15, production):** 339 of about 594,000 live schools had a board, and 254 of them have a tab with 5+
   items. The school bots add boards over time; the section grows with them, with no change here.
 
+### Page views (since 2026-12-16)
+
+`Schools.ViewCount` counts people who opened the school's page. The page shows it in its header ("1,234 views") and the
+admin's "All schools" list (`GET admin/schools`) shows and sorts by it (most viewed first by default; also by name or
+newest).
+
+- **Counted by the visitor's browser,** with `POST schools/{id}/views` once the page has loaded
+  (`SchoolService.RecordSchoolViewAsync`), which answers the new count for the page to show. `GET schools/{id}` counts
+  nothing: its answer is cached for 5 minutes by browsers and the CDN, the page's HTML is cached at the edge too, and the
+  server's render and crawlers ask for it. Until 2026-12-16 that GET added the view (in a background job, plus one in its
+  answer), so the count missed most cached visits and included crawlers.
+- **Not counted:** a User-Agent that names a crawler, a link preview, a headless browser or a script, or none at all
+  (`UserAgents.IsBot`); and a repeat from the same network within the hour (the hashed IP,
+  `GetDeviceBindingIpAddress`, kept in the cache under the school's id for that hour only, never stored). So a reload
+  doesn't count again, and people behind one network (a school's own) count once an hour. A filter for honest clients:
+  a script that fakes a browser's User-Agent adds at most one view per school an hour per IP.
+- **Earlier counts are kept:** the views counted the old way stay in the total.
+
 ## Geospatial search
 
 The list takes two area filters (`SchoolFilterRequestViewModel`, shared by the list, its facets and the map tiles):
