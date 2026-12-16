@@ -5,6 +5,7 @@ namespace GamaEdtech.Application.Service
     using GamaEdtech.Common.DataAccess.UnitOfWork;
     using GamaEdtech.Domain.Entity;
     using GamaEdtech.Domain.Enumeration;
+    using GamaEdtech.Domain.Specification.Exam;
 
     using Microsoft.EntityFrameworkCore;
 
@@ -17,6 +18,8 @@ namespace GamaEdtech.Application.Service
     /// </summary>
     internal static class SchoolStudyResources
     {
+        private static readonly byte[] PublishedExamStatuses = [.. PublishedExamSpecification.Statuses];
+
         // The tabs, by the search page's type names (/search/{type}/{board}).
         public const string PaperTab = "paper";
         public const string StudyMaterialsTab = "study-materials";
@@ -36,9 +39,6 @@ namespace GamaEdtech.Application.Service
         /// <summary>The board's newest items a school's pick is drawn from.</summary>
         public const int PoolSize = 60;
 
-        /// <summary>A confirmed exam (gama-api's status 1), the only kind the public lists show.</summary>
-        private const byte ConfirmedExamStatus = 1;
-
         /// <summary>A board's tab: how many published items it has, and the ids of its newest <see cref="PoolSize"/>.</summary>
         public static async Task<(int Total, List<long> Pool)> PoolAsync(IUnitOfWork uow, int boardId, string tab)
         {
@@ -47,8 +47,9 @@ namespace GamaEdtech.Application.Service
                 PaperTab or StudyMaterialsTab => uow.GetRepository<PastPaper>()
                     .GetManyQueryable(t => t.CurriculumBoardId == boardId && t.Status == PastPaperStatus.Confirmed && !t.IsDeleted && t.IsPaper == (tab == PaperTab))
                     .Select(t => t.Id),
+                // The statuses every public exam list shows, so the tab's total is the board's exam search total.
                 ExamTab => uow.GetRepository<Exam>()
-                    .GetManyQueryable(t => t.CurriculumBoardId == boardId && t.Status == ConfirmedExamStatus && !t.IsDeleted)
+                    .GetManyQueryable(t => t.CurriculumBoardId == boardId && !t.IsDeleted && PublishedExamStatuses.Contains(t.Status))
                     .Select(t => t.Id),
                 TutorialTab => uow.GetRepository<Tutorial>()
                     .GetManyQueryable(t => t.CurriculumBoardId == boardId && t.Status == TutorialStatus.Confirmed)

@@ -145,7 +145,7 @@ school has a board.
 
 - **Boards:** the school's enabled curriculum boards (`SchoolQualifications`), in the boards' order. A hidden board has no
   public search page, so it is never listed. A school's qualification isn't used yet (no school has one).
-- **Tabs, in this order:** `exam` (confirmed exams; first, so the section opens on it), `tutorial` (confirmed tutorials),
+- **Tabs, in this order:** `exam` (published exams, the statuses every public exam list shows (`PublishedExamSpecification`); first, so the section opens on it), `tutorial` (confirmed tutorials),
   `study-materials` and `paper` (published past papers, `IsPaper` false/true) of the board, named like the search page's
   types; the website shows them in the order given and opens the first. **A tab with fewer than 5 items is not
   shown**, and a board with no tab left is left out, so a page never links a near-empty list (an empty search list is
