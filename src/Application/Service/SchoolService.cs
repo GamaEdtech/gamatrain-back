@@ -2,12 +2,14 @@ namespace GamaEdtech.Application.Service
 {
     using System;
     using System.Diagnostics.CodeAnalysis;
+    using System.Globalization;
     using System.Linq;
     using System.Net;
 
     using EntityFramework.Exceptions.Common;
 
     using GamaEdtech.Application.Interface;
+    using GamaEdtech.Common.Caching;
     using GamaEdtech.Common.Core;
     using GamaEdtech.Common.Core.Extensions.Linq;
     using GamaEdtech.Common.Data;
@@ -32,6 +34,7 @@ namespace GamaEdtech.Application.Service
 
     using Microsoft.AspNetCore.Http;
     using Microsoft.EntityFrameworkCore;
+    using Microsoft.Extensions.Caching.Distributed;
     using Microsoft.Extensions.Configuration;
     using Microsoft.Extensions.Localization;
     using Microsoft.Extensions.Logging;
@@ -43,7 +46,8 @@ namespace GamaEdtech.Application.Service
 
     public class SchoolService(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor, Lazy<IStringLocalizer<SchoolService>> localizer, Lazy<IEmailService> emailService
         , Lazy<ILogger<SchoolService>> logger, Lazy<IFileService> fileService, Lazy<IContributionService> contributionService, Lazy<IIdentityService> identityService, Lazy<IApplicationSettingsService> applicationSettingsService
-        , Lazy<IConfiguration> configuration, Lazy<ITagService> tagService, Lazy<IReactionService> reactionService, Lazy<ILocationService> locationService, Lazy<IContentLocalizationService> contentLocalizationService)
+        , Lazy<IConfiguration> configuration, Lazy<ITagService> tagService, Lazy<IReactionService> reactionService, Lazy<ILocationService> locationService, Lazy<IContentLocalizationService> contentLocalizationService
+        , Lazy<ICacheProvider> cacheProvider)
         : LocalizableServiceBase<SchoolService>(unitOfWorkProvider, httpContextAccessor, localizer, logger), ISchoolService, ISiteMapHandler
     {
         /// <summary>Up to this many schools a map tile lists each one; above it the tile answers with area counts.</summary>
@@ -53,6 +57,9 @@ namespace GamaEdtech.Application.Service
         public const int MapTileGridCells = 4;
 
         private const int MaxRegionFacets = 80;
+
+        /// <summary>A visitor's views of one school within this long count once (a reload, a back-and-forth).</summary>
+        private static readonly TimeSpan SchoolViewWindow = TimeSpan.FromHours(1);
 
         #region SiteMap
 
@@ -87,6 +94,9 @@ namespace GamaEdtech.Application.Service
                     t.StateRank,
                     t.CityRank,
                     Rating = t.CommentsRatingSum != null ? t.CommentsRatingSum / t.CommentsRatingCount : null,
+                    t.ViewCount,
+                    CityTitle = t.City != null ? t.City.Title : null,
+                    CountryTitle = t.Country != null ? t.Country.Title : null,
                 }).ToListAsync();
                 if (schools is null || schools.Count == 0)
                 {
@@ -117,6 +127,9 @@ namespace GamaEdtech.Application.Service
                         StateRank = schools[i].StateRank,
                         CityRank = schools[i].CityRank,
                         Rating = schools[i].Rating,
+                        ViewCount = schools[i].ViewCount,
+                        CityTitle = schools[i].CityTitle,
+                        CountryTitle = schools[i].CountryTitle,
                     });
                 }
 
@@ -751,16 +764,30 @@ namespace GamaEdtech.Application.Service
             }
         }
 
-        public async Task IncreaseSchoolViewAsync(long id)
+        public async Task<ResultData<long?>> RecordSchoolViewAsync(long id, string? visitorKey)
         {
             try
             {
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
-                _ = await uow.GetRepository<School>().GetManyQueryable(t => t.Id == id).ExecuteUpdateAsync(t => t.SetProperty(p => p.ViewCount, p => p.ViewCount + 1));
+                var schools = uow.GetRepository<School>().GetManyQueryable(t => t.Id == id);
+                if (visitorKey is not null)
+                {
+                    // Remembered before counting, so a second request of the same visitor in parallel rarely counts twice.
+                    var cacheKey = $"SchoolView:v1:{id.ToString(CultureInfo.InvariantCulture)}:{visitorKey}";
+                    if (!await cacheProvider.Value.GetAsync<bool>(cacheKey))
+                    {
+                        await cacheProvider.Value.SetAsync(cacheKey, true, new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = SchoolViewWindow });
+                        _ = await schools.ExecuteUpdateAsync(t => t.SetProperty(p => p.ViewCount, p => p.ViewCount + 1));
+                    }
+                }
+
+                var count = await schools.Select(t => (long?)t.ViewCount).FirstOrDefaultAsync();
+                return new(OperationResult.Succeeded) { Data = count };
             }
             catch (Exception exc)
             {
                 Logger.Value.LogException(exc);
+                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message },] };
             }
         }
 

@@ -10,5 +10,8 @@ namespace GamaEdtech.Presentation.ViewModel.School
         public int? StateRank { get; set; }
         public int? CityRank { get; set; }
         public double? Rating { get; set; }
+        public long ViewCount { get; set; }
+        public string? CityTitle { get; set; }
+        public string? CountryTitle { get; set; }
     }
 }

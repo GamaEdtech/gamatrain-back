@@ -377,7 +377,8 @@ past papers, answered in gama-api's old shape (`data` as gama-api sent it). Per 
 | GET | `facets` | For the list's filters: total, with photo / rating / tuition, counts per school type and facility tag, and with `IncludeRegions=true` counts per country, state or city one level below the location filter. Cached 5 min | Anonymous | `SchoolFacetsRequestViewModel` (query) | `SchoolFacetsResponseViewModel` |
 | GET | `map/{zoom:int}/{x:int}/{y:int}` | One web-map tile of schools for the list's filters (area filters ignored): each school when the tile has up to 60, else counts per cell of a 4×4 grid; `total` is exact. Cached 10 min. Invalid tile → `succeeded:false` | Anonymous | route: tile + `SchoolFilterRequestViewModel` (query) | `SchoolMapTileResponseViewModel` |
 | GET | `compare` | Up to 4 schools side by side: details plus parents' rating per topic. 0 or more than 4 ids → `succeeded:false` | Anonymous | query: `ids` (repeat) | `IEnumerable<SchoolCompareResponseViewModel>` |
-| GET | `{id:long}` | Get full school detail; enqueues background view-count increment | Anonymous | route: `id` | `SchoolResponseViewModel` |
+| GET | `{id:long}` | Get full school detail, with its `viewCount`. Counts no view (since 2026-12-16): it is cached and also asked for by the server's render and crawlers | Anonymous | route: `id` | `SchoolResponseViewModel` |
+| POST | `{id:long}/views` | Count a view of the school's page, sent by the page from the visitor's browser after it loads (since 2026-12-16). A bot User-Agent adds nothing; one network (hashed IP) counts once per school an hour. Not cached. See `docs/business/schools-directory.md`, "Page views" | Anonymous | route: `id` | `long?` (the school's view count; null for an unknown school) |
 | GET | `member-roles` | The roles a user can join a school in (name, value, title, `canShowName`) | Anonymous | — | `IEnumerable<SchoolMemberRoleViewModel>` |
 | GET | `memberships` | The caller's schools, one item per school and role | User | — | `IEnumerable<UserSchoolResponseViewModel>` |
 | GET | `{schoolId:long}/members` | Named teachers/staff (at most 50) and member counts per role | Anonymous | route: `schoolId` | `SchoolMembersResponseViewModel` |
@@ -800,7 +801,7 @@ delegable. See `docs/business/practice-game.md`, "Admin statistics".
 
 | Verb | Route | Purpose | Request model | Response model |
 |---|---|---|---|---|
-| GET | `` | List schools | `SchoolsRequestViewModel` (query) | `ListDataSource<SchoolsResponseViewModel>` |
+| GET | `` | List schools (the admin's "All schools" page), with each one's `viewCount`, `cityTitle`, `countryTitle` (since 2026-12-16) | `SchoolsRequestViewModel` (query): `PagingDto` (page only: its sort is ignored), `name` (part of the name, or the id), `sort` (`views`, the default: most viewed first; `name`; `newest`) | `ListDataSource<SchoolsResponseViewModel>` |
 | GET | `{id:long}` | Get a school by id | route: `id` | `SchoolResponseViewModel` |
 | GET | `members` | School memberships (what users said they are at a school), newest first, with the member and school; the count per role, distinct users and schools of all matching ones. Read-only; names and emails, so this Admin-only controller stays non-delegable (since 2026-11-23) | query: `role` (Teacher, Staff, Student, Parent, Alumni or its number), `schoolId`, `userId`, `text`, `page`, `pageSize` (≤ 100) | `SchoolMemberAdminListDto` |
 | POST | `` | Create a school | `ManageSchoolRequestViewModel` (body) | `ManageSchoolResponseViewModel` |
