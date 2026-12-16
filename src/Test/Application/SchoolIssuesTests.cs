@@ -124,7 +124,8 @@ namespace GamaEdtech.Test.Application
                 new(() => throw new InvalidOperationException("tags touched")),
                 new(() => throw new InvalidOperationException("reactions touched")),
                 new(() => throw new InvalidOperationException("locations touched")),
-                new(() => throw new InvalidOperationException("localization touched")));
+                new(() => throw new InvalidOperationException("localization touched")),
+                new(() => throw new InvalidOperationException("cache touched")));
         }
 
         private sealed class KeyLocalizer : IStringLocalizer<SchoolService>

@@ -13,6 +13,7 @@ namespace GamaEdtech.Presentation.Api.Controllers
     using GamaEdtech.Common.DataAccess.Specification.Impl;
     using GamaEdtech.Common.DataAnnotation;
     using GamaEdtech.Common.Identity;
+    using GamaEdtech.Data.Dto.Dashboard;
     using GamaEdtech.Data.Dto.School;
     using GamaEdtech.Domain.Entity;
     using GamaEdtech.Domain.Entity.Identity;
@@ -22,8 +23,6 @@ namespace GamaEdtech.Presentation.Api.Controllers
     using GamaEdtech.Presentation.ViewModel.Board;
     using GamaEdtech.Presentation.ViewModel.School;
     using GamaEdtech.Presentation.ViewModel.Tag;
-
-    using Hangfire;
 
     using Microsoft.AspNetCore.Authorization;
     using Microsoft.AspNetCore.Mvc;
@@ -198,7 +197,7 @@ namespace GamaEdtech.Presentation.Api.Controllers
                     {
                         Data = result.Data.Select(t => new SchoolCompareResponseViewModel
                         {
-                            School = ToSchoolResponse(t.School, 0),
+                            School = ToSchoolResponse(t.School),
                             Rate = t.Rate is null ? null : new()
                             {
                                 ArtisticActivitiesRate = t.Rate.ArtisticActivitiesRate,
@@ -237,12 +236,11 @@ namespace GamaEdtech.Presentation.Api.Controllers
                     return Ok<SchoolResponseViewModel>(new(result.Errors));
                 }
 
-                _ = BackgroundJob.Enqueue<ISchoolService>(t => t.IncreaseSchoolViewAsync(id));
-
+                // Not a view: this answer is cached and is also asked for by the server's render and by crawlers. The page
+                // counts a view with POST {id}/views, from the visitor's browser.
                 return Ok<SchoolResponseViewModel>(new()
                 {
-                    // plus 1 for the current view
-                    Data = result.Data is null ? null : ToSchoolResponse(result.Data, 1),
+                    Data = result.Data is null ? null : ToSchoolResponse(result.Data),
                 });
             }
 
@@ -251,6 +249,33 @@ namespace GamaEdtech.Presentation.Api.Controllers
                 Logger.Value.LogException(exc);
 
                 return Ok<SchoolResponseViewModel>(new(new Error { Message = exc.Message }));
+            }
+        }
+
+        /// <summary>
+        /// Counts a view of the school's page, sent by the page from the visitor's browser once it has loaded, and answers the
+        /// school's view count (null for an unknown school). A crawler, a link preview or a script (by its User-Agent) adds
+        /// nothing, and one network counts once per school an hour (its IP, hashed, kept in the cache for that hour only).
+        /// See docs/business/schools-directory.md, "Page views".
+        /// </summary>
+        [HttpPost("{id:long}/views"), Produces<ApiResponse<long?>>()]
+        [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
+        [AllowAnonymous]
+        public async Task<IActionResult<long?>> RecordSchoolView([FromRoute] long id)
+        {
+            try
+            {
+                var visitorKey = UserAgents.IsBot(Request.Headers.UserAgent.ToString())
+                    ? null
+                    : DashboardRange.HashIp(HttpContext.GetDeviceBindingIpAddress());
+                var result = await schoolService.Value.RecordSchoolViewAsync(id, visitorKey);
+                return Ok<long?>(new(result.Errors) { Data = result.Data });
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+
+                return Ok<long?>(new(new Error { Message = exc.Message }));
             }
         }
 
@@ -263,7 +288,7 @@ namespace GamaEdtech.Presentation.Api.Controllers
             _ => SchoolRegionLevel.Country,
         };
 
-        private static SchoolResponseViewModel ToSchoolResponse(SchoolDto dto, long extraViews) => new()
+        private static SchoolResponseViewModel ToSchoolResponse(SchoolDto dto) => new()
         {
             Id = dto.Id,
             Address = dto.Address,
@@ -290,7 +315,7 @@ namespace GamaEdtech.Presentation.Api.Controllers
             Tuition = dto.Tuition,
             Slug = dto.Name.Slugify(),
             Description = dto.Description,
-            ViewCount = dto.ViewCount + extraViews,
+            ViewCount = dto.ViewCount,
             Tags = dto.Tags?.Select(t => new TagResponseViewModel
             {
                 Id = t.Id,
