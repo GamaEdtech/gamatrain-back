@@ -130,7 +130,7 @@ namespace GamaEdtech.Application.Service
                 var boards = await SchoolResourceBoardsAsync(schoolId);
                 return boards.Count == 0
                     ? new(OperationResult.Succeeded) { Data = new() { ["boards"] = new JsonArray() } }
-                    : await GetOrFetchAsync($"Search:v1:school:{schoolId}", () => SchoolResourcesAsync(schoolId, boards));
+                    : await GetOrFetchAsync($"Search:v2:school:{schoolId}", () => SchoolResourcesAsync(schoolId, boards));
             }
             catch (Exception exc)
             {
@@ -139,8 +139,9 @@ namespace GamaEdtech.Application.Service
             }
         }
 
-        /// <summary>A live school's enabled boards (id and old id), in the boards' order; empty for an unknown or deleted school.</summary>
-        private async Task<List<(int Id, int Code)>> SchoolResourceBoardsAsync(long schoolId)
+        /// <summary>A live school's enabled boards by their old ids (what the searches take), in the boards' order; empty for an
+        /// unknown or deleted school.</summary>
+        private async Task<List<int>> SchoolResourceBoardsAsync(long schoolId)
         {
             if (schoolId <= 0)
             {
@@ -151,52 +152,35 @@ namespace GamaEdtech.Application.Service
             var boards = await (from link in uow.GetRepository<SchoolQualification>().GetManyQueryable(t => t.SchoolId == schoolId)
                                 join school in uow.GetRepository<School>().GetManyQueryable(t => t.Id == schoolId && !t.IsDeleted) on link.SchoolId equals school.Id
                                 join board in uow.GetRepository<CurriculumBoard, int>().GetManyQueryable(t => t.LegacyId != null && t.IsEnabled) on link.BoardId equals board.Id
-                                select new { board.Id, Code = board.LegacyId!.Value, board.ListOrder, board.Name }).Distinct().ToListAsync();
-            return [.. boards.OrderBy(t => t.ListOrder).ThenBy(t => t.Name, StringComparer.Ordinal).Select(t => (t.Id, t.Code))];
+                                select new { Code = board.LegacyId!.Value, board.ListOrder, board.Name }).Distinct().ToListAsync();
+            return [.. boards.OrderBy(t => t.ListOrder).ThenBy(t => t.Name, StringComparer.Ordinal).Select(t => t.Code)];
         }
 
         /// <summary>
-        /// A school's study resources (see <see cref="SchoolStudyResources"/>): its enabled boards, each with the tabs that have
-        /// at least <see cref="SchoolStudyResources.MinItems"/> published items, from each board's cached pool. A board with no
-        /// such tab is left out. One failed part fails the answer, so a partial one is never cached.
+        /// A school's study resources (see <see cref="SchoolStudyResources"/>): its enabled boards, each with the tabs whose
+        /// search list has at least <see cref="SchoolStudyResources.MinItems"/> items, the list's total and this school's pick
+        /// of its rows. A board with no such tab is left out. One failed search fails the answer, so a partial one is never
+        /// cached.
         /// </summary>
-        private async Task<ResultData<JsonObject>> SchoolResourcesAsync(long schoolId, List<(int Id, int Code)> boards)
+        private async Task<ResultData<JsonObject>> SchoolResourcesAsync(long schoolId, List<int> boards)
         {
             JsonArray list = [];
-            foreach (var (boardId, code) in boards)
+            foreach (var code in boards)
             {
                 JsonArray tabs = [];
                 foreach (var tab in SchoolStudyResources.Tabs)
                 {
-                    var pool = await BoardPoolAsync(boardId, tab);
+                    var pool = await BoardPoolAsync(code, tab);
                     if (pool.Data is null)
                     {
                         return new(OperationResult.Failed) { Errors = pool.Errors };
                     }
 
-                    var total = pool.Data["total"]?.GetValue<int>() ?? 0;
-                    if (total < SchoolStudyResources.MinItems)
+                    var total = int.TryParse(pool.Data["num"]?.ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0;
+                    var rows = SchoolStudyResources.Pick(pool.Data["list"] as JsonArray ?? [], schoolId);
+                    if (total >= SchoolStudyResources.MinItems && rows.Count >= SchoolStudyResources.MinItems)
                     {
-                        continue;
-                    }
-
-                    var ids = pool.Data["ids"]?.AsArray().Select(t => t!.GetValue<long>()) ?? [];
-                    var picked = SchoolStudyResources.Pick(ids, schoolId);
-                    var rows = tab switch
-                    {
-                        SchoolStudyResources.ExamTab => await examSource.Value.GetExamRowsAsync(picked),
-                        SchoolStudyResources.TutorialTab => await tutorialSource.Value.GetTutorialRowsAsync(picked),
-                        _ => await pastPaperSource.Value.GetPaperRowsAsync(picked),
-                    };
-                    if (rows.Data is null)
-                    {
-                        return new(OperationResult.Failed) { Errors = rows.Errors };
-                    }
-
-                    // Items unpublished since the pool was cached are dropped; a tab left short isn't shown either.
-                    if (rows.Data.Count >= SchoolStudyResources.MinItems)
-                    {
-                        tabs.Add(new JsonObject { ["type"] = tab, ["total"] = total, ["items"] = rows.Data });
+                        tabs.Add(new JsonObject { ["type"] = tab, ["total"] = total, ["items"] = new JsonArray([.. rows.Select(t => t.DeepClone())]) });
                     }
                 }
 
@@ -209,13 +193,22 @@ namespace GamaEdtech.Application.Service
             return new(OperationResult.Succeeded) { Data = new() { ["boards"] = list } };
         }
 
-        /// <summary>A board's tab pool (its total and newest ids), shared by every school on the board, so kept for an hour: a
-        /// new item reaches the school pages within that, and the count runs once an hour per board and tab.</summary>
-        private Task<ResultData<JsonObject>> BoardPoolAsync(int boardId, string tab)
-            => GetOrFetchAsync($"Search:v1:boardPool:{boardId}:{tab}", async () =>
+        /// <summary>A board's tab: the first page of the "See all" page's own search (its total and rows), shared by every school
+        /// on the board, so kept for an hour: a new item reaches the school pages within that, and each board's searches run
+        /// once an hour.</summary>
+        private Task<ResultData<JsonObject>> BoardPoolAsync(int boardCode, string tab)
+            => GetOrFetchAsync($"Search:v1:schoolPool:{boardCode}:{tab}", async () =>
             {
-                var (total, ids) = await SchoolStudyResources.PoolAsync(UnitOfWorkProvider.Value.CreateUnitOfWork(), boardId, tab);
-                return new(OperationResult.Succeeded) { Data = new() { ["total"] = total, ["ids"] = new JsonArray([.. ids.Select(t => (JsonNode)t)]) } };
+                var query = SchoolStudyResources.SearchQuery(tab, boardCode);
+                var found = tab switch
+                {
+                    SchoolStudyResources.ExamTab => await examSource.Value.SearchExamsAsync(query),
+                    SchoolStudyResources.TutorialTab => await tutorialSource.Value.SearchTutorialsAsync(query),
+                    _ => await pastPaperSource.Value.SearchPapersAsync(query),
+                };
+                return found.Data is null
+                    ? new(OperationResult.Failed) { Errors = found.Errors }
+                    : new(OperationResult.Succeeded) { Data = new() { ["num"] = found.Data["num"]?.DeepClone(), ["list"] = found.Data["list"]?.DeepClone() } };
             }, BoardPoolCacheOptions);
 
         public Task<ResultData<JsonObject>> GetRelatedAsync([NotNull] IEnumerable<KeyValuePair<string, StringValues>> query)

@@ -194,41 +194,18 @@ namespace GamaEdtech.Application.Service
                     subject = null;
                 }
 
-                return new(OperationResult.Succeeded) { Data = await RelatedRowsAsync(uow, picked) };
+                var tutorials = await uow.GetRepository<Tutorial>().GetManyQueryable(t => picked.Contains(t.Id)).ToDictionaryAsync(t => t.Id);
+                var context = await LoadContextAsync(uow, [.. tutorials.Values]);
+                return new(OperationResult.Succeeded)
+                {
+                    Data = [.. picked.Where(tutorials.ContainsKey).Select(t => (JsonNode)SearchItem(tutorials[t], context))],
+                };
             }
             catch (Exception exc)
             {
                 Logger.Value.LogException(exc);
                 return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message }] };
             }
-        }
-
-        /// <summary>The published tutorials among <paramref name="ids"/>, in their order, as related rows (a school page's study
-        /// resources). A tutorial unpublished since its id was picked is left out.</summary>
-        public async Task<ResultData<JsonArray>> GetTutorialRowsAsync([NotNull] IReadOnlyList<long> ids)
-        {
-            try
-            {
-                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
-                List<long> wanted = [.. ids];
-                var published = await uow.GetRepository<Tutorial>()
-                    .GetManyQueryable(t => wanted.Contains(t.Id) && t.Status == TutorialStatus.Confirmed)
-                    .Select(t => t.Id).ToListAsync();
-                return new(OperationResult.Succeeded) { Data = await RelatedRowsAsync(uow, [.. wanted.Where(published.Contains)]) };
-            }
-            catch (Exception exc)
-            {
-                Logger.Value.LogException(exc);
-                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message }] };
-            }
-        }
-
-        /// <summary>These tutorials' search rows, in the order of <paramref name="picked"/>.</summary>
-        private async Task<JsonArray> RelatedRowsAsync(IUnitOfWork uow, List<long> picked)
-        {
-            var tutorials = await uow.GetRepository<Tutorial>().GetManyQueryable(t => picked.Contains(t.Id)).ToDictionaryAsync(t => t.Id);
-            var context = await LoadContextAsync(uow, [.. tutorials.Values]);
-            return [.. picked.Where(tutorials.ContainsKey).Select(t => (JsonNode)SearchItem(tutorials[t], context))];
         }
 
         public async Task<ResultData<JsonObject>> SearchTutorialsAsync([NotNull] string query)
