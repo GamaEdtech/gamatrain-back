@@ -19,6 +19,7 @@ namespace GamaEdtech.Data.Dto.Identity
         public string? FirstName { get; set; }
         public string? LastName { get; set; }
         public IEnumerable<string>? Roles { get; set; }
+        public bool ExcludedFromLeaderboards { get; set; }
 
         public void Register([NotNull] Common.Mapping.TypeAdapterConfig config) => _ = config.ForType<ApplicationUserDto, Domain.Entity.Identity.ApplicationUser>();
     }

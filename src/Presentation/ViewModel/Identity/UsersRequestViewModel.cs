@@ -29,6 +29,9 @@ namespace GamaEdtech.Presentation.ViewModel.Identity
         public string? ReferralId { get; set; }
 
         [Display]
+        public bool? ExcludedFromLeaderboards { get; set; }
+
+        [Display]
         [JsonConverter(typeof(FlagsEnumerationConverter<Role>))]
         public Role? Roles { get; set; }
     }

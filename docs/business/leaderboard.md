@@ -69,7 +69,9 @@ content bots have tens of thousands of approved contributions) and would hold ev
 
 - **`ExcludedFromLeaderboards`** is set by an admin (`PUT admin/leaderboard/accounts/{userId}/excluded`). The account is
   on no board, joins no group, and gives back its seat in this week's group. `GET admin/leaderboard/accounts` lists
-  the top earners with their flags, to find the accounts that aren't learners. **Before the release, flag the content
+  the top earners with their flags, to find the accounts that aren't learners. User management shows the flag too:
+  `admin/identities` returns `excludedFromLeaderboards` on each user and filters on it, so the admin panel can show a
+  toggle on the user page and list every excluded account. **Before the release, flag the content
   bots there**, or they lead the all-time board from day one.
 - **`HideFromLeaderboards`** is the user's own choice (`PUT leaderboard/settings`). They still earn, rank and see their
   own place and row; nobody else sees them on the Everyone board; in a group they keep their seat but show as

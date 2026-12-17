@@ -108,6 +108,7 @@ namespace GamaEdtech.Application.Service
                     ReferralId = t.ReferralId,
                     FirstName = t.FirstName,
                     LastName = t.LastName,
+                    ExcludedFromLeaderboards = t.ExcludedFromLeaderboards,
                     Roles = t.UserRoles!.Select(u => u.Role!.Name!).ToList(),
                 }).ToListAsync();
                 return new(OperationResult.Succeeded) { Data = new ListDataSource<ApplicationUserDto> { List = users, TotalRecordsCount = result.TotalRecordsCount } };
@@ -163,6 +164,7 @@ namespace GamaEdtech.Application.Service
                     FirstName = t.FirstName,
                     LastName = t.LastName,
                     ReferralId = t.ReferralId,
+                    ExcludedFromLeaderboards = t.ExcludedFromLeaderboards,
                 }).FirstOrDefaultAsync();
 
                 return user is null

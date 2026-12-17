@@ -11,5 +11,6 @@ namespace GamaEdtech.Presentation.ViewModel.Identity
         public string? FirstName { get; set; }
         public string? LastName { get; set; }
         public string? ReferralId { get; set; }
+        public bool ExcludedFromLeaderboards { get; set; }
     }
 }
