@@ -33,8 +33,8 @@ get *identical* quotas — the price is a regional lookup, the quota is a fixed 
 of the plan. This keeps entitlement immune to exchange-rate movement (including the
 GamaTrain gateway's on-chain/crypto rates).
 
-Single-payment (points top-up) endpoints are unrelated and unchanged by this feature —
-see `docs/business/payments-and-points.md`.
+Single-payment (points top-up) endpoints are unrelated to this feature, and since 2026-12-17 points can't be bought
+at all (points are leaderboard XP) — see `docs/business/payments-and-points.md` and `docs/business/leaderboard.md`.
 
 ## Entities
 
@@ -1082,6 +1082,12 @@ of which belong on a caller-scoped response).
 
 ## Quota consumption and the points fallback
 
+**Since 2026-12-17 there is no points fallback: a charge is the plan's quota or nothing.** When the quota doesn't cover
+it, `SpendPointsAsync` answers `Failed` with `Spent = false`, the `Reason` and the `UpgradeSuggestions`, and writes no
+`Transaction`. Points are leaderboard XP and pay for nothing (`docs/business/leaderboard.md`). The text below about the
+wallet fallback is the history of how it worked until then; refunds of charges made in points before the switch still
+credit the points back.
+
 (Also used by the paid exam export since 2026-09-27: `exams/export` charges the `ExamDownload`
 feature, quota then points, for the exam's question count x the format's multiplier -- see
 `docs/business/exams-and-content.md`, "Paid export". And by the AI exam analysis since 2026-10-26:
@@ -1214,11 +1220,12 @@ downloads) wires this in ahead of the wallet: it tries `ConsumeQuotaAsync` first
 (`FeatureCodes.PastpaperDownload`/`TestDownload`); if consumed, the action succeeds with
 **no wallet debit and no `Transaction` row at all** — the subscription is a separate
 entitlement track, not a points top-up. If quota isn't available (no subscription,
-feature not in the plan, or exhausted), it falls through to the pre-existing
-points-balance check/debit unchanged. This means non-subscribers see zero behavior
-change.
+feature not in the plan, or exhausted), it used to fall through to the points-balance check/debit; **since 2026-12-17
+it refuses instead** (the reason and the upgrade suggestions), see the top of this section.
 
-**The `leader-board` endpoint ranks by `ApplicationUser.CurrentBalance` - a net, spendable
+**Superseded 2026-12-17:** the leaderboard now ranks earned XP (`ApplicationUser.Xp` and weekly
+`LeaderboardWeeks`), and the points fallback is gone; see `docs/business/leaderboard.md`. Kept for history:
+**the `leader-board` endpoint ranked by `ApplicationUser.CurrentBalance` - a net, spendable
 balance, not a lifetime-earned count** (confirmed deliberate, 2026-09-02). Spending points on a
 download lowers a user's rank; this is intentional, not a bug to fix, for as long as the legacy
 one-time-payment point-purchase model is still live - those points were bought outright, so

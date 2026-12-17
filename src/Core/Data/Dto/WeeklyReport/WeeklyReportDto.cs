@@ -28,8 +28,11 @@ namespace GamaEdtech.Data.Dto.WeeklyReport
         /// <summary>Practice streak at the end of the week, in days.</summary>
         public int Streak { get; set; }
 
-        /// <summary>Points earned this week (credits in the points ledger).</summary>
-        public long PointsEarned { get; set; }
+        /// <summary>XP earned this week (the leaderboard week; practice, exams and approved contributions).</summary>
+        public long XpEarned { get; set; }
+
+        /// <summary>The week on the leaderboard: the group place, the personal best and the badges earned. Null when not ranked.</summary>
+        public WeeklyReportLeaderboardDto? Leaderboard { get; set; }
 
         public WeeklyReportPlanDto? Plan { get; set; }
 
@@ -57,6 +60,36 @@ namespace GamaEdtech.Data.Dto.WeeklyReport
 
         /// <summary>Different posts whose podcast was heard to at least 80% this week.</summary>
         public int PodcastsHeard { get; set; }
+    }
+
+    /// <summary>
+    /// The user's week on the leaderboard. Only the user's own numbers: other people in the group are never named in the
+    /// email. See docs/business/leaderboard.md.
+    /// </summary>
+    public sealed class WeeklyReportLeaderboardDto
+    {
+        /// <summary>The weekly group's name ("Nova"); null when the user didn't join a group this week.</summary>
+        public string? GroupName { get; set; }
+
+        /// <summary>The final place in the group, once the week was closed.</summary>
+        public int? Rank { get; set; }
+
+        public int Members { get; set; }
+
+        /// <summary>Finished in the badge zone (the group's top 5, or fewer in a small group).</summary>
+        public bool TopZone { get; set; }
+
+        /// <summary>The week before's XP; null with no XP that week.</summary>
+        public int? PreviousWeekXp { get; set; }
+
+        /// <summary>The best weekly XP before this week; null when this is the first week with XP.</summary>
+        public int? BestEarlierWeekXp { get; set; }
+
+        /// <summary>The level at the end of the week.</summary>
+        public int Level { get; set; }
+
+        /// <summary>Badges earned this week, as labels ("Exam Geek · Silver"), best first.</summary>
+        public IReadOnlyList<string> NewBadges { get; set; } = [];
     }
 
     /// <summary>One finished online exam.</summary>

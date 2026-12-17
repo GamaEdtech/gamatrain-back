@@ -174,8 +174,8 @@ backend, by gama-api's old rules (`PastPaperDownloadService`):
   download free and count no download, as gama-api's owner and managers. A price of 0 is free.
 - **Paid once**: a priced file goes through `IContentPurchaseService` (variant `Question`, `QuestionWord`, `Answer` or
   `Extra:{id}`). A file already in `ContentPurchases` (bought here, or on gama-api and copied, see "Purchases made on
-  gama-api") is free again. A new charge is quota first, then points, exactly as before (`ContentType.PastPaper`, its
-  price as the quota amount), and the purchase row is written once the link is made.
+  gama-api") is free again. A new charge is the plan's quota (`ContentType.PastPaper`, its price as the quota amount;
+  until 2026-12-17 points paid when the quota didn't, now they pay for nothing), and the purchase row is written once the link is made.
 - **Link**: a signed link to the private bucket's `PastPaper` container, valid a few minutes
   (`FileProvider:PrivateUrlLifetimeMinutes`), saved as gama-api names it (`{id}_{qp|qm|ms|attached}_Gamatrain.com.{ext}`).
   It is made only after the charge; if it fails, the charge is refunded and nothing is recorded.

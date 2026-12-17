@@ -42,6 +42,8 @@ namespace GamaEdtech.Application.Service
         /// <summary>Anything the user did this week that the report can show.</summary>
         public static bool HasActivity(WeeklyReportDto report) =>
             report.QuestionsAnswered > 0
+            || report.XpEarned > 0
+            || report.Leaderboard is { NewBadges.Count: > 0 }
             || report.Exams.Count > 0
             || report.PostsRead > 0 || report.PodcastsPlayed > 0
             || report.UsageThisWeek.Any(t => t.Count > 0)
@@ -71,6 +73,19 @@ namespace GamaEdtech.Application.Service
                     : $"📈 Your papers were downloaded {Times(teacher.PaperDownloads)} this week";
             }
 
+            // Leaderboard news leads when there is some: a group win, the badge zone, then a personal best.
+            if (report.Leaderboard is { TopZone: true, Rank: { } rank } board)
+            {
+                return rank == 1
+                    ? $"🥇 You won your {board.GroupName} group this week!"
+                    : $"🏅 Top {rank} in your {board.GroupName} group this week!";
+            }
+
+            if (IsBestWeek(report))
+            {
+                return $"📈 Your best week ever: {report.XpEarned.ToString("N0", CultureInfo.InvariantCulture)} XP";
+            }
+
             if (BestExam(report) is { Percent: { } best } exam)
             {
                 return $"📝 You scored {Score(best)} on {ShortTitle(exam.Title)}. Beat it next week?";
@@ -93,9 +108,14 @@ namespace GamaEdtech.Application.Service
                 return $"🎉 {People(invites.InvitedBought)} you invited bought a plan";
             }
 
-            if (report.PointsEarned > 0)
+            if (report.Leaderboard is { NewBadges: [var badge, ..] })
             {
-                return $"⭐ You earned {report.PointsEarned.ToString("N0", CultureInfo.InvariantCulture)} points this week";
+                return $"🎖️ New badge: {badge}";
+            }
+
+            if (report.XpEarned > 0)
+            {
+                return $"⭐ You earned {report.XpEarned.ToString("N0", CultureInfo.InvariantCulture)} XP this week";
             }
 
             if (report.PostsRead > 0)
@@ -143,6 +163,10 @@ namespace GamaEdtech.Application.Service
 
             return parts.Count == 0 ? null : $"{JoinLabels(parts)} this week.";
         }
+
+        /// <summary>More XP than any earlier week (and there was an earlier one to beat).</summary>
+        public static bool IsBestWeek(WeeklyReportDto report) =>
+            report.Leaderboard is { BestEarlierWeekXp: { } earlier } && report.XpEarned > earlier;
 
         /// <summary>The week's best-scored exam (gama-api's percent), or null when none has a score.</summary>
         public static WeeklyReportExamDto? BestExam(WeeklyReportDto report) =>

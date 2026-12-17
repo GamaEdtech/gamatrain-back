@@ -255,6 +255,28 @@ namespace GamaEdtech.Domain.Entity.Identity
         [Column(nameof(WeeklyReportOptedOutAt), DataType.DateTimeOffset)]
         public DateTimeOffset? WeeklyReportOptedOutAt { get; set; }
 
+        /// <summary>
+        /// All the XP the user ever earned: practice, exams, contributions. Only ever earned (never spent, never bought), so it
+        /// is what the all-time leaderboard and the level read. Kept by <c>XpService</c> next to the week's
+        /// <c>LeaderboardWeeks</c> row. See docs/business/leaderboard.md.
+        /// </summary>
+        [Column(nameof(Xp), DataType.Long)]
+        [Required]
+        public long Xp { get; set; }
+
+        /// <summary>The user asked not to be shown on any leaderboard: they keep their XP and see their own place, nobody else sees them.</summary>
+        [Column(nameof(HideFromLeaderboards), DataType.Boolean)]
+        [Required]
+        public bool HideFromLeaderboards { get; set; }
+
+        /// <summary>
+        /// Set by an admin: not a learner (a content bot or a staff account), so on no leaderboard and in no weekly group at all.
+        /// Unlike <see cref="HideFromLeaderboards"/>, which still ranks the user.
+        /// </summary>
+        [Column(nameof(ExcludedFromLeaderboards), DataType.Boolean)]
+        [Required]
+        public bool ExcludedFromLeaderboards { get; set; }
+
         public ICollection<ApplicationUserClaim>? UserClaims { get; set; }
 
         public ICollection<ApplicationUserLogin>? UserLogins { get; set; }

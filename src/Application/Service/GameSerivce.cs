@@ -125,10 +125,31 @@ namespace GamaEdtech.Application.Service
             }
         }
 
+        /// <summary>
+        /// Whether this attempt's score beats every earlier finished attempt of the same exam by the user (gama-api's copied
+        /// ones included). A first attempt has nothing to beat.
+        /// </summary>
+        private static async Task<bool> BeatsBestAsync(IUnitOfWork uow, long userId, ExamAttempt attempt, double percent)
+        {
+            var earlier = await uow.GetRepository<ExamAttempt>().GetManyQueryable(t => t.UserId == userId && t.ExamId == attempt.ExamId
+                    && t.Id != attempt.Id && t.Status == 1 && t.ResultScore != null)
+                .Select(t => t.ResultScore).ToListAsync();
+            var scores = earlier.Select(t => double.TryParse(t, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : (double?)null)
+                .Where(t => t is not null).Select(t => t!.Value).ToList();
+            return scores.Count > 0 && percent > scores.Max();
+        }
+
         public async Task<ResultData<SpendPointsResponseDto>> SpendPointsAsync([NotNull] SpendPointsRequestDto requestDto)
         {
             try
             {
+                // A charge must say what it pays for. Without a content type it used to fall to the test-download quota, so any
+                // caller (the old points -> $GET token withdraw did) could spend a subscriber's quota and keep its points.
+                if (requestDto.ContentType is null)
+                {
+                    return new(OperationResult.NotValid) { Errors = [new() { Message = "Say what this pays for." }] };
+                }
+
                 // Multimedia was removed with gama-api (2026-12): nothing of it is sold any more. Its mapping stays for refunds of
                 // old charges.
                 if (requestDto.ContentType == ContentType.Multimedia)
@@ -136,7 +157,7 @@ namespace GamaEdtech.Application.Service
                     return new(OperationResult.NotValid) { Errors = [new() { Message = "This content can't be bought." }] };
                 }
 
-                var (featureCode, transactionType) = MapContentType(requestDto.ContentType);
+                var (featureCode, _) = MapContentType(requestDto.ContentType);
                 var quotaResult = await subscriptionQuotaService.Value.ConsumeQuotaAsync(new() { UserId = requestDto.UserId, FeatureCode = featureCode, Amount = requestDto.QuotaAmount, IdentifierId = requestDto.IdentifierId });
                 if (quotaResult.OperationResult is not OperationResult.Succeeded)
                 {
@@ -155,44 +176,22 @@ namespace GamaEdtech.Application.Service
                     };
                 }
 
-                var currentBalance = await transactionService.Value.GetCurrentBalanceAsync(new() { UserId = requestDto.UserId });
-                if (currentBalance.OperationResult is not OperationResult.Succeeded)
+                // Not covered by the plan: points never pay for anything (since 2026-12-17 they are XP for the leaderboard and
+                // badges only), so the answer is the plan to get: the reason and the upgrade suggestions for the paywall.
+                var reason = quotaResult.Data.Reason;
+                return new(OperationResult.Failed)
                 {
-                    return new(OperationResult.Failed) { Errors = currentBalance.Errors };
-                }
-
-                if (currentBalance.Data < requestDto.Points)
-                {
-                    return new(OperationResult.Failed)
+                    Errors = [new() { Message = RefusalMessage(reason) },],
+                    Data = new()
                     {
-                        Errors = [new() { Message = Localizer.Value["InsufficientBalance"] },],
-                        Data = new()
-                        {
-                            Spent = false,
-                            Reason = quotaResult.Data.Reason,
-                            CurrentSubscriptionId = quotaResult.Data.CurrentSubscriptionId,
-                            CurrentPlanId = quotaResult.Data.CurrentPlanId,
-                            CurrentPlanTitle = quotaResult.Data.CurrentPlanTitle,
-                            UpgradeSuggestions = quotaResult.Data.UpgradeSuggestions,
-                            AvailableBillingIntervals = quotaResult.Data.AvailableBillingIntervals,
-                        },
-                    };
-                }
-
-                var transactionRequest = new CreateTransactionRequestDto
-                {
-                    UserId = requestDto.UserId,
-                    Points = requestDto.Points,
-                    Description = $"Spend Game Points - {requestDto.ContentType.Name}",
-                    IdentifierId = requestDto.IdentifierId,
-                    TransactionType = transactionType,
-                };
-                var result = await transactionService.Value.DecreaseBalanceAsync(transactionRequest);
-
-                return new(result.OperationResult)
-                {
-                    Errors = result.Errors,
-                    Data = new() { Spent = result.Data > 0, PaidBy = SpendSource.Points },
+                        Spent = false,
+                        Reason = reason,
+                        CurrentSubscriptionId = quotaResult.Data.CurrentSubscriptionId,
+                        CurrentPlanId = quotaResult.Data.CurrentPlanId,
+                        CurrentPlanTitle = quotaResult.Data.CurrentPlanTitle,
+                        UpgradeSuggestions = quotaResult.Data.UpgradeSuggestions,
+                        AvailableBillingIntervals = quotaResult.Data.AvailableBillingIntervals,
+                    },
                 };
             }
             catch (Exception exc)
@@ -251,6 +250,17 @@ namespace GamaEdtech.Application.Service
 
         // Hardcoded, provably-correct mapping - every ContentType member is listed explicitly.
         // ContentType.Test (the fallback) is used exclusively by the unrelated games/spends endpoint.
+        /// <summary>
+        /// The paywall message for why the plan didn't cover a charge. Plain text, not the resx: service resx strings don't
+        /// resolve at runtime today (the key itself is shown), and this one is what a customer reads.
+        /// </summary>
+        private static string RefusalMessage(QuotaFailureReason? reason) => reason switch
+        {
+            _ when reason == QuotaFailureReason.QuotaExhausted => "You've used your plan's allowance for this. Upgrade for more, or wait for it to refill when your plan renews.",
+            _ when reason == QuotaFailureReason.FeatureNotInPlan => "Your plan doesn't include this. Upgrade to unlock it.",
+            _ => "This needs a plan. Pick one to unlock it.",
+        };
+
         private static (string FeatureCode, TransactionType TransactionType) MapContentType(ContentType contentType) => contentType switch
         {
             _ when contentType == ContentType.PastPaper => (FeatureCodes.PastpaperDownload, TransactionType.DownloadPastPaper),
@@ -309,30 +319,13 @@ namespace GamaEdtech.Application.Service
                         });
                     }
                 }
-                else
-                {
-                    var pointsValue = await applicationSettingsService.Value.GetSettingAsync<long>(nameof(ApplicationSettingsDto.TestTimeIncorrectSubmissionPoints));
-                    points = Math.Abs(pointsValue.Data);
-                    if (points > 0)
-                    {
-                        _ = await transactionService.Value.DecreaseBalanceAsync(new()
-                        {
-                            UserId = requestDto.UserId,
-                            Points = points,
-                            Description = "TestTime Incorrect Submission",
-                            IdentifierId = testSubmission.Id,
-                            TransactionType = TransactionType.IncorrectTestTimeSubmission,
-                        });
-                    }
-                }
-
                 trn.Complete();
                 return new(OperationResult.Succeeded)
                 {
                     Data = new()
                     {
                         IsCorrect = valid.Data,
-                        Points = valid.Data ? points : points * -1,
+                        Points = points,
                     },
                 };
             }
@@ -401,28 +394,26 @@ namespace GamaEdtech.Application.Service
                 attempt.TimeSpentSeconds = timeSpentSeconds;
                 _ = await uow.SaveChangesAsync();
 
+                // XP rewards effort: right answers earn, wrong ones cost nothing (they used to take a third of a point each), and
+                // beating your own best score on this exam earns a bonus. See docs/business/leaderboard.md, "Earning XP".
                 var correctPointsValue = await applicationSettingsService.Value.GetSettingAsync<long>(nameof(ApplicationSettingsDto.ExamCorrectTestSubmissionPoints));
-                var incorrectPointsValue = await applicationSettingsService.Value.GetSettingAsync<long>(nameof(ApplicationSettingsDto.ExamIncorrectTestSubmissionPoints));
+                var total = stats.Valid * correctPointsValue.Data;
+                if (await BeatsBestAsync(uow, userId, attempt, stats.Percent))
+                {
+                    total += XpRules.BeatYourBestBonus;
+                }
 
-                var total = (stats.Valid * correctPointsValue.Data) - (stats.Invalid * Math.Abs(incorrectPointsValue.Data) / 3);
-
-                _ = total > 0
-                    ? await transactionService.Value.IncreaseBalanceAsync(new()
+                if (total > 0)
+                {
+                    _ = await transactionService.Value.IncreaseBalanceAsync(new()
                     {
                         UserId = userId,
                         Points = total,
                         Description = "Exam Submission",
                         IdentifierId = attempt.Id,
                         TransactionType = TransactionType.CorrectExamSubmission,
-                    })
-                    : await transactionService.Value.DecreaseBalanceAsync(new()
-                    {
-                        UserId = userId,
-                        Points = Math.Abs(total),
-                        Description = "Exam Submission",
-                        IdentifierId = attempt.Id,
-                        TransactionType = TransactionType.IncorrectExamSubmission,
                     });
+                }
 
                 trn.Complete();
                 return new(OperationResult.Succeeded)

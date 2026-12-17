@@ -68,6 +68,11 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
                     filters.Add(new ReferralIdEqualsSpecification(request.ReferralId));
                 }
 
+                if (request.ExcludedFromLeaderboards.HasValue)
+                {
+                    filters.Add(new ExcludedFromLeaderboardsSpecification(request.ExcludedFromLeaderboards.Value));
+                }
+
                 if (request.Roles is not null)
                 {
                     filters.Add(new RoleEqualsSpecification(request.Roles));
@@ -97,6 +102,7 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
                             FirstName = t.FirstName,
                             LastName = t.LastName,
                             Roles = t.Roles?.ListToFlagsEnum<Role>(),
+                            ExcludedFromLeaderboards = t.ExcludedFromLeaderboards,
                         }),
                         TotalRecordsCount = result.Data.TotalRecordsCount,
                     }
@@ -130,6 +136,7 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
                         FirstName = result.Data.FirstName,
                         LastName = result.Data.LastName,
                         ReferralId = result.Data.ReferralId,
+                        ExcludedFromLeaderboards = result.Data.ExcludedFromLeaderboards,
                     }
                 });
             }
