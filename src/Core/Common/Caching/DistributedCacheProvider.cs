@@ -47,7 +47,7 @@ namespace GamaEdtech.Common.Caching
         public async Task<TItem?> GetAsync<TItem>([NotNull] string key, Func<Task<TItem?>>? factory = null, DistributedCacheEntryOptions? options = null, string? tenant = null)
         {
             var cacheKey = GenerateKey(key, tenant);
-            var tmp = await cache.GetAsync(cacheKey);
+            var tmp = await ReadAsync(cacheKey);
             if (tmp is null)
             {
                 if (factory is null)
@@ -58,7 +58,7 @@ namespace GamaEdtech.Common.Caching
                 options ??= new DistributedCacheEntryOptions();
 
                 var result = await factory();
-                await cache.SetAsync(cacheKey, JsonSerializer.SerializeToUtf8Bytes(result, jsonSerializerOptions), options);
+                await WriteAsync(cacheKey, JsonSerializer.SerializeToUtf8Bytes(result, jsonSerializerOptions), options);
 
                 return result;
             }
@@ -77,7 +77,7 @@ namespace GamaEdtech.Common.Caching
         public TItem? Get<TItem>([NotNull] string key, Func<TItem?>? factory, DistributedCacheEntryOptions? options = null, string? tenant = null)
         {
             var cacheKey = GenerateKey(key, tenant);
-            var tmp = cache.Get(cacheKey);
+            var tmp = Read(cacheKey);
             if (tmp is null)
             {
                 if (factory is null)
@@ -88,7 +88,7 @@ namespace GamaEdtech.Common.Caching
                 options ??= new DistributedCacheEntryOptions();
 
                 var result = factory();
-                cache.Set(cacheKey, JsonSerializer.SerializeToUtf8Bytes(result, jsonSerializerOptions), options);
+                Write(cacheKey, JsonSerializer.SerializeToUtf8Bytes(result, jsonSerializerOptions), options);
 
                 return result;
             }
@@ -130,7 +130,7 @@ namespace GamaEdtech.Common.Caching
             // Concurrent callers may all read the item, but Redis deletes a key only once (RedisCache prefixes it with its
             // instance name): the value goes only to the caller whose delete removed it.
             var cacheKey = GenerateKey(key, tenant);
-            var value = await cache.GetAsync(cacheKey);
+            var value = await ReadAsync(cacheKey);
             return value is not null && await redis.Value.GetDatabase().KeyDeleteAsync($"{instanceName}{cacheKey}")
                 ? JsonSerializer.Deserialize<TItem?>(value, jsonSerializerOptions)
                 : default;
@@ -156,7 +156,7 @@ namespace GamaEdtech.Common.Caching
         {
             options ??= new DistributedCacheEntryOptions();
 
-            await cache.SetAsync(GenerateKey(key, tenant), JsonSerializer.SerializeToUtf8Bytes(value, jsonSerializerOptions), options);
+            await WriteAsync(GenerateKey(key, tenant), JsonSerializer.SerializeToUtf8Bytes(value, jsonSerializerOptions), options);
         }
 
         public void Set<TItem, TEnum, TKey>([NotNull] TEnum key, TItem? value, DistributedCacheEntryOptions? options = null, string? tenant = null)
@@ -170,7 +170,66 @@ namespace GamaEdtech.Common.Caching
         {
             options ??= new DistributedCacheEntryOptions();
 
-            cache.Set(GenerateKey(key, tenant), JsonSerializer.SerializeToUtf8Bytes(value, jsonSerializerOptions), options);
+            Write(GenerateKey(key, tenant), JsonSerializer.SerializeToUtf8Bytes(value, jsonSerializerOptions), options);
+        }
+
+        /// <summary>
+        /// <see cref="RedisCache"/> keeps an entry as a hash. A key of another type (seen on production 2026-12-16: after the cache
+        /// server dropped connections, its entries held strings, and every read failed with WRONGTYPE until the cache was flushed)
+        /// is deleted and read as a miss, or deleted and written again, so one bad key repairs itself on its next use.
+        /// </summary>
+        private static bool IsWrongType(RedisServerException exc) => exc.Message.StartsWith("WRONGTYPE", StringComparison.Ordinal);
+
+        private async Task<byte[]?> ReadAsync(string cacheKey)
+        {
+            try
+            {
+                return await cache.GetAsync(cacheKey);
+            }
+            catch (RedisServerException exc) when (IsWrongType(exc))
+            {
+                _ = await redis.Value.GetDatabase().KeyDeleteAsync($"{instanceName}{cacheKey}");
+                return null;
+            }
+        }
+
+        private byte[]? Read(string cacheKey)
+        {
+            try
+            {
+                return cache.Get(cacheKey);
+            }
+            catch (RedisServerException exc) when (IsWrongType(exc))
+            {
+                _ = redis.Value.GetDatabase().KeyDelete($"{instanceName}{cacheKey}");
+                return null;
+            }
+        }
+
+        private async Task WriteAsync(string cacheKey, byte[] value, DistributedCacheEntryOptions options)
+        {
+            try
+            {
+                await cache.SetAsync(cacheKey, value, options);
+            }
+            catch (RedisServerException exc) when (IsWrongType(exc))
+            {
+                _ = await redis.Value.GetDatabase().KeyDeleteAsync($"{instanceName}{cacheKey}");
+                await cache.SetAsync(cacheKey, value, options);
+            }
+        }
+
+        private void Write(string cacheKey, byte[] value, DistributedCacheEntryOptions options)
+        {
+            try
+            {
+                cache.Set(cacheKey, value, options);
+            }
+            catch (RedisServerException exc) when (IsWrongType(exc))
+            {
+                _ = redis.Value.GetDatabase().KeyDelete($"{instanceName}{cacheKey}");
+                cache.Set(cacheKey, value, options);
+            }
         }
 
         private static string GenerateKey([NotNull] string key, string? tenant = null) => tenant.IsNullOrEmpty() ? key : tenant + "_" + key;
