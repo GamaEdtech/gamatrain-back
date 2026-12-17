@@ -1182,8 +1182,8 @@ read-then-write. Each call is one indexed existence check of the post and one in
 
 **It is personal reading history.** Anonymous visitors are never recorded; the rows are used only for the user's own
 report and for aggregate counts to the author; the daily job `DeleteOldUserActivities` (03:30 UTC) deletes rows older
-than `UserActivity:RetentionDays` (default 365). The privacy policy should say so. `Post.ViewCount` is unrelated and still
-counts every view.
+than `UserActivity:RetentionDays` (default 365). The privacy policy should say so. `Post.ViewCount` is unrelated: it
+counts anonymous visitors too (see "Post page views" below).
 
 **Admin view** (`Areas/Admin/ActivitiesController`, Admin role only, deliberately **not** `[DelegablePermission]`: it shows
 people's reading history): `GET admin/activities/posts` lists the posts with the most readers in the last `Days` (default 30,
@@ -1201,6 +1201,25 @@ list reads in order. A request's own `SortFilter` (e.g. the random-posts endpoin
 Editing a post (`ManagePostAsync`) now stamps `LastModifyDate`/`LastModifyUserId` itself. Before, nothing did: the
 context's save hook never matches `Post` (see the `LastModifyDate` sharp edge in `CLAUDE.md`), so an edited post kept
 its old date.
+
+### Post page views (since 2026-12-17)
+
+`Post.ViewCount` counts people who opened a published post's page; the post page shows it ("1,234 views"). Same rules as
+the school pages (`docs/business/schools-directory.md`, "Page views"):
+
+- **Counted by the visitor's browser,** with `POST posts/{postId}/views` once the page has loaded
+  (`PostService.RecordPostViewAsync`), which answers the new count for the page to show. `GET posts/{postId}` counts
+  nothing: its answer is cached for 5 minutes by browsers and the CDN, and the server's render and crawlers ask for it.
+  Until 2026-12-17 that GET added the view (in a background job, plus one in its answer), so the count missed most cached
+  visits and included crawlers and the server's own render.
+- **Only a published post** (`PublishedPostSpecification`) counts; for any other id the answer is null.
+- **Not counted:** a User-Agent that names a crawler, a link preview, a headless browser or a script, or none at all
+  (`UserAgents.IsBot`); and a repeat from the same network within the hour (the hashed IP, `GetDeviceBindingIpAddress`,
+  kept in the cache under the post's id for that hour only, never stored).
+- **A cache outage doesn't stop counting:** if the cache can't be read or written, the view counts anyway (a repeat may
+  then count twice). On 2026-12-16 a cache failure made the school counter count nothing for 12 hours.
+- **Earlier counts are kept:** the views counted the old way stay in the total.
+
 ## Google Docs compatibility mode (Word export)
 
 Google Docs' DOCX importer fails to open the whole file ("File could not open") when it meets Word's native

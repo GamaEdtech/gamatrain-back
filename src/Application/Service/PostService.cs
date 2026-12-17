@@ -2,12 +2,14 @@
 {
     using System;
     using System.Diagnostics.CodeAnalysis;
+    using System.Globalization;
     using System.Linq;
     using System.Threading.Tasks;
 
     using EntityFramework.Exceptions.Common;
 
     using GamaEdtech.Application.Interface;
+    using GamaEdtech.Common.Caching;
     using GamaEdtech.Common.Core;
     using GamaEdtech.Common.Core.Extensions.Linq;
     using GamaEdtech.Common.Data;
@@ -29,6 +31,7 @@
 
     using Microsoft.AspNetCore.Http;
     using Microsoft.EntityFrameworkCore;
+    using Microsoft.Extensions.Caching.Distributed;
     using Microsoft.Extensions.Configuration;
     using Microsoft.Extensions.Localization;
     using Microsoft.Extensions.Logging;
@@ -37,9 +40,13 @@
 
     public class PostService(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor, Lazy<IStringLocalizer<PostService>> localizer
         , Lazy<ILogger<PostService>> logger, Lazy<IReactionService> reactionService, Lazy<IFileService> fileService, Lazy<IIdentityService> identityService, Lazy<IEmailService> emailService
-        , Lazy<ITransactionService> transactionService, Lazy<ITagService> tagService, Lazy<IConfiguration> configuration, Lazy<IApplicationSettingsService> applicationSettingsService, Lazy<IContentLocalizationService> contentLocalizationService)
+        , Lazy<ITransactionService> transactionService, Lazy<ITagService> tagService, Lazy<IConfiguration> configuration, Lazy<IApplicationSettingsService> applicationSettingsService, Lazy<IContentLocalizationService> contentLocalizationService
+        , Lazy<ICacheProvider> cacheProvider)
         : LocalizableServiceBase<PostService>(unitOfWorkProvider, httpContextAccessor, localizer, logger), IPostService, IPostProfileContentService, ISiteMapHandler
     {
+        /// <summary>A visitor's views of one post within this long count once (a reload, a back-and-forth).</summary>
+        private static readonly TimeSpan PostViewWindow = TimeSpan.FromHours(1);
+
         public async Task<ResultData<ListDataSource<PublicProfilePostDto>>> GetPublishedByOwnerAsync(long ownerUserId, int limit)
         {
             try
@@ -857,17 +864,50 @@
             }
         }
 
-        public async Task IncreasePostViewAsync(long id)
+        public async Task<ResultData<long?>> RecordPostViewAsync(long id, string? visitorKey)
         {
             try
             {
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
-                _ = await uow.GetRepository<Post>().GetManyQueryable(t => t.Id == id).ExecuteUpdateAsync(t => t.SetProperty(p => p.ViewCount, p => p.ViewCount + 1));
+                var posts = uow.GetRepository<Post>().GetManyQueryable(t => t.Id == id).Where(new PublishedPostSpecification().Expression());
+                if (visitorKey is not null && await IsFirstViewWithinWindowAsync(id, visitorKey))
+                {
+                    _ = await posts.ExecuteUpdateAsync(t => t.SetProperty(p => p.ViewCount, p => p.ViewCount + 1));
+                }
+
+                var count = await posts.Select(t => (long?)t.ViewCount).FirstOrDefaultAsync();
+                return new(OperationResult.Succeeded) { Data = count };
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message },] };
+            }
+        }
+
+        /// <summary>
+        /// Whether this is the visitor's first view of the post within <see cref="PostViewWindow"/>, remembered before counting
+        /// so a second request of the same visitor in parallel rarely counts twice. When the cache can't be reached the view
+        /// counts anyway: a repeat may count during an outage, but views aren't lost (2026-12-16 the school counter lost all).
+        /// </summary>
+        private async Task<bool> IsFirstViewWithinWindowAsync(long id, string visitorKey)
+        {
+            var cacheKey = $"PostView:v1:{id.ToString(CultureInfo.InvariantCulture)}:{visitorKey}";
+            try
+            {
+                if (await cacheProvider.Value.GetAsync<bool>(cacheKey))
+                {
+                    return false;
+                }
+
+                await cacheProvider.Value.SetAsync(cacheKey, true, new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = PostViewWindow });
             }
             catch (Exception exc)
             {
                 Logger.Value.LogException(exc);
             }
+
+            return true;
         }
 
         private async Task<(string? ImageId, IEnumerable<Error>? Errors)> SaveFileAsync(IFormFile? file)

@@ -36,7 +36,8 @@ Base route: `api/v{version:apiVersion}/[controller]` (controller name lowercased
 |---|---|---|---|---|---|
 | GET | `` | List published (`Confirmed`, publish date reached) posts, filterable by tag/visibility/date/title. Newest **update** first by default (since 2026-11-09): the later of the publish date and the last change; each item carries that as `lastUpdateDate`. A `SortFilter` overrides it | Anonymous | `PostsRequestViewModel` (query) | `ListDataSource<PostsResponseViewModel>` |
 | GET | `random` | Get a random set of published posts | Anonymous | `RandomPostsRequestViewModel` (query) | `ListDataSource<PostsResponseViewModel>` |
-| GET | `{postId:long}` | Get a single published (`Confirmed`) post; increments view count in background | Anonymous | route: `postId` | `PostResponseViewModel` |
+| GET | `{postId:long}` | Get a single published (`Confirmed`) post, with its `viewCount`. Counts no view (since 2026-12-17): it is cached and also asked for by the server's render and crawlers | Anonymous | route: `postId` | `PostResponseViewModel` |
+| POST | `{postId:long}/views` | Count a view of a published post's page, sent by the page from the visitor's browser after it loads (since 2026-12-17). A bot User-Agent adds nothing; one network (hashed IP) counts once per post an hour. Not cached. See `docs/business/exams-and-content.md`, "Post page views" | Anonymous | route: `postId` | `long?` (the post's view count; null for an unknown or unpublished post) |
 | DELETE | `{postId:long}` | Remove a post (only if caller is its creator) | User | route: `postId` | `bool` |
 | PATCH | `{postId:long}/like` | Like a post | User | route: `postId` | `bool` |
 | PATCH | `{postId:long}/dislike` | Dislike a post | User | route: `postId` | `bool` |
