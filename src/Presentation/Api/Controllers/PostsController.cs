@@ -11,6 +11,7 @@
     using GamaEdtech.Common.DataAccess.Specification.Impl;
     using GamaEdtech.Common.DataAnnotation;
     using GamaEdtech.Common.Identity;
+    using GamaEdtech.Data.Dto.Dashboard;
     using GamaEdtech.Data.Dto.Post;
     using GamaEdtech.Domain.Entity;
     using GamaEdtech.Domain.Entity.Identity;
@@ -19,8 +20,6 @@
     using GamaEdtech.Domain.Specification.Post;
     using GamaEdtech.Presentation.ViewModel.Post;
     using GamaEdtech.Presentation.ViewModel.Tag;
-
-    using Hangfire;
 
     using Microsoft.AspNetCore.Authorization;
     using Microsoft.AspNetCore.Mvc;
@@ -127,8 +126,8 @@
                     return Ok<PostResponseViewModel>(new(result.Errors));
                 }
 
-                _ = BackgroundJob.Enqueue(() => postService.Value.IncreasePostViewAsync(postId));
-
+                // Not a view: this answer is cached and is also asked for by the server's render and by crawlers. The page
+                // counts a view with POST {postId}/views, from the visitor's browser.
                 return Ok<PostResponseViewModel>(new()
                 {
                     Data = result.Data is null ? null : new()
@@ -148,7 +147,7 @@
                         VisibilityType = result.Data.VisibilityType,
                         PublishDate = result.Data.PublishDate,
                         Keywords = result.Data.Keywords,
-                        ViewCount = result.Data.ViewCount + 1,  //plus 1 for current view
+                        ViewCount = result.Data.ViewCount,
                         Tags = result.Data.Tags?.Select(t => new TagResponseViewModel
                         {
                             Id = t.Id,
@@ -168,6 +167,33 @@
                 Logger.Value.LogException(exc);
 
                 return Ok<PostResponseViewModel>(new(new Error { Message = exc.Message }));
+            }
+        }
+
+        /// <summary>
+        /// Counts a view of a published post's page, sent by the page from the visitor's browser once it has loaded, and answers
+        /// the post's view count (null for an unknown or unpublished post). A crawler, a link preview or a script (by its
+        /// User-Agent) adds nothing, and one network counts once per post an hour (its IP, hashed, kept in the cache for that
+        /// hour only). See docs/business/exams-and-content.md, "Post page views".
+        /// </summary>
+        [HttpPost("{postId:long}/views"), Produces<ApiResponse<long?>>()]
+        [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
+        [AllowAnonymous]
+        public async Task<IActionResult<long?>> RecordPostView([FromRoute] long postId)
+        {
+            try
+            {
+                var visitorKey = UserAgents.IsBot(Request.Headers.UserAgent.ToString())
+                    ? null
+                    : DashboardRange.HashIp(HttpContext.GetDeviceBindingIpAddress());
+                var result = await postService.Value.RecordPostViewAsync(postId, visitorKey);
+                return Ok<long?>(new(result.Errors) { Data = result.Data });
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+
+                return Ok<long?>(new(new Error { Message = exc.Message }));
             }
         }
 
