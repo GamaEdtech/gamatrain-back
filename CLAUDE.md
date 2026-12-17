@@ -195,7 +195,8 @@ Non-negotiable build hygiene: `TreatWarningsAsErrors` + full analyzer set is on 
 
 - **Points are leaderboard XP and never pay for anything.** (Since 2026-12-17; see `docs/business/leaderboard.md`.) Every
   paid feature goes through `GameService.SpendPointsAsync`, which charges the plan's quota or refuses with the reason and
-  the upgrade suggestions; never add a points debit, a points price or a points top-up back. Earned XP is booked by
+  the upgrade suggestions; never add a points debit, a points price, a points top-up or a points-to-token withdraw
+  back, and never let a charge without a `ContentType` through (it used to fall to a default quota). Earned XP is booked by
   `IXpService.AddAsync` on the caller's own `IUnitOfWork` (one SQL batch, so it joins the caller's transaction): a new way
   to earn goes through `TransactionService` with an earned `TransactionType` mapped in `XpRules.ForTransaction`, or calls
   `AddAsync` itself. Boards show the `@handle` of a public profile or an alias, never a real name, email, school or id, and
