@@ -1,6 +1,5 @@
 namespace GamaEdtech.Application.Service
 {
-    using System.Globalization;
     using System.Text.RegularExpressions;
 
     using GamaEdtech.Data.Dto.Practice;
@@ -240,14 +239,6 @@ namespace GamaEdtech.Application.Service
                 7 => PracticeReminderKind.ComeBack,
                 _ => null,
             };
-        }
-
-        /// <summary>"Ana R." from a first and last name; "Player" when neither is set.</summary>
-        public static string DisplayName(string? firstName, string? lastName)
-        {
-            var first = firstName?.Trim();
-            var initial = string.IsNullOrEmpty(lastName?.Trim()) ? null : $"{char.ToUpper(lastName.Trim()[0], CultureInfo.InvariantCulture)}.";
-            return string.IsNullOrEmpty(first) ? initial ?? "Player" : $"{first} {initial}".TrimEnd();
         }
 
         /// <summary>Monday of the week holding <paramref name="day"/>.</summary>

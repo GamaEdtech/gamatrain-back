@@ -106,13 +106,6 @@ namespace GamaEdtech.Test.Application
         [Fact]
         public void NoReminderBeforeTheFirstGame() => Assert.Null(PracticeRules.ReminderDue(Day, null, null, 0));
 
-        [Theory]
-        [InlineData("Ana", "Rossi", "Ana R.")]
-        [InlineData(" Ana ", null, "Ana")]
-        [InlineData(null, "rossi", "R.")]
-        [InlineData(null, null, "Player")]
-        public void LeaderboardShowsFirstNameAndInitial(string? first, string? last, string expected) => Assert.Equal(expected, PracticeRules.DisplayName(first, last));
-
         [Fact]
         public void DaysFollowThePlayersTimeZone()
         {

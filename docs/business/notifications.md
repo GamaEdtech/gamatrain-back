@@ -381,7 +381,12 @@ the run.
 
 **What the report shows** (built only from data this backend stores):
 practice questions answered and correct (`TestSubmission`) and the streak at the end of the week (`ProfileProgressRules`);
-points earned (non-debit `Transaction`s); the plan with each quota bucket's use (the report's own entry left out) and what
+XP earned (the week's `LeaderboardWeeks` row, since 2026-12-17; before, non-debit `Transaction`s), and **"Your place"**
+(since 2026-12-17): the final place in the weekly group and the badge zone, the week against the week before, a best week
+ever, the level and the badges earned that week (from Monday 06:00 UTC to the next, so a badge the Monday close job gives
+lands in the report of the week it was won); only the user's own numbers, nobody else in the group is named (see
+`docs/business/leaderboard.md`). The job records badges the user has reached before building each report; the preview
+doesn't. Then the plan with each quota bucket's use (the report's own entry left out) and what
 was used this week (consumption log events, refunds netted out, counted as events, not amounts, since downloads charge
 their price); the user's contributions submitted this week by kind and outcome (draft and in review read "waiting for a
 check"); their school (profile school, else the latest membership) with its public rating against the average of the
@@ -401,12 +406,14 @@ gets an "add your school" line in their first 3 reports only. All text from data
 **How it reads** (`WeeklyReportRules`, `WeeklyReportEmailBuilder`):
 
 - **Subjects lead with the week's strongest real number and an emoji badge**, e.g. "🔥 5-day streak! 42 questions this
-  week", "📈 Your papers were downloaded 18 times this week", "⭐ You earned 1,250 points this week". The reminder's subject
+  week", "📈 Your papers were downloaded 18 times this week", "⭐ You earned 1,250 XP this week". The reminder's subject
   is a nudge back ("🎯 Ready for a comeback? Start a new streak today"; teachers: "📄 Students are looking for papers").
   Every email also carries a hidden preview line (preheader) that inboxes show after the subject.
-- **Subject order** (2026-11-15): a teacher's paper downloads (with their post readers when any), then the best exam score
+- **Subject order** (2026-11-15; leaderboard news since 2026-12-17): a teacher's paper downloads (with their post readers
+  when any), then a group win ("🥇 You won your Nova group this week!") or the badge zone ("🏅 Top 3 in your Nova group this
+  week!"), a best week ever ("📈 Your best week ever: 1,250 XP"), then the best exam score
   ("📝 You scored 85% on Algebra. Beat it next week?"), a teacher's post readers, the practice streak or score, plans bought
-  by people a teacher invited, points, articles read, approved contributions. The preview line sums up the rest ("2 exams,
+  by people a teacher invited, a new badge, XP, articles read, approved contributions. The headline follows the same news. The preview line sums up the rest ("2 exams,
   3 articles and a 5-day streak this week."; a teacher's invite purchases first).
 - **Only what happened**: tiles that would show 0 are left out (the practice tiles, a teacher's tiles, the reading tiles), and
   a teacher who published no post that week gets "write a post" as next week's challenge (with their readers count when any).

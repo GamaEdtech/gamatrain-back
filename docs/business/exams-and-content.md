@@ -1026,14 +1026,17 @@ These record two different kinds of user activity, both written from
   **individual practice-question answer** ("TestTime" feature). Written by
   `GameSerivce.TestTimeAsync` (`:160-240`): blocks duplicate submission per
   `(UserId, TestId)`, validates the single answer live via
-  `IExamSource.ValidateTestAsync`, and immediately awards/deducts a small
-  fixed point amount (`TransactionType.CorrectTestTimeSubmission` /
-  `IncorrectTestTimeSubmission`).
+  `IExamSource.ValidateTestAsync`, and immediately awards a small
+  fixed point amount (`TransactionType.CorrectTestTimeSubmission`). Until 2026-12-17 a wrong answer
+  also deducted points (`IncorrectTestTimeSubmission`); wrong answers cost nothing now, since points
+  are leaderboard XP (`docs/business/leaderboard.md`).
 - **Exam points on `ExamAttempt`** (since 2026-12-09) — one finished attempt at an **online exam** gives its points once.
   `GameService.RecordExamSubmissionAsync` finds the caller's attempt by the result id (the result's id is the attempt's),
   sets its `PointsDate` and the countdown's `TimeSpentSeconds`, and awards points in the same transaction:
-  `Valid × ExamCorrectTestSubmissionPoints − Invalid × ExamIncorrectTestSubmissionPoints / 3`
-  (`TransactionType.CorrectExamSubmission` / `IncorrectExamSubmission`, `IdentifierId` = the attempt's id). Once per attempt:
+  `Valid × ExamCorrectTestSubmissionPoints`, plus 15 when the score beats every earlier finished attempt of the same
+  exam (`XpRules.BeatYourBestBonus`, since 2026-12-17) (`TransactionType.CorrectExamSubmission`, `IdentifierId` = the
+  attempt's id). Until 2026-12-17 wrong answers were deducted (`− Invalid × ExamIncorrectTestSubmissionPoints / 3`,
+  `IncorrectExamSubmission`); they cost nothing now, since points are leaderboard XP. Once per attempt:
   an attempt with a `PointsDate` is a `Duplicate`, and `PointsDate` is a concurrency token, so of two requests at once only
   one saves it and pays. Until 2026-12-09 a separate `ExamSubmission` table (one row per user and result, with
   `Valid`/`Invalid`/`NoAnswer`, `Percent`, `ExamTitle`, `TimeTakenSeconds`) held this; it repeated what the attempt and its
@@ -1361,7 +1364,7 @@ exams (`docs/business/admin-dashboard.md`). Attempts are dated by when they star
   40-question exam costs 40 / 80 / 100. They're nullable: an admin settings save that omits
   them keeps the stored values, and never-set means the default.
 - **Charge**: `GameService.SpendPointsAsync` with `ContentType.Exam`, i.e. the `ExamDownload`
-  subscription feature (alone or in a feature group), quota first, then points -- the same
+  subscription feature (alone or in a feature group), quota only (until 2026-12-17 quota first, then points) -- the same
   path as `POST downloads`. No content-owner commission: the export is our own generated
   product, priced by size, not the author's price.
 - **Once per user + exam + format**: exporting the same exam in the same format again is free.
@@ -1397,8 +1400,8 @@ e.g. a premium `Post` -- is a new `PurchasableContentType` member and a caller o
 passes the price in:
 1. `ChargeAsync` -- free (nothing charged) if the price is 0 or the user already owns it;
    otherwise `GameService.SpendPointsAsync` with the caller's spend `ContentType` (which picks
-   the subscription feature, e.g. `Exam` -> `ExamDownload`): quota first, then points. A
-   refused charge returns why, plus the current plan and upgrade suggestions.
+   the subscription feature, e.g. `Exam` -> `ExamDownload`): the plan's quota only (until 2026-12-17 quota first, then
+   points; points are leaderboard XP now). A refused charge returns why, plus the current plan and upgrade suggestions.
 2. The caller delivers the content, then `CompletePurchaseAsync` records it -- or `RefundAsync`
    if delivery failed. A concurrent duplicate purchase fails its insert on the unique index and
    refunds its own charge.
@@ -1411,7 +1414,7 @@ Past paper files bought on gama-api are copied in as `PurchasableContentType.Pas
 off the proxy.
 
 Premium practice-game themes are `PurchasableContentType.PracticeTheme` rows (`ContentId` = the theme's fixed id, empty
-`Variant`), charged with spend `ContentType.PracticeTheme` (feature `PracticeTheme`, then points); see
+`Variant`), charged with spend `ContentType.PracticeTheme` (feature `PracticeTheme`, quota only since 2026-12-17); see
 `docs/business/practice-game.md`, "Themes".
 
 ## Paid exam analysis (2026-10-25)

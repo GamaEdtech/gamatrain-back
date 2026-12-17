@@ -101,7 +101,7 @@ Non-negotiable build hygiene: `TreatWarningsAsErrors` + full analyzer set is on 
   still consumes a flat `1`, on purpose: its `Points` is never verified against gama-api, so wiring
   it into quota too would let a caller drain a feature's whole allowance in one call. Since
   2026-09-27, the exam export (`GET exams/export`) also charges through the same `SpendPointsAsync`
-  (`ExamDownload` quota, then points), for an amount of the exam's question count x the format's
+  (`ExamDownload` quota; points until 2026-12-17), for an amount of the exam's question count x the format's
   admin-set multiplier (`ExamExportPricing`) -- again a price of the content, never of the
   subscription. See `docs/business/subscriptions.md` ("Quota consumption and the points fallback"),
   `docs/business/content-delivery.md` ("Charge: quota-then-points") and
@@ -192,6 +192,14 @@ Non-negotiable build hygiene: `TreatWarningsAsErrors` + full analyzer set is on 
   already used `Status?` correctly; this was an isolated miss, not a repo-wide pattern, but check any
   new optional `[FromQuery]` property against this before assuming a null-check downstream will ever
   run.
+
+- **Points are leaderboard XP and never pay for anything.** (Since 2026-12-17; see `docs/business/leaderboard.md`.) Every
+  paid feature goes through `GameService.SpendPointsAsync`, which charges the plan's quota or refuses with the reason and
+  the upgrade suggestions; never add a points debit, a points price or a points top-up back. Earned XP is booked by
+  `IXpService.AddAsync` on the caller's own `IUnitOfWork` (one SQL batch, so it joins the caller's transaction): a new way
+  to earn goes through `TransactionService` with an earned `TransactionType` mapped in `XpRules.ForTransaction`, or calls
+  `AddAsync` itself. Boards show the `@handle` of a public profile or an alias, never a real name, email, school or id, and
+  rank only `LeaderboardService.Ranked` users: never put staff, bots or a name back on a public board.
 
 - **Posts/comments are moderated by `Status` on the entity, not by `Contribution`.** (Since
   2026-09-21; see `docs/business/exams-and-content.md`, "Posts".) Anything public must filter on

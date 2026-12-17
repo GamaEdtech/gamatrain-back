@@ -108,6 +108,7 @@ namespace GamaEdtech.Application.Service
                     ReferralId = t.ReferralId,
                     FirstName = t.FirstName,
                     LastName = t.LastName,
+                    ExcludedFromLeaderboards = t.ExcludedFromLeaderboards,
                     Roles = t.UserRoles!.Select(u => u.Role!.Name!).ToList(),
                 }).ToListAsync();
                 return new(OperationResult.Succeeded) { Data = new ListDataSource<ApplicationUserDto> { List = users, TotalRecordsCount = result.TotalRecordsCount } };
@@ -163,6 +164,7 @@ namespace GamaEdtech.Application.Service
                     FirstName = t.FirstName,
                     LastName = t.LastName,
                     ReferralId = t.ReferralId,
+                    ExcludedFromLeaderboards = t.ExcludedFromLeaderboards,
                 }).FirstOrDefaultAsync();
 
                 return user is null
@@ -1367,8 +1369,9 @@ namespace GamaEdtech.Application.Service
             try
             {
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
-                var adminRole = nameof(Role.Admin).ToUpperInvariant();
-                var lst = uow.GetRepository<ApplicationUser>().GetManyQueryable(t => !t.UserRoles!.Any(r => r.Role!.NormalizedName == adminRole));
+                // Kept for old clients; the leaderboard API replaces it. Same people and names as there: ranked by lifetime XP,
+                // staff and service accounts left out, hidden users left out, and a real name never shown.
+                var lst = uow.GetRepository<ApplicationUser>().GetManyQueryable(LeaderboardService.Ranked).Where(t => !t.HideFromLeaderboards && t.Xp > 0);
 
                 if (requestDto is not null)
                 {
@@ -1415,12 +1418,12 @@ namespace GamaEdtech.Application.Service
 
                 var data = await lst.Select(t => new
                 {
-                    t.FirstName,
-                    t.LastName,
-                    t.CurrentBalance,
+                    t.Handle,
+                    t.ProfileVisibility,
+                    t.Xp,
                     t.Id,
                     t.AvatarId,
-                }).OrderByDescending(t => t.CurrentBalance).Take(100).ToListAsync();
+                }).OrderByDescending(t => t.Xp).ThenBy(t => t.Id).Take(100).ToListAsync();
                 if (data is null)
                 {
                     return new(OperationResult.Succeeded) { };
@@ -1430,12 +1433,13 @@ namespace GamaEdtech.Application.Service
                 List<UserPointsDto> result = new(data.Count);
                 for (var i = 0; i < data.Count; i++)
                 {
+                    var isPublic = data[i].ProfileVisibility == ProfileVisibility.Public;
                     result.Add(new()
                     {
-                        Name = $"{data[i].FirstName} {data[i].LastName}",
-                        UserId = data[i].Id,
-                        Points = data[i].CurrentBalance,
-                        AvatarUri = fileService.Value.GetStaticFileUrl(new() { FileId = data[i].AvatarId, ContainerType = ContainerType.User, }),
+                        Name = XpRules.ShownName(data[i].Id, data[i].Handle, isPublic, hidden: false, isMe: false),
+                        UserId = isPublic ? data[i].Id : 0,
+                        Points = data[i].Xp,
+                        AvatarUri = isPublic ? fileService.Value.GetStaticFileUrl(new() { FileId = data[i].AvatarId, ContainerType = ContainerType.User, }) : null,
                     });
                 }
 

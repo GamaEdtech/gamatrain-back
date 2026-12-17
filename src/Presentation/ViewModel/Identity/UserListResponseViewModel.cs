@@ -16,6 +16,7 @@ namespace GamaEdtech.Presentation.ViewModel.Identity
         public bool Enabled { get; set; }
         public DateTimeOffset? RegistrationDate { get; set; }
         public string? ReferralId { get; set; }
+        public bool ExcludedFromLeaderboards { get; set; }
 
         [JsonConverter(typeof(FlagsEnumerationConverter<Role>))]
         public Role? Roles { get; set; }

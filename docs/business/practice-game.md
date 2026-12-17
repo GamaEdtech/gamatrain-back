@@ -78,7 +78,7 @@ Themes change the look of the game world. Free and earned ones cost nothing:
 
 A premium theme is **pay-once content** (`PurchasableContentType.PracticeTheme`, `ContentId` = the theme id, see
 `docs/business/exams-and-content.md`, "Pay-once content"): `POST themes/{code}/purchase` charges through
-`IContentPurchaseService` like any other purchase — the `PracticeTheme` plan feature's quota first, then points — and
+`IContentPurchaseService` like any other purchase — the `PracticeTheme` plan feature's quota (never points, since 2026-12-17: points are XP only) — and
 an owned theme is never charged again. **Any active plan opens every premium theme** without a purchase
 (`includedInPlan`), so the themes add a reason to subscribe without taking anything from subscribers. The ids are what
 a purchase records: never renumber or reuse one.
@@ -128,7 +128,15 @@ be rewritten instead of deleted. The admin page is `/admin/practice/scenarios` (
 ## Leaderboard
 
 `GET practice/leaderboard`: this week's (Monday 00:00 UTC) top 20 by XP earned, and the caller's rank. Players are
-shown by first name and last initial only ("Ana R."), never a full name, email or id.
+shown like on the site's leaderboard (since 2026-12-17): the `@handle` of a public profile, else an alias such as
+"Curious Panda 482"; "Hidden learner" for someone who hid themselves. Never a real name, email or id (until 2026-12-17
+it showed the first name and last initial).
+
+**The game's XP is also leaderboard XP** (since 2026-12-17). Each answer's XP is booked to the shared leaderboard as it
+is answered (`IXpService.AddAsync`, source Practice), so an unfinished round still counts, and so is the perfect-round
+bonus. Getting right a question the player got wrong before and never right adds 5 XP
+(`PracticeAnswerResultDto.FixedMistake`). The site's leaderboard has a Practice filter for this XP alone. See
+`docs/business/leaderboard.md`.
 
 ## Reminder email
 

@@ -112,6 +112,10 @@ or 3 (`.../{extraId}`) — `extraId` is appended only when supplied, not always 
 
 ## Charge: quota-then-points, now for all three content types
 
+**Since 2026-12-17 the charge is the plan's quota only**: points pay for nothing (they are leaderboard XP, see
+`docs/business/leaderboard.md`). A download the plan doesn't cover fails with the reason and the upgrade suggestions,
+and the frontend opens the plans. "Points" below is the history of the fallback.
+
 `ContentDeliveryService`'s price-check path skips the charge (and returns `Spent = false`) whenever
 the detail endpoint reports `Points` as `null`/`0` (a real gama-api response can report a genuine
 zero price — a zero-cost `SpendPointsAsync` call would still write a pointless zero-amount

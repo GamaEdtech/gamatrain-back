@@ -41,6 +41,11 @@ The `src/Test` project (`GamaEdtech.Test.csproj`) contains 2 test classes across
   multiple-choice answer slide leads on to a "FULL ANSWER" slide. In memory; no network or database needed.
 - `src/Test/Application/ExamWordEquationTests.cs` — the Word export's equation runs are split between adjacent letters
   (so LibreOffice doesn't read `It` as its italic command and crash), normal-text runs left alone. In memory.
+- `src/Test/Application/XpRulesTests.cs` and `BadgeRulesTests.cs` (2026-12-17) — the leaderboard's pure rules: Monday-UTC
+  weeks, the level curve, which ledger entries are XP, the badge zone, percentiles, aliases and the names boards show;
+  badge tiers, goals and the next badge. `XpService` writes with raw SQL, which the in-memory database can't run:
+  `PracticeServiceTests` records its calls with a fake, and the SQL itself was checked on a real SQL Server (see
+  `docs/business/leaderboard.md`).
 - `src/Test/Application/WeeklyReportTests.cs` — the weekly report's rules and email: the last full week and the week of a
   day (UTC), what counts as activity, a reminder at most every 4 weeks and only with something left in the plan, the
   subject, every text from data HTML-encoded, the numbers, links and unsubscribe URL in the email, no money amount in the

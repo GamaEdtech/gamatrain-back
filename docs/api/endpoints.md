@@ -172,9 +172,9 @@ string is parsed internally instead) — when `CoreId`, `id` is resolved against
 |---|---|---|---|---|---|
 | GET | `easter-egg/fortune-wheel` | Spin the "fortune wheel" easter egg, awarding coins | **ApiKey** | none | `CoinsResponseViewModel` |
 | POST | `easter-egg/points` | Award points for an easter-egg interaction | User | `EasterEggPointsRequestViewModel` (body) | `EasterEggPointsResponseViewModel` |
-| POST | `test-time` | Record a "test time" quiz answer/timing | User | `TestTimeQuizRequestViewModel` (body) | `TestTimeQuizResponseViewModel` |
-| POST | `spends` (v1.0) | Spend on pastpaper/test download — tries the caller's subscription quota first (see `docs/business/subscriptions.md`), falls back to wallet points unchanged | User | `SpendPointsRequestViewModel` (body) | `bool` (unchanged wire shape) |
-| POST | `spends` (v2.0) | Same action as v1, richer response for clients that want to show which path paid and any upgrade upsell | User | `SpendPointsRequestViewModel` (body) | `SpendPointsResponseViewModel` (`spent`, `paidBy`, `remainingQuota`, `upgradeSuggestions[]` - every plan+interval offering the failed feature, each flagged `isCurrent`/`canUpgrade` since 2026-08-16, not filtered/capped - see `docs/business/subscriptions.md`) |
+| POST | `test-time` | Record a "test time" quiz answer/timing; a right answer earns points (= leaderboard XP), a wrong one costs nothing (since 2026-12-17) | User | `TestTimeQuizRequestViewModel` (body) | `TestTimeQuizResponseViewModel` |
+| POST | `spends` (v1.0) | Spend on pastpaper/test download — the caller's subscription quota only since 2026-12-17 (see `docs/business/subscriptions.md`; until then it fell back to wallet points). Not covered: `false` with the reason as the error | User | `SpendPointsRequestViewModel` (body) | `bool` (unchanged wire shape) |
+| POST | `spends` (v2.0) | Same action as v1, richer response for clients that want to show which path paid and any upgrade upsell (on a refusal: `spent: false`, `reason`, current plan and the upgrade suggestions; `succeeded: false`) | User | `SpendPointsRequestViewModel` (body) | `SpendPointsResponseViewModel` (`spent`, `paidBy`, `remainingQuota`, `upgradeSuggestions[]` - every plan+interval offering the failed feature, each flagged `isCurrent`/`canUpgrade` since 2026-08-16, not filtered/capped - see `docs/business/subscriptions.md`) |
 
 ### HomeController
 `src/Presentation/Api/Controllers/HomeController.cs` — **no `[Route]`, no `[ApiVersion]`, no auth attribute at all**; not built on `ApiControllerBase<T>`'s versioned route, doesn't use the `ApiResponse<T>` envelope. Effectively a non-API MVC controller.
@@ -216,7 +216,7 @@ string is parsed internally instead) — when `CoreId`, `id` is resolved against
 | PUT | `profiles/role` | Set the current user's own type, `Teacher` or `Student`: `Group` 5/6 and the matching role, on this backend only (never gama-api; replaced `legacy-auth/group`, removed 2026-11-23). See `docs/business/identity-and-access.md`'s "User type" | User | `UpdateUserRoleRequestViewModel` (body: `role`) | none |
 | PATCH | `profiles/avatars` | Set/update current user's avatar | User | `ManageAvatarRequestViewModel` (body) | `bool` |
 | DELETE | `profiles/avatars` | Remove current user's avatar | User | none | `bool` |
-| GET | `leader-board` | Get top 100 users by points, filterable by board/grade/location/date | Anonymous | `Top100UsersRequestViewModel` (query, nullable) | `IEnumerable<UserPointsViewModel>` |
+| GET | `leader-board` | Old list, kept for old clients (the leaderboard API below replaces it): top 100 ranked users by lifetime XP with any, filterable by board/grade/location/date. Since 2026-12-17 names are the `@handle` of a public profile or an alias, `userId` is 0 and `avatarUri` null for a private profile, and staff/bots/hidden users are left out | Anonymous | `Top100UsersRequestViewModel` (query, nullable) | `IEnumerable<UserPointsViewModel>` |
 | POST | `profiles/delete-code` | Email the current user a one-time code (10 min) to confirm deleting the account; resend once a minute | User | none | `string` (masked email it went to) |
 | DELETE | `profiles` | Schedule deletion of own account in 7 days, confirmed by the emailed code (no password since 2026-11-17) | User | `DeleteAccountRequestViewModel` (body: `code`) | `bool` |
 | PATCH | `profiles/recover` | Cancel the current user's pending account deletion (the session is enough) | User | none | `bool` |
@@ -316,6 +316,25 @@ Also served: `GET /.well-known/oauth-protected-resource/mcp` (RFC 9728 protected
 | PUT | `settings` | Turn the caller's own weekly report on or off | User | query: `subscribed` | `bool` |
 | GET | `unsubscribe` | One-click unsubscribe, the link every report carries; the token is the credential (Data Protection, purpose `WeeklyReportUnsubscribe`), never expires. Stops only the report, not nudges | Anonymous | query: `userId`, `token` | `bool` |
 
+### LeaderboardController
+`src/Presentation/Api/Controllers/LeaderboardController.cs` — route `api/v1/leaderboard` (2026-12-17), class-level `[Permission(policy: null)]`. One XP score from practice, exams and approved contributions; see `docs/business/leaderboard.md`. People are shown as `LeaderboardPersonDto`: the `@handle` and photo of a public profile, else an alias ("Curious Panda 482") and an `animal`; never a real name, school or id. Enums (`period`, `scope`, `source`) are answered as numbers and accepted as names or numbers.
+
+| Verb | Route | Purpose | Auth | Request model | Response model |
+|---|---|---|---|---|---|
+| GET | `` | The Everyone board: top 100 and, for a signed-in caller, `me` (rank, percentile, XP to pass the next, 5 neighbours each side when below the top 100). Guests get the global board only and a `public, max-age=60` answer; signed-in callers `private, no-store`. `scopeAvailable: false` when the caller has no school/country/grade for that scope | Anonymous or user | `LeaderboardRequestViewModel` (query: `period` Week/All, `scope` Global/School/Country/Grade, `source` All/Practice; all optional) | `LeaderboardBoardDto` |
+| GET | `group` | The caller's weekly group of up to 30: members (hidden ones as "Hidden learner"), the badge zone size, the caller's rank, XP to pass the next and whether they're in the zone; `joined: false` plus `lastWeek` (final rank, members, zone) before their first XP of the week | User | none | `LeaderboardGroupDto` |
+| GET | `schools` | Schools ranked by this week's average XP per active member (at least 3 active), optionally in one country, and the caller's school | Anonymous or user | query: `countryId` | `LeaderboardSchoolsDto` |
+| GET | `me` | Lifetime XP, level and title, this week's XP, rank and percentile, 8 weeks of history, best week, group summary, `hidden`, `ranked` | User | none | `LeaderboardMeDto` |
+| PUT | `settings` | Hide the caller from the boards others see (still ranked, still sees their own place), or show them again | User | `LeaderboardSettingsRequestViewModel` (body): `hidden` | `bool` |
+
+### BadgesController
+`src/Presentation/Api/Controllers/BadgesController.cs` — route `api/v1/badges` (2026-12-17), User. Six families of three tiers; see `docs/business/leaderboard.md`, "Badges".
+
+| Verb | Route | Purpose | Auth | Request model | Response model |
+|---|---|---|---|---|---|
+| GET | `me` | Every badge with the caller's progress (`value`/`goal`), earned date, `isNew` (not shown yet), and the next one to aim for; badges reached since the last look are recorded first | User | none | `BadgesDto` |
+| POST | `seen` | The unlock moment was shown: marks the caller's new badges as seen | User | none | `int` (badges marked) |
+
 ### PracticeController
 `src/Presentation/Api/Controllers/PracticeController.cs` — route `api/v1/practice` (2026-12-07). The daily practice game on the
 exam question bank; see `docs/business/practice-game.md`. Not linked from the website yet. Answers are checked here: a round's
@@ -329,10 +348,10 @@ questions never carry their answer.
 | POST | `rounds/{id}/answers` | Answer one question: right or wrong, the right option, the explanation, XP, combo, level, today's progress and streak. `NotValid` for a closed/foreign round, a question not in it or a choice outside 1-4. A second answer to the same question returns the first one's outcome with `repeated: true` (nothing earned twice) | User | `PracticeAnswerRequestViewModel` (body): `questionId`, `choice` (1-4), `seconds` | `PracticeAnswerResultDto` |
 | POST | `rounds/{id}/finish` | End the round: summary, perfect-round bonus, new badges. A second call changes nothing | User | none | `PracticeRoundSummaryDto` |
 | GET | `themes` | Every theme, whether it is unlocked, owned, included in the caller's plan and equipped | User | none | `IReadOnlyList<PracticeThemeDto>` |
-| POST | `themes/{code}/purchase` | Buy a premium theme once through `IContentPurchaseService` (quota, then points); owned costs nothing. A refused charge returns its errors | User | none | `PracticeThemeDto` |
+| POST | `themes/{code}/purchase` | Buy a premium theme once through `IContentPurchaseService` (the plan's quota only since 2026-12-17); owned costs nothing. A refused charge returns its errors | User | none | `PracticeThemeDto` |
 | PUT | `themes/{code}/equip` | Wear an unlocked theme | User | none | `bool` |
 | PUT | `settings` | Reminder opt-in, daily goal (5/10/15) and time zone; only what is sent changes | User | `PracticeSettingsRequestViewModel` (body): `reminders`, `goalMinutes`, `timeZone` | `PracticeProfileDto` |
-| GET | `leaderboard` | This week's top 20 by XP (first name + last initial) and the caller's rank | User | none | `PracticeLeaderboardDto` |
+| GET | `leaderboard` | This week's top 20 by practice XP (`@handle` of a public profile, else an alias; never a real name, since 2026-12-17) and the caller's rank. The site's leaderboard (`LeaderboardController`) has this as its Practice filter | User | none | `PracticeLeaderboardDto` |
 | GET | `unsubscribe` | The reminder email's stop link; the token is the credential (purpose `PracticeReminderUnsubscribe`), never expires | Anonymous | query: `userId`, `token` | `bool` |
 
 ### PastPapersController
@@ -355,7 +374,7 @@ past papers, answered in gama-api's old shape (`data` as gama-api sent it). Per 
 
 | Verb | Route | Purpose | Auth | Request model | Response model |
 |---|---|---|---|---|---|
-| POST | `` | Create a payment (returns gateway redirect URL); a Stripe subscription purchase gets a real recurring checkout instead of a one-time charge (see `docs/business/subscriptions.md`'s "Native recurring billing") | User | `CreatePaymentRequestViewModel` (body) | `CreatePaymentResponseViewModel` |
+| POST | `` | Create a payment (returns gateway redirect URL). Only for a subscription since 2026-12-17: a points top-up (no `userSubscriptionId`) is refused, points are leaderboard XP; a Stripe subscription purchase gets a real recurring checkout instead of a one-time charge (see `docs/business/subscriptions.md`'s "Native recurring billing") | User | `CreatePaymentRequestViewModel` (body) | `CreatePaymentResponseViewModel` |
 | POST | `{id:long}/verify` | Verify a payment transaction with the gateway; activates a subscription instead of crediting points when the payment was for one. The payment must be the caller's (anyone else's answers `PaymentNotFound`) and, for Stripe, `transactionId` must be the Checkout Session created for it. A payment the checkout webhook already completed answers success (`true`) without granting again (since 2026-10-18) | User | route: `id` + `VerifyPaymentRequestViewModel` (body) | `bool` |
 | POST | `webhooks/{gateway:PaymentGateway}` | Stripe webhook receiver (`invoice.paid`/`customer.subscription.deleted`/`invoice.payment_failed` - the third is visibility-only, see `docs/business/subscriptions.md` "Dunning visibility" - plus, since 2026-10-18, `checkout.session.completed`/`async_payment_succeeded` (completes the checkout's Pending payment, same code as `verify`) and `checkout.session.expired`/`async_payment_failed` (closes it as Failed)) - route is gateway-parameterized so a future gateway (PayPal) needs no new route. Always 200s; raw body/signature verified inside the resolved `IRecurringPaymentGatewayProvider`, not in the action | Anonymous (gateway-called) | route: `gateway` + raw request body | `Void` |
 
@@ -671,8 +690,8 @@ See `docs/business/tutorials.md`, "Topic matching".
 
 | Verb | Route | Purpose | Request model | Response model |
 |---|---|---|---|---|
-| GET | `` | List users (filter by referral, name, email, referral ID, roles; e.g. `?Roles=Teacher`, repeat `Roles` to match any of several). Filters combine (AND); before 2026-11-07 only the last one given was applied, and until 2026-11-09 the `Roles` filter was ignored entirely (the flags-enum query binder never matched). Each row carries the user's `roles` as a name array (e.g. `["Teacher"]`) | `UserListRequestViewModel` (query) | `ListDataSource<UserListResponseViewModel>` |
-| GET | `{userId:long}` | Get user detail | route: `userId` | `UserResponseViewModel` |
+| GET | `` | List users (filter by referral, name, email, referral ID, roles; e.g. `?Roles=Teacher`, repeat `Roles` to match any of several). Filters combine (AND); before 2026-11-07 only the last one given was applied, and until 2026-11-09 the `Roles` filter was ignored entirely (the flags-enum query binder never matched). Each row carries the user's `roles` as a name array (e.g. `["Teacher"]`) and `excludedFromLeaderboards`; `?ExcludedFromLeaderboards=true` lists the accounts taken off the boards (since 2026-12-17) | `UserListRequestViewModel` (query) | `ListDataSource<UserListResponseViewModel>` |
+| GET | `{userId:long}` | Get user detail, with `excludedFromLeaderboards` (since 2026-12-17; set it with `PUT admin/leaderboard/accounts/{userId}/excluded`) | route: `userId` | `UserResponseViewModel` |
 | POST | `` | Create a user | `CreateUserRequestViewModel` (body) | `Void` (no data) |
 | PUT | `{userId:long}` | Edit a user | `EditUserRequestViewModel` (body) + route `userId` | `Void` (no data) |
 | DELETE | `{userId:long}` | Delete a user. Needs the calling admin's current authenticator code (step-up, since 2026-11-09) | `TwoFactorCodeRequestViewModel` (body: `code`) + route `userId` | `bool` |
@@ -735,6 +754,14 @@ See `docs/business/tutorials.md`, "Topic matching".
 |---|---|---|---|---|---|
 | GET | `posts` | The posts with the most readers in the window, with listeners and full listens (different users each) | Admin | `TopPostsRequestViewModel` (query): `Days` (1-365, default 30), `Size` (1-100, default 20) | `IEnumerable<PostActivityResponseViewModel>`: `postId`, `title`, `readers`, `listeners`, `fullListens` |
 | GET | `users/{userId}` | One user's reads and listens in the window, newest first, at most 200 | Admin | query: `days` (1-365, default 30) | `IEnumerable<UserActivityItemResponseViewModel>`: `day`, `type`, `postId`, `title` |
+
+### LeaderboardController — Admin-only
+`src/Presentation/Api/Areas/Admin/Controllers/LeaderboardController.cs` — route `api/v1/admin/leaderboard` (2026-12-17). Not delegable. Takes accounts that aren't learners (content bots, staff) off the boards; see `docs/business/leaderboard.md`, "Who is ranked".
+
+| Verb | Route | Purpose | Request model | Response model |
+|---|---|---|---|---|
+| GET | `accounts` | The accounts with the most lifetime XP (default 50, at most 500), with `excluded`, `hidden`, `staff` and `enabled` | query: `take` | `IReadOnlyList<LeaderboardAccountDto>` |
+| PUT | `accounts/{userId}/excluded` | Take the account off every board and out of this week's group, or put it back | `LeaderboardExcludeRequestViewModel` (body): `excluded` | `bool` |
 
 ### WeeklyReportsController — Admin-only
 `src/Presentation/Api/Areas/Admin/Controllers/WeeklyReportsController.cs` — route `api/v1/admin/weeklyreports`. Sends nothing.

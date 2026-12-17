@@ -105,6 +105,20 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **Leaderboard, XP and badges; points pay for nothing (2026-12-17).** Points are now leaderboard XP only: every paid
+  feature is the plan's quota or refused with the plan to get (`GameService.SpendPointsAsync` lost its points fallback),
+  points top-ups are refused, and wrong answers no longer cost points. XP comes from practice (per answer, plus +5 for
+  fixing a past mistake), exams (+15 for beating your best) and approved contributions, booked in the earning
+  transaction (`XpService`, raw SQL on the caller's connection). Weekly groups of 30 (top 5 earn a badge, no demotion),
+  the Everyone board (week/all-time; global/school/country/grade; all/practice) with percentile and neighbours, schools
+  by average XP, six badge families of three tiers (`UserBadges`), a "Your place" section in the weekly report, and the
+  Monday `CloseLeaderboardWeeks` job. Boards never show a real name (`@handle` of a public profile, else an alias).
+  Staff and accounts an admin flags (`ExcludedFromLeaderboards`, `admin/leaderboard/accounts`) are never ranked; **flag
+  the content bots before the release**, they have tens of thousands of approved contributions. New tables
+  `LeaderboardWeeks`, `LeaderboardGroups`, `UserBadges`; migration `AddLeaderboard` backfills XP from the ledger. The old
+  `identities/leader-board` now follows the same privacy rules. Also: a long gateway refusal no longer breaks the
+  payment save (`Payment.Comment` is cut to its 100 characters). See `docs/business/leaderboard.md`.
+
 - **Tutorial video series (2026-12-15).** A long tutorial can be one short video per part: the bot uploads each part with
   its number, count, name and the heading it ends after; parts go up to YouTube in order, into the series' own public
   playlist (linked from every part's description), and the tutorial page's answer gets `videos` (the parts in order) next
