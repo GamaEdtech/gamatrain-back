@@ -8,6 +8,14 @@ Business logic: `src/Application/Service/TransactionService.cs`,
 `src/Domain/Entity/Transaction.cs`, `Payment.cs`, `SubscriptionPlan.cs`,
 `VotingPower.cs`.
 
+## Points are leaderboard XP (since 2026-12-17)
+
+Points no longer pay for anything and can't be bought. They are the XP of the leaderboard, levels and badges: earned by
+practice, exams and approved contributions, never spent, never lost for a wrong answer. Every paid feature is covered by
+the plan's quota or refused with the plan to get. `PaymentService.CreatePaymentAsync` refuses a payment that isn't for a
+subscription (the old top-up). The ledger below still records earned points, and refunds of charges made in points
+before the switch. See `docs/business/leaderboard.md`.
+
 ## The points ledger
 
 Every balance change is an append-only, linked-list ledger entry, not a
@@ -113,7 +121,8 @@ prefix). `Payment.Kind` (nullable `PaymentKind` smart enum: `PointsTopUp`, `NewS
 `Renewal`, `PlanSwitch`) is now set explicitly at every insert site:
 
 - `PaymentService.CreatePaymentAsync` — `NewSubscription` when `UserSubscriptionId` is set,
-  `PointsTopUp` otherwise. Always a subscription's first period here:
+  `PointsTopUp` otherwise until 2026-12-17; since then a payment without a subscription is refused, so it is always
+  `NewSubscription`. Always a subscription's first period here:
   `PurchaseSubscriptionAsync` redirects an existing-subscription purchase to
   `SwitchSubscriptionPlanAsync` instead of reaching this method.
 - `PaymentService.HandleInvoicePaidAsync` (an ordinary `invoice.paid` renewal webhook) — `Renewal`.
@@ -226,8 +235,8 @@ to spending wallet points — see `docs/business/subscriptions.md#quota-consumpt
 
 `ContentDeliveryService` (see `docs/business/content-delivery.md`) resolves downloadable content
 from external sources (gama-api's legacy tests today) and, when the source hasn't already accounted
-for payment, charges the downloader via the same quota-then-points path `GameService.SpendPointsAsync`
-uses, then accrues a commission for the content's owner. That commission is a wholly separate ledger
+for payment, charges the downloader via the plan's quota through `GameService.SpendPointsAsync`
+(quota-then-points until 2026-12-17), then accrues a commission for the content's owner. That commission is a wholly separate ledger
 (`ContentOwnerCommission`) — never a `Transaction`, never mixed into the points wallet.
 
 Since 2026-10-21 the same ledger also receives the teacher invite program's share of subscription payments

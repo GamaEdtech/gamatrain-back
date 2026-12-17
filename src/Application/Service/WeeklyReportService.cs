@@ -40,12 +40,15 @@ namespace GamaEdtech.Application.Service
     public sealed class WeeklyReportService(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor
         , Lazy<IStringLocalizer<WeeklyReportService>> localizer, Lazy<ILogger<WeeklyReportService>> logger, Lazy<IEmailService> emailService
         , Lazy<IDataProtectionProvider> dataProtectionProvider, Lazy<IConfiguration> configuration, Lazy<ISubscriptionQuotaService> subscriptionQuotaService
-        , Lazy<IApplicationSettingsService> applicationSettingsService)
+        , Lazy<IApplicationSettingsService> applicationSettingsService, Lazy<IBadgeService> badgeService)
         : LocalizableServiceBase<WeeklyReportService>(unitOfWorkProvider, httpContextAccessor, localizer, logger), IWeeklyReportService
     {
         private const string UnsubscribeProtectorPurpose = "WeeklyReportUnsubscribe";
         private const int DefaultMaxSendsPerRun = 500;
         private const int MinRatedSchoolsForCityAverage = 3;
+
+        /// <summary>A report's new badges are counted from its week's Monday this many hours on (see GetLeaderboardAsync).</summary>
+        private const int BadgeWindowHours = 6;
 
         public async Task<ResultData<WeeklyReportRunDto>> SendWeeklyReportsAsync()
         {
@@ -296,6 +299,9 @@ namespace GamaEdtech.Application.Service
         /// </summary>
         private async Task<WeeklyReportKind> SendOneAsync(long userId, DateTimeOffset weekStart)
         {
+            // Records any badge reached but not earned yet, so the report can tell about it. Never stops the report.
+            _ = await badgeService.Value.EvaluateAsync(userId);
+
             var report = await BuildReportAsync(userId, weekStart);
             var kind = WeeklyReportKind.Report;
             if (!WeeklyReportRules.HasActivity(report))
@@ -398,8 +404,7 @@ namespace GamaEdtech.Application.Service
                 .Select(t => t.CreationDate.UtcDateTime.Date).Distinct().ToListAsync();
             var streak = ProfileProgressRules.Streak(practiceDays.Select(DateOnly.FromDateTime), DateOnly.FromDateTime(weekEnd.AddDays(-1).UtcDateTime));
 
-            var pointsEarned = await uow.GetRepository<Transaction>().GetManyQueryable(t => t.UserId == userId && !t.IsDebit && t.CreationDate >= weekStart && t.CreationDate < weekEnd)
-                .SumAsync(t => (long?)t.Points) ?? 0;
+            var (xpEarned, leaderboard) = await GetLeaderboardAsync(uow, userId, weekStart);
 
             // A charge logs +Amount and its refund -Amount; content downloads charge their price, so count events, not amounts.
             var usage = await uow.GetRepository<SubscriptionQuotaConsumptionLog>().GetManyQueryable(t => t.UserId == userId
@@ -450,7 +455,8 @@ namespace GamaEdtech.Application.Service
                 QuestionsAnswered = answers?.Count ?? 0,
                 QuestionsCorrect = answers?.Correct ?? 0,
                 Streak = streak.Current,
-                PointsEarned = pointsEarned,
+                XpEarned = xpEarned,
+                Leaderboard = leaderboard,
                 Plan = await GetPlanAsync(userId),
                 UsageThisWeek = [.. usage.Where(t => t.Count > 0).OrderByDescending(t => t.Count).Select(t => new WeeklyReportCountDto { Name = WeeklyReportRules.JoinLabels([WeeklyReportRules.FeatureLabel(t.Code, t.Name)]), Count = t.Count })],
 
@@ -467,6 +473,48 @@ namespace GamaEdtech.Application.Service
                 PodcastsPlayed = Posts(UserActivityType.PodcastPlay),
                 PodcastsHeard = Posts(UserActivityType.PodcastListen),
             };
+        }
+
+        /// <summary>
+        /// The week on the leaderboard. New badges are those earned from the week's Monday 06:00 UTC to the next one: the
+        /// Monday job that closes the week (and gives the Top Scorer badges) runs before 06:00, when the reports start, so a
+        /// badge from it lands in the report of the week it was won and in no other.
+        /// </summary>
+        private static async Task<(int Xp, WeeklyReportLeaderboardDto? Report)> GetLeaderboardAsync(IUnitOfWork uow, long userId, DateTimeOffset weekStart)
+        {
+            var week = DateOnly.FromDateTime(weekStart.UtcDateTime);
+            var weeks = uow.GetRepository<LeaderboardWeek>().GetManyQueryable(t => t.UserId == userId);
+            var row = await weeks.Where(t => t.WeekStart == week)
+                .Select(t => new { t.Xp, t.GroupId, t.FinalRank, t.TopZone })
+                .FirstOrDefaultAsync();
+            var previous = await weeks.Where(t => t.WeekStart == week.AddDays(-7)).Select(t => (int?)t.Xp).FirstOrDefaultAsync();
+            var bestEarlier = await weeks.Where(t => t.WeekStart < week).MaxAsync(t => (int?)t.Xp);
+            var members = row?.GroupId is { } groupId
+                ? await uow.GetRepository<LeaderboardGroup>().GetManyQueryable(t => t.Id == groupId).Select(t => t.Members).FirstOrDefaultAsync()
+                : 0;
+
+            var badgesFrom = weekStart.AddHours(BadgeWindowHours);
+            var badgesTo = badgesFrom.AddDays(7);
+            var codes = await uow.GetRepository<UserBadge>().GetManyQueryable(t => t.UserId == userId && t.EarnedAt >= badgesFrom && t.EarnedAt < badgesTo)
+                .Select(t => t.Code).ToListAsync();
+            var xpTotal = await uow.GetRepository<ApplicationUser>().GetManyQueryable(t => t.Id == userId).Select(t => t.Xp).FirstOrDefaultAsync();
+
+            if (row is null && codes.Count == 0)
+            {
+                return (0, null);
+            }
+
+            return (row?.Xp ?? 0, new()
+            {
+                GroupName = row?.GroupId is { } id ? XpRules.GroupName(id) : null,
+                Rank = row?.FinalRank,
+                Members = members,
+                TopZone = row?.TopZone ?? false,
+                PreviousWeekXp = previous is > 0 ? previous : null,
+                BestEarlierWeekXp = bestEarlier is > 0 ? bestEarlier : null,
+                Level = XpRules.LevelOf(xpTotal),
+                NewBadges = [.. codes.Select(BadgeRules.Find).OfType<BadgeDefinition>().OrderByDescending(t => t.Tier).Select(BadgeRules.Label)],
+            });
         }
 
         /// <summary>The current plan's quota buckets, without the weekly report's own entry (it has no quota to show).</summary>

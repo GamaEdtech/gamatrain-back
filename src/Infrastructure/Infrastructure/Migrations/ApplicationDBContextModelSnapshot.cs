@@ -2943,6 +2943,10 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("bit")
                         .HasColumnName("Enabled");
 
+                    b.Property<bool>("ExcludedFromLeaderboards")
+                        .HasColumnType("bit")
+                        .HasColumnName("ExcludedFromLeaderboards");
+
                     b.Property<string>("FirstName")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar")
@@ -2964,6 +2968,10 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar")
                         .HasColumnName("Handle");
+
+                    b.Property<bool>("HideFromLeaderboards")
+                        .HasColumnType("bit")
+                        .HasColumnName("HideFromLeaderboards");
 
                     b.Property<DateTimeOffset?>("LastLoginDate")
                         .HasColumnType("datetimeoffset")
@@ -3077,6 +3085,10 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("datetimeoffset")
                         .HasColumnName("WeeklyReportOptedOutAt");
 
+                    b.Property<long>("Xp")
+                        .HasColumnType("bigint")
+                        .HasColumnName("Xp");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CityId");
@@ -3118,7 +3130,9 @@ namespace GamaEdtech.Infrastructure.Migrations
                             Email = "admin@gamaedtech.com",
                             EmailConfirmed = true,
                             Enabled = true,
+                            ExcludedFromLeaderboards = false,
                             Gender = (byte)0,
+                            HideFromLeaderboards = false,
                             LockoutEnabled = false,
                             NormalizedEmail = "ADMIN@GAMAEDTECH.COM",
                             NormalizedUserName = "ADMIN",
@@ -3131,7 +3145,8 @@ namespace GamaEdtech.Infrastructure.Migrations
                             RegistrationDate = new DateTimeOffset(new DateTime(2023, 3, 21, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             SecurityStamp = "EAF1FA85-3DA1-4A40-90C6-65B97BF903F1",
                             TwoFactorEnabled = false,
-                            UserName = "admin"
+                            UserName = "admin",
+                            Xp = 0L
                         });
                 });
 
@@ -3262,6 +3277,95 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.HasKey("UserId", "LoginProvider", "Name");
 
                     b.ToTable("ApplicationUserTokens");
+                });
+
+            modelBuilder.Entity("GamaEdtech.Domain.Entity.LeaderboardGroup", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("Id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<byte>("Band")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("Band");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("ClosedAt");
+
+                    b.Property<DateTimeOffset>("CreationDate")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("CreationDate");
+
+                    b.Property<int>("Members")
+                        .HasColumnType("int")
+                        .HasColumnName("Members");
+
+                    b.Property<DateOnly>("WeekStart")
+                        .HasColumnType("date")
+                        .HasColumnName("WeekStart");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WeekStart", "Members");
+
+                    b.ToTable("LeaderboardGroups");
+                });
+
+            modelBuilder.Entity("GamaEdtech.Domain.Entity.LeaderboardWeek", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("Id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int?>("FinalRank")
+                        .HasColumnType("int")
+                        .HasColumnName("FinalRank");
+
+                    b.Property<long?>("GroupId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("GroupId");
+
+                    b.Property<DateTimeOffset>("LastXpAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("LastXpAt");
+
+                    b.Property<int>("PracticeXp")
+                        .HasColumnType("int")
+                        .HasColumnName("PracticeXp");
+
+                    b.Property<bool>("TopZone")
+                        .HasColumnType("bit")
+                        .HasColumnName("TopZone");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("UserId");
+
+                    b.Property<DateOnly>("WeekStart")
+                        .HasColumnType("date")
+                        .HasColumnName("WeekStart");
+
+                    b.Property<int>("Xp")
+                        .HasColumnType("int")
+                        .HasColumnName("Xp");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GroupId", "Xp");
+
+                    b.HasIndex("UserId", "WeekStart")
+                        .IsUnique();
+
+                    b.HasIndex("WeekStart", "Xp");
+
+                    b.ToTable("LeaderboardWeeks");
                 });
 
             modelBuilder.Entity("GamaEdtech.Domain.Entity.LegacyPastPaperPurchase", b =>
@@ -6226,6 +6330,43 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.ToTable("UserActivities");
                 });
 
+            modelBuilder.Entity("GamaEdtech.Domain.Entity.UserBadge", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("Id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar")
+                        .HasColumnName("Code");
+
+                    b.Property<DateTimeOffset>("EarnedAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("EarnedAt");
+
+                    b.Property<DateTimeOffset?>("SeenAt")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("SeenAt");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("UserId");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EarnedAt");
+
+                    b.HasIndex("UserId", "Code")
+                        .IsUnique();
+
+                    b.ToTable("UserBadges");
+                });
+
             modelBuilder.Entity("GamaEdtech.Domain.Entity.UserNudgeLog", b =>
                 {
                     b.Property<long>("Id")
@@ -7263,6 +7404,24 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("GamaEdtech.Domain.Entity.LeaderboardWeek", b =>
+                {
+                    b.HasOne("GamaEdtech.Domain.Entity.LeaderboardGroup", "Group")
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("GamaEdtech.Domain.Entity.Identity.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Group");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("GamaEdtech.Domain.Entity.LegacyPastPaperPurchase", b =>
                 {
                     b.HasOne("GamaEdtech.Domain.Entity.ContentPurchase", "ContentPurchase")
@@ -8014,6 +8173,17 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("GamaEdtech.Domain.Entity.UserBadge", b =>
+                {
+                    b.HasOne("GamaEdtech.Domain.Entity.Identity.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
 
                     b.Navigation("User");

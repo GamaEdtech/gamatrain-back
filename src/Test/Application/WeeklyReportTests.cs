@@ -68,9 +68,56 @@ namespace GamaEdtech.Test.Application
             Assert.Equal("🎯 17 of 23 right this week. Can you beat it?", WeeklyReportRules.Subject(Report(r => { r.QuestionsAnswered = 23; r.QuestionsCorrect = 17; })));
             Assert.Equal("🔥 4-day streak! 23 questions this week", WeeklyReportRules.Subject(Report(r => { r.QuestionsAnswered = 23; r.QuestionsCorrect = 17; r.Streak = 4; })));
             Assert.Equal("📈 Your papers were downloaded once this week", WeeklyReportRules.Subject(Report(r => { r.QuestionsAnswered = 5; r.Teacher = new() { PaperDownloads = 1 }; })));
-            Assert.Equal("⭐ You earned 1,250 points this week", WeeklyReportRules.Subject(Report(r => r.PointsEarned = 1250)));
+            Assert.Equal("⭐ You earned 1,250 XP this week", WeeklyReportRules.Subject(Report(r => r.XpEarned = 1250)));
             Assert.Equal("🏅 2 contributions approved this week", WeeklyReportRules.Subject(Report(r => r.Contributions = [new() { Category = CategoryType.School, Status = Status.Confirmed, Count = 2 }])));
             Assert.Equal("📬 Your week on GamaTrain", WeeklyReportRules.Subject(Report()));
+        }
+
+        [Fact]
+        public void LeaderboardNewsLeadsTheSubject()
+        {
+            Assert.Equal("🥇 You won your Nova group this week!", WeeklyReportRules.Subject(Report(r =>
+            {
+                r.XpEarned = 400;
+                r.Leaderboard = new() { GroupName = "Nova", Rank = 1, Members = 30, TopZone = true };
+            })));
+            Assert.Equal("🏅 Top 4 in your Nova group this week!", WeeklyReportRules.Subject(Report(r =>
+            {
+                r.XpEarned = 400;
+                r.Leaderboard = new() { GroupName = "Nova", Rank = 4, Members = 30, TopZone = true };
+            })));
+            Assert.Equal("📈 Your best week ever: 1,250 XP", WeeklyReportRules.Subject(Report(r =>
+            {
+                r.XpEarned = 1250;
+                r.Leaderboard = new() { GroupName = "Nova", Rank = 9, Members = 30, BestEarlierWeekXp = 900 };
+            })));
+
+            // A first week has nothing to beat, so it isn't a "best week ever".
+            Assert.Equal("⭐ You earned 80 XP this week", WeeklyReportRules.Subject(Report(r =>
+            {
+                r.XpEarned = 80;
+                r.Leaderboard = new() { Rank = 12, Members = 30 };
+            })));
+            Assert.Equal("🎖️ New badge: Exam Geek · Silver", WeeklyReportRules.Subject(Report(r => r.Leaderboard = new() { NewBadges = ["Exam Geek · Silver"] })));
+        }
+
+        [Fact]
+        public void TheReportShowsTheUsersOwnPlaceOnly()
+        {
+            var email = WeeklyReportEmailBuilder.Report(Report(r =>
+            {
+                r.XpEarned = 300;
+                r.Leaderboard = new() { GroupName = "Nova", Rank = 3, Members = 28, TopZone = true, PreviousWeekXp = 200, BestEarlierWeekXp = 500, Level = 6, NewBadges = ["Top Scorer · Bronze"] };
+            }), Links);
+
+            Assert.Contains("#3 of 28 in your Nova group", email.Html, StringComparison.Ordinal);
+            Assert.Contains("You finished #3 in your Nova group and earned the Top Scorer badge.", email.Html, StringComparison.Ordinal);
+            Assert.Contains("Top Scorer badge", email.Html, StringComparison.Ordinal);
+            Assert.Contains("↑ 100 XP", email.Html, StringComparison.Ordinal);
+            Assert.Contains("Top Scorer &#183; Bronze", email.Html, StringComparison.Ordinal);
+            Assert.Contains("Level 6", email.Html, StringComparison.Ordinal);
+            Assert.Contains("href=\"https://gamatrain.com/leader-board\"", email.Html, StringComparison.Ordinal);
+            Assert.True(WeeklyReportRules.HasActivity(Report(r => r.Leaderboard = new() { NewBadges = ["Exam Geek · Bronze"] })));
         }
 
         [Fact]
@@ -98,7 +145,7 @@ namespace GamaEdtech.Test.Application
                 r.FirstName = "Sara";
                 r.QuestionsAnswered = 23;
                 r.QuestionsCorrect = 17;
-                r.PointsEarned = 1250;
+                r.XpEarned = 1250;
                 r.Plan = new() { Title = "Pro", PeriodEnd = new DateTimeOffset(2026, 11, 24, 0, 0, 0, TimeSpan.Zero), Renews = true, Quotas = [new() { Name = "Past paper downloads", Used = 12, Limit = 30 }, new() { Name = "Exam analyses", Used = 2, Limit = null }] };
                 r.UsageThisWeek = [new() { Name = "Past paper downloads", Count = 3 }];
             }), Links);

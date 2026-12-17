@@ -34,6 +34,7 @@ the current state of the system, or jump straight to a topic below.
   from gama-api, which is shut down: [`docs/architecture/legacy-migration.md`](docs/architecture/legacy-migration.md). Sale campaigns (Black Friday etc.):
   [`docs/business/campaigns.md`](docs/business/campaigns.md).
   The daily practice game on the exam question bank: [`docs/business/practice-game.md`](docs/business/practice-game.md).
+  The leaderboard, XP (points are a score now, never money) and badges: [`docs/business/leaderboard.md`](docs/business/leaderboard.md).
 - **Data:** EF Core 10 + SQL Server, NetTopologySuite (geospatial school search),
   `EntityFramework.Exceptions` (typed constraint-violation exceptions). ~107 migrations.
 - **Auth:** ASP.NET Core Identity (cookie scheme) **plus** a custom opaque bearer-token scheme and

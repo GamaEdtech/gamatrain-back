@@ -39,6 +39,7 @@ namespace GamaEdtech.Test.Application
         private readonly ServiceProvider serviceProvider;
         private readonly TestApplicationDBContext context;
         private readonly List<SendEmailRequestDto> sent = [];
+        private readonly List<(long UserId, XpSource Source, int Amount)> xpAwards = [];
         private readonly Dictionary<string, string?> settings = new()
         {
             ["EnableAudit"] = bool.FalseString,
@@ -142,6 +143,10 @@ namespace GamaEdtech.Test.Application
             Assert.Equal(OperationResult.NotValid, badChoice.OperationResult);
 
             Assert.Equal(1, await context.Set<PracticeAnswer>().CountAsync());
+
+            // The answer's XP reached the shared leaderboard once, and the refused answers added nothing.
+            var award = Assert.Single(xpAwards);
+            Assert.Equal((Ana, XpSource.Practice, right.Data.Xp), award);
         }
 
         [Fact]
@@ -205,6 +210,14 @@ namespace GamaEdtech.Test.Application
 
             var next = (await service.StartRoundAsync(new() { UserId = Ana, SyllabusId = 100 })).Data!;
             Assert.Contains(next.Questions, t => t.Id == missed.Id && t.IsReview);
+
+            // Getting it right now earns the fix-a-mistake bonus on top; a wrong answer itself never cost XP.
+            var plain = (await service.AnswerAsync(new() { UserId = Ana, RoundId = next.RoundId, QuestionId = next.Questions.First(t => t.Id != missed.Id).Id, Choice = 1, Seconds = 5 })).Data!;
+            Assert.False(plain.FixedMistake);
+            var fixedIt = (await service.AnswerAsync(new() { UserId = Ana, RoundId = next.RoundId, QuestionId = missed.Id, Choice = TrueAnswer(missed.Id), Seconds = 5 })).Data!;
+            Assert.True(fixedIt.FixedMistake);
+            Assert.Contains(xpAwards, t => t.Amount >= XpRules.FixMistakeBonus + 10);
+            Assert.DoesNotContain(xpAwards, t => t.Amount < 0);
         }
 
         [Fact]
@@ -267,7 +280,8 @@ namespace GamaEdtech.Test.Application
 
             var board = (await service.GetLeaderboardAsync(Ben)).Data!;
             var first = Assert.Single(board.Entries);
-            Assert.Equal("Ana R.", first.Name);
+            // Ana's profile is private: the board shows her alias, never her real name.
+            Assert.Equal(XpRules.Alias(Ana), first.Name);
             Assert.False(first.IsMe);
             Assert.Null(board.MyRank);
             Assert.Equal(1, (await service.GetLeaderboardAsync(Ana)).Data!.MyRank);
@@ -497,10 +511,19 @@ namespace GamaEdtech.Test.Application
                     return Task.FromResult(new ResultData<GamaEdtech.Common.Data.Void>(OperationResult.Succeeded));
                 },
             });
+            // XP is written with raw SQL, which the in-memory database can't run: record the awards instead.
+            var xp = Fake.Create<IXpService>(new()
+            {
+                ["AddAsync"] = args =>
+                {
+                    xpAwards.Add(((long)args[1]!, (XpSource)args[2]!, (int)args[3]!));
+                    return Task.FromResult(new ResultData<bool>(OperationResult.Succeeded) { Data = true });
+                },
+            });
             return new(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>), new(serviceProvider.GetRequiredService<IHttpContextAccessor>),
                 new(() => new KeyLocalizer()), new(() => NullLogger<PracticeService>.Instance), new(() => files), new(() => cache), new(() => null!),
                 new(() => email), new(() => new EphemeralDataProtectionProvider()), new(() => new ConfigurationBuilder().AddInMemoryCollection(settings).Build()),
-                new(() => null!));
+                new(() => null!), new(() => xp));
         }
 
         private sealed class KeyLocalizer : IStringLocalizer<PracticeService>

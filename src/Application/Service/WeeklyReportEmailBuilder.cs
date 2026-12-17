@@ -34,9 +34,14 @@ namespace GamaEdtech.Application.Service
             var body = new StringBuilder();
             _ = body.Append(Greeting(report.FirstName)).Append(Headline(ReportHeadline(report)));
 
-            if (report.QuestionsAnswered > 0 || report.PointsEarned > 0)
+            if (report.QuestionsAnswered > 0 || report.XpEarned > 0)
             {
-                _ = body.Append(Tiles([("Questions answered", N(report.QuestionsAnswered)), ("Correct", N(report.QuestionsCorrect)), ("Points earned", N(report.PointsEarned))]));
+                _ = body.Append(Tiles([("Questions answered", N(report.QuestionsAnswered)), ("Correct", N(report.QuestionsCorrect)), ("XP earned", N(report.XpEarned))]));
+            }
+
+            if (report.Leaderboard is { } board && (report.XpEarned > 0 || board.NewBadges.Count > 0))
+            {
+                _ = body.Append(LeaderboardSection(report, board, links));
             }
 
             if (report.Teacher is { } teacher)
@@ -158,6 +163,18 @@ namespace GamaEdtech.Application.Service
                 return $"Students downloaded your past papers {WeeklyReportRules.Times(teacher.PaperDownloads)} this week.";
             }
 
+            if (report.Leaderboard is { TopZone: true, Rank: { } rank } board)
+            {
+                return rank == 1
+                    ? $"You won your {Encode(board.GroupName)} group this week, with {N(report.XpEarned)} XP."
+                    : $"You finished #{rank} in your {Encode(board.GroupName)} group and earned the Top Scorer badge.";
+            }
+
+            if (WeeklyReportRules.IsBestWeek(report))
+            {
+                return $"Your best week ever: {N(report.XpEarned)} XP.";
+            }
+
             if (WeeklyReportRules.BestExam(report) is { Percent: { } best } exam)
             {
                 var scored = $"You scored {WeeklyReportRules.Score(best)} on {Encode(WeeklyReportRules.ShortTitle(exam.Title))}";
@@ -189,6 +206,41 @@ namespace GamaEdtech.Application.Service
 
             var helped = report.Contributions.Sum(t => t.Count);
             return helped > 0 ? $"You helped GamaTrain {WeeklyReportRules.Times(helped)} this week." : "Here's your week on GamaTrain.";
+        }
+
+        /// <summary>
+        /// "Your place": the group place and the badge zone, the week against the week before and the best week, and the new
+        /// badges. Only the user's own numbers; nobody else in the group is named.
+        /// </summary>
+        private static string LeaderboardSection(WeeklyReportDto report, WeeklyReportLeaderboardDto board, Links links)
+        {
+            var section = new StringBuilder(Section("Your place", $"Level {board.Level}"));
+            if (board is { Rank: { } rank, Members: > 1 })
+            {
+                var place = $"#{rank} of {board.Members} in your {Encode(board.GroupName)} group";
+                _ = section.Append(Row(place, board.TopZone ? "🏅 Badge zone" : string.Empty));
+                if (board.TopZone)
+                {
+                    _ = section.Append(Badge(rank == 1 ? "🥇 You won your group this week" : $"🏅 Top {rank}: you earned the Top Scorer badge"));
+                }
+            }
+
+            if (WeeklyReportRules.IsBestWeek(report))
+            {
+                _ = section.Append(Badge($"📈 Your best week ever, {N(report.XpEarned)} XP"));
+            }
+            else if (board.PreviousWeekXp is { } previous && report.XpEarned > 0)
+            {
+                var change = report.XpEarned - previous;
+                _ = section.Append(Row("Against the week before", change >= 0 ? $"↑ {N(change)} XP" : $"↓ {N(-change)} XP"));
+            }
+
+            foreach (var badge in board.NewBadges)
+            {
+                _ = section.Append(Row($"🎖️ {Encode(badge)}", "New badge"));
+            }
+
+            return section.Append(Paragraph($"A new group starts every Monday. {Anchor($"{links.Site}/leader-board", "See this week's leaderboard")}")).ToString();
         }
 
         /// <summary>The week's exams: the best score as a badge, then each exam's score and time spent.</summary>

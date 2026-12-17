@@ -45,9 +45,8 @@ namespace GamaEdtech.Application.Service
                         t.CurrentStatusSentence,
                         t.Biography,
                         t.Skills,
-                        t.CurrentBalance,
+                        t.Xp,
                         t.SchoolId,
-                        IsAdmin = t.UserRoles!.Any(r => r.Role!.Name == nameof(Role.Admin)),
                     })
                     .FirstOrDefaultAsync();
                 if (user is null)
@@ -61,11 +60,11 @@ namespace GamaEdtech.Application.Service
                 var percent = UserRateLevel.Score(user.AvatarId, user.FirstName, user.LastName, user.CurrentStatusSentence, user.Biography, skills, experienceIds);
                 var (nextLevel, nextAt) = ProfileProgressRules.NextLevel(percent);
 
-                // Same population as the leaderboard (GetTop100UsersAsync): everyone but admins.
-                int? rank = user.IsAdmin
-                    ? null
-                    : await uow.GetRepository<ApplicationUser>().GetManyQueryable(t => t.CurrentBalance > user.CurrentBalance
-                        && !t.UserRoles!.Any(r => r.Role!.Name == nameof(Role.Admin))).CountAsync() + 1;
+                // The all-time place on the leaderboard: by lifetime XP among ranked users (no staff or service accounts).
+                var users = uow.GetRepository<ApplicationUser>().GetManyQueryable(LeaderboardService.Ranked);
+                int? rank = await users.AnyAsync(t => t.Id == userId)
+                    ? await users.CountAsync(t => t.Xp > user.Xp) + 1
+                    : null;
 
                 var days = await uow.GetRepository<TestSubmission>().GetManyQueryable(t => t.UserId == userId)
                     .Select(t => t.CreationDate.UtcDateTime.Date).Distinct().ToListAsync();
@@ -80,7 +79,7 @@ namespace GamaEdtech.Application.Service
                         NextLevel = nextLevel,
                         NextLevelAtPercent = nextAt,
                         Quests = ProfileProgressRules.Quests(user.AvatarId, user.FirstName, user.LastName, user.CurrentStatusSentence, user.Biography, skills, hasExperience),
-                        Points = user.CurrentBalance,
+                        Points = user.Xp,
                         Rank = rank,
                         Practice = ProfileProgressRules.Streak(days.Select(DateOnly.FromDateTime), today),
                         School = await GetSchoolAsync(userId, user.SchoolId),

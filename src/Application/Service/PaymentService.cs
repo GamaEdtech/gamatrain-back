@@ -35,6 +35,9 @@ namespace GamaEdtech.Application.Service
         , Lazy<IGenericFactory<IRecurringPaymentGatewayProvider, PaymentGateway>> recurringGatewayFactory)
         : LocalizableServiceBase<PaymentService>(unitOfWorkProvider, httpContextAccessor, localizer, logger), IPaymentService
     {
+        /// <summary><c>Payment.Comment</c>'s length.</summary>
+        private const int MaxCommentLength = 100;
+
         /// <summary>
         /// Locks the base-currency (USD) reporting amount at verify time. Stablecoins pegged 1:1 to
         /// USD convert directly; other currencies (SOL, GET) have no reliable peg yet and are left
@@ -84,6 +87,13 @@ namespace GamaEdtech.Application.Service
         {
             try
             {
+                // Points are no longer sold (since 2026-12-17 they are earned XP for the leaderboard only): a payment is always a
+                // plan's. A top-up created before that still verifies and credits as before.
+                if (requestDto.UserSubscriptionId is null)
+                {
+                    return new(OperationResult.NotValid) { Errors = [new() { Message = "Points can't be bought any more: they're earned on the leaderboard. Choose a plan instead." },] };
+                }
+
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
                 var repository = uow.GetRepository<Payment, long>();
 
@@ -101,7 +111,7 @@ namespace GamaEdtech.Application.Service
                     // existing-subscription purchase to SwitchSubscriptionPlanAsync instead of reaching this
                     // method, and a switch's own charge is recorded separately by
                     // HandlePlanChangeInvoicePaidAsync, never through this Pending-then-verify flow.
-                    Kind = requestDto.UserSubscriptionId.HasValue ? PaymentKind.NewSubscription : PaymentKind.PointsTopUp,
+                    Kind = PaymentKind.NewSubscription,
                 };
                 repository.Add(payment);
                 _ = await uow.SaveChangesAsync();
@@ -172,7 +182,10 @@ namespace GamaEdtech.Application.Service
                     };
                 }
 
+                // The gateway's own text can be long (Stripe's run to a few hundred characters) and Comment holds 100: cut it, or
+                // the save fails and the buyer sees "Maximum length exceeded" instead of why the gateway refused.
                 var message = result.Errors?.FirstOrDefault().Message;
+                message = message is { Length: > MaxCommentLength } ? message[..MaxCommentLength] : message;
                 _ = await repository.GetManyQueryable(t => t.Id == payment.Id).ExecuteUpdateAsync(t => t
                     .SetProperty(p => p.Status, PaymentStatus.Failed)
                     .SetProperty(p => p.Comment, message)

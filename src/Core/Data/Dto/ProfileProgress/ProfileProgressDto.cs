@@ -21,10 +21,10 @@ namespace GamaEdtech.Data.Dto.ProfileProgress
 
         public required IReadOnlyList<ProfileQuestDto> Quests { get; set; }
 
-        /// <summary>Points balance (<c>CurrentBalance</c>), the number the leaderboard ranks by.</summary>
+        /// <summary>Lifetime XP (<c>ApplicationUser.Xp</c>), the number the all-time leaderboard ranks by. Not the old points balance.</summary>
         public long Points { get; set; }
 
-        /// <summary>Place on the leaderboard: 1 + users (admins excluded) with more points. Null for an admin.</summary>
+        /// <summary>All-time place on the leaderboard: 1 + ranked users with more XP. Null for someone not ranked (admins, staff and service accounts, disabled).</summary>
         public int? Rank { get; set; }
 
         public required PracticeStreakDto Practice { get; set; }

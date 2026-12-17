@@ -28,7 +28,7 @@ namespace GamaEdtech.Application.Service
     using static GamaEdtech.Common.Core.Constants;
 
     public class TransactionService(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor, Lazy<IStringLocalizer<TransactionService>> localizer
-        , Lazy<ILogger<TransactionService>> logger)
+        , Lazy<ILogger<TransactionService>> logger, Lazy<IXpService> xpService)
         : LocalizableServiceBase<TransactionService>(unitOfWorkProvider, httpContextAccessor, localizer, logger), ITransactionService
     {
         public async Task<ResultData<ListDataSource<TransactionDto>>> GetTransactionsAsync(ListRequestDto<Transaction>? requestDto = null)
@@ -266,6 +266,12 @@ namespace GamaEdtech.Application.Service
                     _ = await uow.SaveChangesAsync();
 
                     _ = await userRepository.GetManyQueryable(t => t.Id == requestDto.UserId).ExecuteUpdateAsync(t => t.SetProperty(p => p.CurrentBalance, currentBalance));
+
+                    // Earned points are XP too (the leaderboard and badges), booked in the same transaction.
+                    if (XpRules.ForTransaction(requestDto.TransactionType, isDebit) is var (source, sign))
+                    {
+                        _ = await xpService.Value.AddAsync(uow, requestDto.UserId, source, (int)Math.Clamp(requestDto.Points, 0, int.MaxValue) * sign, transaction.CreationDate);
+                    }
 
                     trn.Complete();
 

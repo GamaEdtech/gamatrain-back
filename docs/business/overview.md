@@ -65,7 +65,8 @@ Detail: `docs/business/practice-game.md`.
 
 ## Payments & Subscriptions
 
-Users can top up their points balance by paying via a custom "GamaTrain"
+Until 2026-12-17 users could top up their points balance (points are leaderboard XP now and can't be bought, see
+`docs/business/leaderboard.md`) by paying via a custom "GamaTrain"
 Solana on-chain gateway (or Stripe) — `PaymentService.cs` creates a pending
 `Payment` and later verifies it against the chain (memo/destination/
 currency/amount checks) before crediting points. Payment verification has

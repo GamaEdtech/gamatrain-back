@@ -210,6 +210,9 @@ namespace GamaEdtech.Data.Dto.Practice
 
         public int Combo { get; set; }
 
+        /// <summary>Right this time after being wrong before: the XP includes the fixed-mistake bonus.</summary>
+        public bool FixedMistake { get; set; }
+
         public long TotalXp { get; set; }
 
         public int Level { get; set; }
@@ -309,7 +312,7 @@ namespace GamaEdtech.Data.Dto.Practice
     {
         public int Rank { get; set; }
 
-        /// <summary>First name and last initial only.</summary>
+        /// <summary>The @handle of a public profile, else a stable alias; never a real name.</summary>
         public string Name { get; set; } = string.Empty;
 
         public int Xp { get; set; }

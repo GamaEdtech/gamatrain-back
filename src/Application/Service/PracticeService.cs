@@ -30,12 +30,14 @@ namespace GamaEdtech.Application.Service
     /// <summary>
     /// The practice game. Questions come from the question bank (<see cref="ExamQuestion"/>: published, four-choice, with
     /// a right answer); a round is served without answers and every answer is checked here, so XP, goals and streaks can't
-    /// be claimed by the browser. Game XP is its own number, never spendable points. See docs/business/practice-game.md.
+    /// be claimed by the browser. Every XP of the game also counts on the site's leaderboard (<see cref="IXpService"/>); XP is
+    /// never spendable. See docs/business/practice-game.md and docs/business/leaderboard.md.
     /// </summary>
     public sealed partial class PracticeService(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor
         , Lazy<IStringLocalizer<PracticeService>> localizer, Lazy<ILogger<PracticeService>> logger, Lazy<IFileService> fileService
         , Lazy<ICacheProvider> cacheProvider, Lazy<IContentPurchaseService> contentPurchaseService, Lazy<IEmailService> emailService
-        , Lazy<IDataProtectionProvider> dataProtectionProvider, Lazy<IConfiguration> configuration, Lazy<IApplicationSettingsService> applicationSettingsService)
+        , Lazy<IDataProtectionProvider> dataProtectionProvider, Lazy<IConfiguration> configuration, Lazy<IApplicationSettingsService> applicationSettingsService
+        , Lazy<IXpService> xpService)
         : LocalizableServiceBase<PracticeService>(unitOfWorkProvider, httpContextAccessor, localizer, logger), IPracticeService
     {
         private const byte FourChoice = 1;
@@ -174,6 +176,15 @@ namespace GamaEdtech.Application.Service
                 var seconds = PracticeRules.ClampSeconds(requestDto.Seconds);
                 var xp = PracticeRules.AnswerXp(correct, round.Combo, question.Level, IsBoss(question), seconds);
 
+                // Getting right a question you got wrong before (and never right since) earns a little extra: fixing mistakes is
+                // the learning the leaderboard rewards.
+                var answers = uow.GetRepository<PracticeAnswer>().GetManyQueryable(t => t.UserId == requestDto.UserId && t.QuestionId == requestDto.QuestionId);
+                var fixedMistake = correct && await answers.AnyAsync(t => !t.IsCorrect) && !await answers.AnyAsync(t => t.IsCorrect);
+                if (fixedMistake)
+                {
+                    xp += XpRules.FixMistakeBonus;
+                }
+
                 round.Answered++;
                 round.Correct += correct ? 1 : 0;
                 round.Combo = correct ? round.Combo + 1 : 0;
@@ -201,6 +212,7 @@ namespace GamaEdtech.Application.Service
                     ExplanationImage = ImageUrl(question.AnswerFullFile),
                     Xp = xp,
                     Combo = round.Combo,
+                    FixedMistake = fixedMistake,
                 };
 
                 var goalSeconds = player.GoalMinutes * 60;
@@ -249,6 +261,8 @@ namespace GamaEdtech.Application.Service
                     // saved; the one that was is shown. Today's row made meanwhile leaves no answer: the client asks again.
                     return await RepeatAnswerAsync(round.Id, requestDto.QuestionId, requestDto.UserId, now);
                 }
+
+                _ = await xpService.Value.AddAsync(uow, player.UserId, XpSource.Practice, xp + result.BonusXp, now);
 
                 result.TotalXp = player.Xp;
                 result.Level = PracticeRules.LevelOf(player.Xp);
@@ -307,6 +321,7 @@ namespace GamaEdtech.Application.Service
                     }
 
                     _ = await uow.SaveChangesAsync();
+                    _ = await xpService.Value.AddAsync(uow, userId, XpSource.Practice, summary.PerfectBonus, now);
                     summary.NewBadges = PracticeRules.NewBadges(before, Stats(player));
                 }
 
@@ -363,8 +378,9 @@ namespace GamaEdtech.Application.Service
                     .GroupBy(t => t.UserId).Select(t => new { UserId = t.Key, Xp = t.Sum(x => x.Xp) });
                 var top = await week.OrderByDescending(t => t.Xp).ThenBy(t => t.UserId).Take(20).ToListAsync();
                 var topIds = top.Select(t => t.UserId).ToList();
+                // Shown like on the site's leaderboard: the @handle of a public profile, else an alias; never a real name.
                 var names = await uow.GetRepository<ApplicationUser>().GetManyQueryable(t => topIds.Contains(t.Id))
-                    .Select(t => new { t.Id, t.FirstName, t.LastName }).ToDictionaryAsync(t => t.Id);
+                    .Select(t => new { t.Id, t.Handle, t.ProfileVisibility, t.HideFromLeaderboards }).ToDictionaryAsync(t => t.Id);
 
                 var mine = await week.Where(t => t.UserId == userId).Select(t => (int?)t.Xp).FirstOrDefaultAsync();
                 int? myRank = mine is int my ? await week.CountAsync(t => t.Xp > my) + 1 : null;
@@ -380,7 +396,9 @@ namespace GamaEdtech.Application.Service
                             Rank = i + 1,
                             Xp = t.Xp,
                             IsMe = t.UserId == userId,
-                            Name = names.TryGetValue(t.UserId, out var name) ? PracticeRules.DisplayName(name.FirstName, name.LastName) : PracticeRules.DisplayName(null, null),
+                            Name = names.TryGetValue(t.UserId, out var name)
+                                ? XpRules.ShownName(t.UserId, name.Handle, name.ProfileVisibility == ProfileVisibility.Public, name.HideFromLeaderboards, t.UserId == userId)
+                                : XpRules.Alias(t.UserId),
                         })],
                     },
                 };

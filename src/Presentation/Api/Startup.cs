@@ -274,6 +274,10 @@
             // from the second run's own MinDaysBetweenAnyNudge (7 days) check - no double-send risk.
             RecurringJob.AddOrUpdate<INudgeService>("EvaluateAndSendNudges", t => t.EvaluateAndSendNudgesAsync(), "0 1,13 * * *");
 
+            // Early Monday UTC, before the weekly report: closes last week's leaderboard groups (final places, the badge zone,
+            // Top Scorer badges). Only groups not closed yet are touched, so the later runs only catch up after a failure.
+            RecurringJob.AddOrUpdate<ILeaderboardService>("CloseLeaderboardWeeks", t => t.CloseWeeksAsync(), "10 0-5 * * 1");
+
             // Every hour of Monday from 06:00 UTC: each run sends last week's reports up to WeeklyReport:MaxSendsPerRun and the
             // next run carries on (one WeeklyReportLog row per user and week, so nobody gets the same week twice). Does
             // nothing unless WeeklyReport:Enabled is true, which only production sets.
