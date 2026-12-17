@@ -1630,7 +1630,8 @@ namespace GamaEdtech.Application.Service
                 PhoneNumber = user.PhoneNumber,
                 Gender = user.Gender,
                 Roles = roles,
-                Points = user.CurrentBalance,
+                // Points are XP (earned only). CurrentBalance also held bought and spent points and is no longer shown.
+                Points = user.Xp,
                 Enabled = user.Enabled,
                 CityId = user.CityId,
                 CityTitle = titles?.CityTitle,

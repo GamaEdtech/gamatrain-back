@@ -14,12 +14,19 @@ Points used to be a wallet: earned for answers and contributions, bought with a 
   When the plan doesn't cover a charge (no plan, feature not in the plan, allowance used up), it answers `Failed`, with
   `Spent = false`, the `Reason`, the current plan, and the `UpgradeSuggestions` the paywall shows. It writes no
   `Transaction` and never touches the balance. Every paid thing goes through it: downloads and paper files, the exam
-  export, the AI exam analysis, practice themes, and `games/spends`.
+  export, the AI exam analysis, practice themes, and `games/spends`. A charge must name its `ContentType`: one without
+  is refused (`NotValid`) before any quota is touched (since 2026-12-18). Until then it fell to the test-download quota.
+- **Points can't be turned into tokens either.** The website's old points -> $GET withdraw took the points through
+  `games/spends` with no content type; once spends stopped taking points, a subscriber's quota paid for it and their
+  points never dropped, so tokens could be sent again and again. The withdraw is turned off on the website, and the
+  refusal above blocks it here too. XP is never money.
 - **Points can't be bought.** `POST payments` without a subscription (the old top-up) is refused. Buying a plan
   (`subscriptions/plans/{id}/purchase`) is unchanged. A top-up started before the switch can still be confirmed, so
   nobody loses what they paid for.
 - **Wrong answers cost nothing.** The old `IncorrectTestTimeSubmission` / `IncorrectExamSubmission` debits are no longer
   written: a leaderboard that punishes trying teaches students not to try.
+- The dashboard's `user.points` (`GET dashboard`) is the user's XP, like `profiles/progress` (it read `CurrentBalance`
+  until 2026-12-18).
 - `ApplicationUser.CurrentBalance` and the `Transaction` ledger stay, as the history of earned points and for refunds
   of charges made in points before the switch (`RefundPointsAsync`).
 

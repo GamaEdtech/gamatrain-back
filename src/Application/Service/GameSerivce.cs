@@ -143,6 +143,13 @@ namespace GamaEdtech.Application.Service
         {
             try
             {
+                // A charge must say what it pays for. Without a content type it used to fall to the test-download quota, so any
+                // caller (the old points -> $GET token withdraw did) could spend a subscriber's quota and keep its points.
+                if (requestDto.ContentType is null)
+                {
+                    return new(OperationResult.NotValid) { Errors = [new() { Message = "Say what this pays for." }] };
+                }
+
                 // Multimedia was removed with gama-api (2026-12): nothing of it is sold any more. Its mapping stays for refunds of
                 // old charges.
                 if (requestDto.ContentType == ContentType.Multimedia)
