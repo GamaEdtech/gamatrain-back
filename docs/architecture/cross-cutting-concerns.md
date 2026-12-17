@@ -134,6 +134,11 @@ claims to the contrary — see `ANALYZE.md` §2).
   `IDistributedCache` can't do. `ICacheProvider.LockAsync` is a lock across instances (StackExchange.Redis `LockTake`/`LockRelease`:
   `SET NX` with an expiry, released only by its holder through a `WATCH`/`MULTI` transaction instead of a script, so
   it also works where scripting is unavailable); the MCP exam import takes one per draft while it changes the draft's question list.
+  `RedisCache` keeps each entry as a hash. If a key holds another type, `DistributedCacheProvider` deletes it: a read
+  treats it as a miss, and a write deletes it and writes again. So one bad key repairs itself on its next use instead of
+  failing every call. (Since 2026-12-17: on 2026-12-16 the cache server dropped connections during writes, and afterwards
+  its entries held strings. Every cache read then failed with `WRONGTYPE`, including the admin dashboard, the last-seen
+  update and school view counting, until the cache was flushed.) Any other cache server error is still thrown as before.
 - **Cached proxy for gama-api's public reads** (`SearchService` + `SearchController`, since 2026-11-01): gama-api's
   search, the subject directory's paper list and a paper's public data are forwarded anonymously, cached in Redis for
   5 minutes under versioned keys (`Search:v1:...`), and sent with `s-maxage=300` so Cloudflare caches them too. Only
