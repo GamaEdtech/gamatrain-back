@@ -33,7 +33,11 @@
         Task<ResultData<bool>> RejectPostAsync(long postId, string? comment, long userId);
         Task<ResultData<bool>> SetPostFeaturedAsync(long postId, bool isFeatured, long userId);
         Task<ResultData<bool>> IsCreatorOfPostAsync(long postId, long userId);
-        Task IncreasePostViewAsync(long id);
+        /// <summary>
+        /// Counts a person's view of a published post's page and answers the post's view count (null when there's no such
+        /// published post). <paramref name="visitorKey"/> (the visitor's hashed IP) counts once per post an hour; null counts nothing.
+        /// </summary>
+        Task<ResultData<long?>> RecordPostViewAsync(long id, string? visitorKey);
 
         #region Comments
 
