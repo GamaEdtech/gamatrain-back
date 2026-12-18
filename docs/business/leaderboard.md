@@ -70,16 +70,29 @@ starts at 50·n·(n−1) XP (0, 100, 300, 600, 1,000, ...), named Newcomer (1–
 
 ## Who is ranked
 
-`LeaderboardService.Ranked`: enabled users who are not admins, hold no delegated `Permission` claim, and were not taken
-off the boards by an admin (`ExcludedFromLeaderboards`). Staff and content bots earn far more than any student (the
-content bots have tens of thousands of approved contributions) and would hold every top place.
+**Students only** (since 2026-12-18). `LeaderboardService.Ranked`: enabled users with no role other than Student, who hold
+no delegated `Permission` claim and were not taken off the boards by an admin (`ExcludedFromLeaderboards`).
+
+- **Teachers, parents, advisors, finance and admins are not ranked**, also when they hold the Student role too. A teacher's
+  XP comes from approved content, which is no fair race against a student's exam answers, and a playful alias doesn't suit
+  a teacher. Until 2026-12-18 only admins and staff were left out.
+- **An account without any role is ranked.** Most learners never pick a role, so asking for the Student role would empty
+  the boards.
+- Someone not ranked still earns XP, levels and every badge but Top Scorer (it needs a weekly group). They are on no board,
+  join no group and don't count for their school; `leaderboard/me` answers `ranked: false`. Whoever becomes a teacher
+  during the week drops out of the group's list at once.
+- The practice game's own board (`GET practice/leaderboard`) follows the same rule since 2026-12-18; before, it ranked
+  every player, staff included.
+- Content bots earn far more than any student (tens of thousands of approved contributions) and would hold every top
+  place, so an admin flags them:
+
 
 - **`ExcludedFromLeaderboards`** is set by an admin (`PUT admin/leaderboard/accounts/{userId}/excluded`). The account is
   on no board, joins no group, and gives back its seat in this week's group. `GET admin/leaderboard/accounts` lists
   the top earners with their flags, to find the accounts that aren't learners. User management shows the flag too:
   `admin/identities` returns `excludedFromLeaderboards` on each user and filters on it, so the admin panel can show a
-  toggle on the user page and list every excluded account. **Before the release, flag the content
-  bots there**, or they lead the all-time board from day one.
+  toggle on the user page and list every excluded account. Flag a new content account there, unless it is a
+  teacher's: otherwise it leads the all-time board.
 - **`HideFromLeaderboards`** is the user's own choice (`PUT leaderboard/settings`). They still earn, rank and see their
   own place and row; nobody else sees them on the Everyone board; in a group they keep their seat but show as
   "Hidden learner".

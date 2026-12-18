@@ -195,7 +195,7 @@ namespace GamaEdtech.Data.Dto.Leaderboard
 
         public bool Hidden { get; set; }
 
-        /// <summary>Staff and service accounts aren't ranked.</summary>
+        /// <summary>Only students are ranked: false for teachers, parents, staff and excluded accounts.</summary>
         public bool Ranked { get; set; } = true;
     }
 
