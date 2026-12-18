@@ -288,6 +288,21 @@ namespace GamaEdtech.Test.Application
         }
 
         [Fact]
+        public async Task ATeacherWhoPlaysKeepsTheirXpButTakesNoPlace()
+        {
+            var service = Service();
+            var round = (await service.StartRoundAsync(new() { UserId = Ana, SyllabusId = 100 })).Data!;
+            _ = await service.AnswerAsync(new() { UserId = Ana, RoundId = round.RoundId, QuestionId = round.Questions[0].Id, Choice = TrueAnswer(round.Questions[0].Id), Seconds = 5 });
+            _ = context.Set<ApplicationUserRole>().Add(new() { UserId = Ana, Role = new() { Name = nameof(Role.Teacher), NormalizedName = "TEACHER", ConcurrencyStamp = "1" } });
+            _ = await context.SaveChangesAsync();
+
+            var board = (await service.GetLeaderboardAsync(Ana)).Data!;
+            Assert.Empty(board.Entries);
+            Assert.Null(board.MyRank);
+            Assert.True(board.MyXp > 0);
+        }
+
+        [Fact]
         public async Task SomeoneWhoNeverPlayedGetsAnEmptyProfileAndNoRow()
         {
             var profile = (await Service().GetProfileAsync(Ben)).Data!;

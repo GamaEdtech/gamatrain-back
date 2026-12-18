@@ -200,7 +200,8 @@ Non-negotiable build hygiene: `TreatWarningsAsErrors` + full analyzer set is on 
   `IXpService.AddAsync` on the caller's own `IUnitOfWork` (one SQL batch, so it joins the caller's transaction): a new way
   to earn goes through `TransactionService` with an earned `TransactionType` mapped in `XpRules.ForTransaction`, or calls
   `AddAsync` itself. Boards show the `@handle` of a public profile or an alias, never a real name, email, school or id, and
-  rank only `LeaderboardService.Ranked` users: never put staff, bots or a name back on a public board.
+  rank only `LeaderboardService.Ranked` users (students only since 2026-12-18; an account with no role counts as a
+  student): never put teachers, staff, bots or a name back on a public board, and use it for any new board.
 
 - **Posts/comments are moderated by `Status` on the entity, not by `Contribution`.** (Since
   2026-09-21; see `docs/business/exams-and-content.md`, "Posts".) Anything public must filter on

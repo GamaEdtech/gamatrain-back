@@ -46,6 +46,8 @@ The `src/Test` project (`GamaEdtech.Test.csproj`) contains 2 test classes across
   badge tiers, goals and the next badge. `XpService` writes with raw SQL, which the in-memory database can't run:
   `PracticeServiceTests` records its calls with a fake, and the SQL itself was checked on a real SQL Server (see
   `docs/business/leaderboard.md`).
+- `src/Test/Application/LeaderboardRankedTests.cs` (2026-12-18) — who is on the boards: students and accounts with no role;
+  no teacher, parent, staff, disabled or excluded account. In memory.
 - `src/Test/Application/WeeklyReportTests.cs` — the weekly report's rules and email: the last full week and the week of a
   day (UTC), what counts as activity, a reminder at most every 4 weeks and only with something left in the plan, the
   subject, every text from data HTML-encoded, the numbers, links and unsubscribe URL in the email, no money amount in the

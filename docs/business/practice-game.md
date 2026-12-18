@@ -130,7 +130,8 @@ be rewritten instead of deleted. The admin page is `/admin/practice/scenarios` (
 `GET practice/leaderboard`: this week's (Monday 00:00 UTC) top 20 by XP earned, and the caller's rank. Players are
 shown like on the site's leaderboard (since 2026-12-17): the `@handle` of a public profile, else an alias such as
 "Curious Panda 482"; "Hidden learner" for someone who hid themselves. Never a real name, email or id (until 2026-12-17
-it showed the first name and last initial).
+it showed the first name and last initial). Only students are ranked (since 2026-12-18, `LeaderboardService.Ranked`): a
+teacher or staff member who plays gets their `myXp` but no `myRank` and no row.
 
 **The game's XP is also leaderboard XP** (since 2026-12-17). Each answer's XP is booked to the shared leaderboard as it
 is answered (`IXpService.AddAsync`, source Practice), so an unfinished round still counts, and so is the perfect-round

@@ -88,7 +88,7 @@ namespace GamaEdtech.Application.Service
 
         /// <summary>
         /// Seats the user in a group for the week if they have none: the open group of the nearest activity band, else a new
-        /// one. Staff and service accounts never join (they aren't ranked).
+        /// one. Teachers, staff and service accounts never join (they aren't ranked).
         /// </summary>
         private static async Task JoinGroupAsync(IUnitOfWork uow, long userId, DateOnly week, DateTimeOffset now)
         {

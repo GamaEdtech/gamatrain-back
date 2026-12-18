@@ -374,7 +374,10 @@ namespace GamaEdtech.Application.Service
             {
                 var weekStart = PracticeRules.WeekStart(DateOnly.FromDateTime(DateTime.UtcNow));
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
-                var week = uow.GetRepository<PracticeDay>().GetManyQueryable(t => t.Day >= weekStart && t.Xp > 0)
+                // The same people as the site's leaderboard: a teacher or staff member may play, but takes no student's place.
+                var ranked = uow.GetRepository<ApplicationUser>().GetManyQueryable(LeaderboardService.Ranked).Select(t => t.Id);
+                var played = uow.GetRepository<PracticeDay>().GetManyQueryable(t => t.Day >= weekStart && t.Xp > 0);
+                var week = played.Where(t => ranked.Contains(t.UserId))
                     .GroupBy(t => t.UserId).Select(t => new { UserId = t.Key, Xp = t.Sum(x => x.Xp) });
                 var top = await week.OrderByDescending(t => t.Xp).ThenBy(t => t.UserId).Take(20).ToListAsync();
                 var topIds = top.Select(t => t.UserId).ToList();
@@ -382,8 +385,8 @@ namespace GamaEdtech.Application.Service
                 var names = await uow.GetRepository<ApplicationUser>().GetManyQueryable(t => topIds.Contains(t.Id))
                     .Select(t => new { t.Id, t.Handle, t.ProfileVisibility, t.HideFromLeaderboards }).ToDictionaryAsync(t => t.Id);
 
-                var mine = await week.Where(t => t.UserId == userId).Select(t => (int?)t.Xp).FirstOrDefaultAsync();
-                int? myRank = mine is int my ? await week.CountAsync(t => t.Xp > my) + 1 : null;
+                var mine = await played.Where(t => t.UserId == userId).SumAsync(t => (int?)t.Xp);
+                int? myRank = mine is int my and > 0 && await ranked.ContainsAsync(userId) ? await week.CountAsync(t => t.Xp > my) + 1 : null;
                 return new(OperationResult.Succeeded)
                 {
                     Data = new()
