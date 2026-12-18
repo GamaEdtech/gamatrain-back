@@ -60,7 +60,7 @@ namespace GamaEdtech.Application.Service
                 var percent = UserRateLevel.Score(user.AvatarId, user.FirstName, user.LastName, user.CurrentStatusSentence, user.Biography, skills, experienceIds);
                 var (nextLevel, nextAt) = ProfileProgressRules.NextLevel(percent);
 
-                // The all-time place on the leaderboard: by lifetime XP among ranked users (no staff or service accounts).
+                // The all-time place on the leaderboard: by lifetime XP among ranked users (students only).
                 var users = uow.GetRepository<ApplicationUser>().GetManyQueryable(LeaderboardService.Ranked);
                 int? rank = await users.AnyAsync(t => t.Id == userId)
                     ? await users.CountAsync(t => t.Xp > user.Xp) + 1

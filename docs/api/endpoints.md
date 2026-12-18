@@ -324,7 +324,7 @@ Also served: `GET /.well-known/oauth-protected-resource/mcp` (RFC 9728 protected
 | GET | `` | The Everyone board: top 100 and, for a signed-in caller, `me` (rank, percentile, XP to pass the next, 5 neighbours each side when below the top 100). Guests get the global board only and a `public, max-age=60` answer; signed-in callers `private, no-store`. `scopeAvailable: false` when the caller has no school/country/grade for that scope | Anonymous or user | `LeaderboardRequestViewModel` (query: `period` Week/All, `scope` Global/School/Country/Grade, `source` All/Practice; all optional) | `LeaderboardBoardDto` |
 | GET | `group` | The caller's weekly group of up to 30: members (hidden ones as "Hidden learner"), the badge zone size, the caller's rank, XP to pass the next and whether they're in the zone; `joined: false` plus `lastWeek` (final rank, members, zone) before their first XP of the week | User | none | `LeaderboardGroupDto` |
 | GET | `schools` | Schools ranked by this week's average XP per active member (at least 3 active), optionally in one country, and the caller's school | Anonymous or user | query: `countryId` | `LeaderboardSchoolsDto` |
-| GET | `me` | Lifetime XP, level and title, this week's XP, rank and percentile, 8 weeks of history, best week, group summary, `hidden`, `ranked` | User | none | `LeaderboardMeDto` |
+| GET | `me` | Lifetime XP, level and title, this week's XP, rank and percentile, 8 weeks of history, best week, group summary, `hidden`, `ranked` (false for anyone but a student: teachers, parents, staff, excluded accounts; since 2026-12-18) | User | none | `LeaderboardMeDto` |
 | PUT | `settings` | Hide the caller from the boards others see (still ranked, still sees their own place), or show them again | User | `LeaderboardSettingsRequestViewModel` (body): `hidden` | `bool` |
 
 ### BadgesController
@@ -351,7 +351,7 @@ questions never carry their answer.
 | POST | `themes/{code}/purchase` | Buy a premium theme once through `IContentPurchaseService` (the plan's quota only since 2026-12-17); owned costs nothing. A refused charge returns its errors | User | none | `PracticeThemeDto` |
 | PUT | `themes/{code}/equip` | Wear an unlocked theme | User | none | `bool` |
 | PUT | `settings` | Reminder opt-in, daily goal (5/10/15) and time zone; only what is sent changes | User | `PracticeSettingsRequestViewModel` (body): `reminders`, `goalMinutes`, `timeZone` | `PracticeProfileDto` |
-| GET | `leaderboard` | This week's top 20 by practice XP (`@handle` of a public profile, else an alias; never a real name, since 2026-12-17) and the caller's rank. The site's leaderboard (`LeaderboardController`) has this as its Practice filter | User | none | `PracticeLeaderboardDto` |
+| GET | `leaderboard` | This week's top 20 by practice XP (`@handle` of a public profile, else an alias; never a real name, since 2026-12-17) and the caller's rank; students only since 2026-12-18 (`myRank` null for others). The site's leaderboard (`LeaderboardController`) has this as its Practice filter | User | none | `PracticeLeaderboardDto` |
 | GET | `unsubscribe` | The reminder email's stop link; the token is the credential (purpose `PracticeReminderUnsubscribe`), never expires | Anonymous | query: `userId`, `token` | `bool` |
 
 ### PastPapersController

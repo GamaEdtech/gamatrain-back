@@ -274,9 +274,9 @@ rules are the pure `ProfileProgressRules` (tested in `ProfileProgressRulesTests`
   - **Fixed 2026-11-13:** `UserRateLevel.Calculate` added the photo's and both names' weight when they were *missing*
     (an empty profile scored 25%, a full one 75%), and a score of 60-79 returned Intermediate, so nobody was ever
     Advanced. Public profiles and the profile settings show the corrected level from then on.
-- **Points and rank.** Points are `CurrentBalance`, the spendable balance the leaderboard ranks by, so spending points
-  lowers the rank. Rank is 1 + the users with more points, admins excluded (the leaderboard's own population); an admin
-  gets no rank.
+- **Points and rank.** Points are the user's lifetime XP (`ApplicationUser.Xp`, since 2026-12-17). Rank is 1 + the ranked
+  users with more XP; only students are ranked, so a teacher, parent or staff member gets no rank
+  (`docs/business/leaderboard.md`, "Who is ranked").
 - **Practice streak.** From the dates of the user's practice answers (`TestSubmission`, the "test time" questions), in
   UTC days. The current streak runs up to today, or up to yesterday while today has no answer yet, so it isn't shown as
   lost before the day ends. Formal exams aren't counted: they live on gama-api.

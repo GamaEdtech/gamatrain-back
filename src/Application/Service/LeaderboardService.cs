@@ -33,12 +33,13 @@ namespace GamaEdtech.Application.Service
         : LocalizableServiceBase<LeaderboardService>(unitOfWorkProvider, httpContextAccessor, localizer, logger), ILeaderboardService
     {
         /// <summary>
-        /// Who is ranked: enabled users who are neither admins, nor hold a delegated admin permission, nor were taken off the
-        /// boards by an admin (content bots and staff, which would otherwise top every board).
+        /// Who is ranked: students only. That is enabled users with no role but Student (so no teacher, parent, advisor, finance
+        /// or admin) who hold no delegated admin permission and weren't taken off the boards by an admin (content bots). An
+        /// account without any role is ranked: most learners never pick one.
         /// </summary>
         public static readonly Expression<Func<ApplicationUser, bool>> Ranked = t => t.Enabled
             && !t.ExcludedFromLeaderboards
-            && !t.UserRoles!.Any(r => r.Role!.Name == nameof(Role.Admin))
+            && !t.UserRoles!.Any(r => r.Role!.Name != nameof(Role.Student))
             && !t.UserClaims!.Any(c => c.ClaimType == PermissionConstants.PermissionPolicy);
 
         public async Task<ResultData<LeaderboardBoardDto>> GetBoardAsync([NotNull] LeaderboardBoardRequestDto requestDto)

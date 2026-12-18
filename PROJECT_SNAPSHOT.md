@@ -113,8 +113,8 @@ be treated as "someone already fixed this."
   the Everyone board (week/all-time; global/school/country/grade; all/practice) with percentile and neighbours, schools
   by average XP, six badge families of three tiers (`UserBadges`), a "Your place" section in the weekly report, and the
   Monday `CloseLeaderboardWeeks` job. Boards never show a real name (`@handle` of a public profile, else an alias).
-  Staff and accounts an admin flags (`ExcludedFromLeaderboards`, `admin/leaderboard/accounts`) are never ranked; **flag
-  the content bots before the release**, they have tens of thousands of approved contributions. New tables
+  Only students are ranked (since 2026-12-18; an account with no role counts as one), never teachers, parents, staff or
+  accounts an admin flags (`ExcludedFromLeaderboards`, `admin/leaderboard/accounts`: the content bots). New tables
   `LeaderboardWeeks`, `LeaderboardGroups`, `UserBadges`; migration `AddLeaderboard` backfills XP from the ledger. The old
   `identities/leader-board` now follows the same privacy rules. Also: a long gateway refusal no longer breaks the
   payment save (`Payment.Comment` is cut to its 100 characters). See `docs/business/leaderboard.md`.
