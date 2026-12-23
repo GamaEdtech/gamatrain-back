@@ -104,6 +104,7 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
             TrueAnswer = request.TrueAnswer,
             Resource = request.Resource,
             Status = request.Status,
+            ImageSlots = request.ImageSlots,
         };
 
         private async Task<IActionResult<T>> AnswerAsync<T>(Func<Task<ResultData<T>>> call)

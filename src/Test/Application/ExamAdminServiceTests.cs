@@ -154,6 +154,32 @@ namespace GamaEdtech.Test.Application
         }
 
         [Fact]
+        public async Task AnOptionOrQuestionThatIsOnlyAnImageCanBeSaved()
+        {
+            var service = Service();
+
+            // Option A of 77448 is only its separate image (a.png): re-saving it unchanged works (refused until 2026-12-23).
+            var edit = Question();
+            edit.AnswerA = null;
+            Assert.True((await service.UpdateQuestionAsync(77448, edit)).Data);
+
+            // 77450 has no images: an empty option is still refused, unless the form says an image is being uploaded for it.
+            Assert.Equal("answers", (await service.UpdateQuestionAsync(77450, edit)).Errors!.Single().Reference);
+            edit.ImageSlots = ["A"];
+            Assert.True((await service.UpdateQuestionAsync(77450, edit)).Data);
+
+            // The form's list wins over the stored images: an image it is removing no longer counts.
+            edit.ImageSlots = [];
+            Assert.Equal("answers", (await service.UpdateQuestionAsync(77448, edit)).Errors!.Single().Reference);
+
+            // A new question whose text is only an image on its way.
+            var created = Question(text: string.Empty);
+            Assert.Equal("question", (await service.CreateQuestionAsync(56, created)).Errors!.Single().Reference);
+            created.ImageSlots = ["question"];
+            Assert.True((await service.CreateQuestionAsync(56, created)).Data > 0);
+        }
+
+        [Fact]
         public async Task AnAdminsSaveLaysOutTheOptionsCutsTheSourceAndGivesAFreeCode()
         {
             var service = Service();
