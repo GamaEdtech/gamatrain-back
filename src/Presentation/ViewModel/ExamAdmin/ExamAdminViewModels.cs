@@ -92,8 +92,8 @@ namespace GamaEdtech.Presentation.ViewModel.ExamAdmin
         [Required]
         public byte? Type { get; set; }
 
+        /// <summary>May be empty when the question is only an image (see <see cref="ImageSlots"/>); the save checks it.</summary>
         [Display]
-        [Required]
         public string? Question { get; set; }
 
         [Display]
@@ -121,5 +121,11 @@ namespace GamaEdtech.Presentation.ViewModel.ExamAdmin
 
         [Display]
         public byte? Status { get; set; }
+
+        /// <summary>The separate image places (<c>question</c>, <c>a</c>-<c>d</c>) that will hold an image once this save and the
+        /// form's queued uploads are done, so an option (or the question) that is only an image counts as given. Omitted: the
+        /// question's stored images count.</summary>
+        [Display]
+        public IReadOnlyList<string>? ImageSlots { get; set; }
     }
 }

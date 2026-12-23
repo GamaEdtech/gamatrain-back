@@ -278,5 +278,9 @@ namespace GamaEdtech.Data.Dto.ExamAdmin
         public string? Resource { get; set; }
 
         public byte? Status { get; set; }
+
+        /// <summary>The separate image places (<c>question</c>, <c>a</c>-<c>d</c>) that hold an image once this save and the form's
+        /// queued image uploads are done; null to go by the question's stored images.</summary>
+        public IReadOnlyList<string>? ImageSlots { get; set; }
     }
 }
