@@ -591,8 +591,8 @@ Accepts `from` and `to` as inclusive UTC dates (`YYYY-MM-DD`), up to 366 days. O
 |---|---|---|---|---|
 | GET | `` | Questions, latest change first; each item carries its `level` (difficulty, since 2026-12-09) | query: `status`, `boardId`, `subjectId`, `topicId`, `type`, `level` (1 easy, 2 medium, 3 hard), `ownerUserId`, `text`, `page`, `pageSize` (max 100) | `ExamQuestionAdminListDto` |
 | GET | `{id:long}` | One question for the edit form | route | `ExamQuestionAdminDto` |
-| POST | `` | Add a question owned by the caller; answers its id | `ExamQuestionRequestViewModel` | `long` |
-| PUT | `{id:long}` | Edit it | `ExamQuestionRequestViewModel` | `bool` |
+| POST | `` | Add a question owned by the caller; answers its id. `imageSlots` (2026-12-23): the image places (`question`, `a`-`d`) the form will upload right after, so a text or option that is only an image counts as given | `ExamQuestionRequestViewModel` | `long` |
+| PUT | `{id:long}` | Edit it; `imageSlots` as for POST (omitted: its stored images count) | `ExamQuestionRequestViewModel` | `bool` |
 | PUT | `{id:long}/status` | Set its status (0 waiting, 1 confirmed, 2 rejected) | `ExamStatusRequestViewModel` | `bool` |
 | PUT | `{id:long}/images/{slot}` | Set one of its separate images (2026-11-24; `slot`: `question`, `a`-`d`, `answerFull`; JPG/PNG/GIF/WebP up to 5 MB, metadata removed); answers its link | multipart form field `file` | `string` |
 | DELETE | `{id:long}/images/{slot}` | Take that image off it (the stored file stays) | route | `bool` |

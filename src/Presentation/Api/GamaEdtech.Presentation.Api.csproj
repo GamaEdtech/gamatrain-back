@@ -24,6 +24,8 @@
     <PackageReference Include="AspNetCore.HealthChecks.SqlServer" />
     <PackageReference Include="AspNetCore.HealthChecks.System" />
     <PackageReference Include="AspNetCore.HealthChecks.UI" />
+    <!-- Pins YamlDotNet (from HealthChecks.UI through KubernetesClient) above GHSA-r5w3-c3gf-w53h (< 18.1.2). -->
+    <PackageReference Include="YamlDotNet" />
     <PackageReference Include="AspNetCore.HealthChecks.UI.Client" />
     <PackageReference Include="AspNetCore.HealthChecks.UI.Core" />
     <PackageReference Include="AspNetCore.HealthChecks.UI.Data" />

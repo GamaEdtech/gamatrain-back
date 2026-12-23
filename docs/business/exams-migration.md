@@ -206,7 +206,11 @@ Admin / Exams and Admin / ExamQuestions), manage the exams and the question bank
   status is sent, a new id above gama-api's and a 6-character code), edit, set its status (0 waiting, 1 confirmed,
   2 rejected), delete one no exam uses. gama-api's rules: the text, a known type (four-choice, descriptive, two-choice,
   true/false, blank, short answer) and the subject are required; a choice question needs every option and the correct one
-  among them; the types must exist. The HTML is sanitized; new images go into the HTML through `EditorImages`.
+  among them; the types must exist. The text and each option may be only an image (since 2026-12-23): it counts when its
+  HTML has text or an `<img>`, or its own image place holds an image. The edit form sends `imageSlots`, the places
+  (`question`, `a`-`d`) that hold an image once its queued uploads are done (it uploads them after the save); without it the
+  question's stored images count. Before, only the HTML counted, so a question whose options were images alone (as the exam
+  import saves picture options) could not be saved at all, not even to fix its text. The HTML is sanitized; new images go into the HTML through `EditorImages`.
   Each text also has its own image file, gama-api's way (`QuestionFile`, `FileA`-`FileD`, `AnswerFullFile`): the edit form
   shows them and, since 2026-11-24, sets or removes each one (`PUT`/`DELETE {id}/images/{slot}`), stored in the `ExamImage`
   container like the copied ones. The file is checked by its bytes and re-encoded (metadata removed) as for editor images; a

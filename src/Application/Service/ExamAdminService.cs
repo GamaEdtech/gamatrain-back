@@ -368,7 +368,7 @@ namespace GamaEdtech.Application.Service
             try
             {
                 var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
-                if (await CheckQuestionAsync(uow, requestDto) is { } invalid)
+                if (await CheckQuestionAsync(uow, requestDto, null) is { } invalid)
                 {
                     return new(OperationResult.NotValid) { Errors = invalid.Errors };
                 }
@@ -407,7 +407,7 @@ namespace GamaEdtech.Application.Service
                     return NotFound<bool>();
                 }
 
-                if (await CheckQuestionAsync(uow, requestDto) is { } invalid)
+                if (await CheckQuestionAsync(uow, requestDto, question) is { } invalid)
                 {
                     return new(OperationResult.NotValid) { Errors = invalid.Errors };
                 }
@@ -602,10 +602,27 @@ namespace GamaEdtech.Application.Service
         }
 
         /// <summary>gama-api's required parts of a question: the text, a known type and its subject; a choice question needs its
-        /// options and a correct answer among them; the types must exist.</summary>
-        private static async Task<ResultData<bool>?> CheckQuestionAsync(IUnitOfWork uow, ExamQuestionEditDto edit)
+        /// options and a correct answer among them; the types must exist. The text and each option may be only an image: one in
+        /// the HTML, or in its separate image place (<paramref name="stored"/>'s file, or <see cref="ExamQuestionEditDto.ImageSlots"/>
+        /// when the form sends the places that hold an image after this save). Until 2026-12-23 only the HTML counted, so a
+        /// question whose options were images alone could not be saved.</summary>
+        private static async Task<ResultData<bool>?> CheckQuestionAsync(IUnitOfWork uow, ExamQuestionEditDto edit, ExamQuestion? stored)
         {
-            if (string.IsNullOrWhiteSpace(TextOf(edit.Question)) && !(edit.Question ?? string.Empty).Contains("<img", StringComparison.OrdinalIgnoreCase))
+            bool HasImage(string slot) => edit.ImageSlots is { } slots
+                ? slots.Contains(slot, StringComparer.OrdinalIgnoreCase)
+                : !string.IsNullOrEmpty(slot switch
+                {
+                    "question" => stored?.QuestionFile,
+                    "a" => stored?.FileA,
+                    "b" => stored?.FileB,
+                    "c" => stored?.FileC,
+                    "d" => stored?.FileD,
+                    _ => null,
+                });
+            bool Filled(string? html, string slot) =>
+                !string.IsNullOrWhiteSpace(TextOf(html)) || (html ?? string.Empty).Contains("<img", StringComparison.OrdinalIgnoreCase) || HasImage(slot);
+
+            if (!Filled(edit.Question, "question"))
             {
                 return Invalid<bool>("question", "The question is required.");
             }
@@ -629,8 +646,8 @@ namespace GamaEdtech.Application.Service
             var options = type switch { 1 => 4, 4 => 2, _ => 0 };
             if (options > 0)
             {
-                string?[] given = [edit.AnswerA, edit.AnswerB, edit.AnswerC, edit.AnswerD];
-                if (given.Take(options).Any(t => string.IsNullOrWhiteSpace(TextOf(t)) && !(t ?? string.Empty).Contains("<img", StringComparison.OrdinalIgnoreCase))
+                (string? Html, string Slot)[] given = [(edit.AnswerA, "a"), (edit.AnswerB, "b"), (edit.AnswerC, "c"), (edit.AnswerD, "d")];
+                if (given.Take(options).Any(t => !Filled(t.Html, t.Slot))
                     || edit.TrueAnswer is not byte answer || answer < 1 || answer > options)
                 {
                     return Invalid<bool>("answers", "Every option and the correct one are required.");
