@@ -125,12 +125,22 @@ namespace GamaEdtech.Application.Service
         }
 
         /// <summary>What AI marking of a sheet cost: answers charged to the AiMarking quota (a failed answer is refunded and no
-        /// longer counts), and answers the AI cache marked free.</summary>
-        internal static (int Used, int Free) AiTotals(Sheet sheet)
+        /// longer counts), the gems they took, and answers the AI cache marked free.</summary>
+        internal static (int Used, int Free, int Gems) AiTotals(Sheet sheet)
         {
             var ai = sheet.Written.Values.Where(t => t.By == Ai).ToList();
-            return (ai.Count(t => t.AiCharge is not null), ai.Count(t => t.AiCharge is null && t.Awarded is not null));
+            var charged = ai.Where(t => t.AiCharge is not null).ToList();
+            return (charged.Count, ai.Count(t => t.AiCharge is null && t.Awarded is not null), charged.Sum(t => t.AiGems ?? 1));
         }
+
+        /// <summary>A question the AI can mark: written, answered online, with mark points from the mark scheme.</summary>
+        internal static bool AiMarkable(ExamQuestion question) =>
+            !question.NotMarkedOnline && IsWritten(question.Type) && Points(question.MarkPoints).Count > 0;
+
+        /// <summary>An answer the AI can mark: one the student wrote (not one the exact match already marked) to an
+        /// <see cref="AiMarkable(ExamQuestion)"/> question.</summary>
+        internal static bool AiMarkable(ExamQuestion question, WrittenAnswer written) =>
+            written.By == Self && !string.IsNullOrEmpty(written.Text) && AiMarkable(question);
 
         /// <summary>Reads a stored sheet: the JSON sheet, or gama-api's "question:choice" pairs as choices only.</summary>
         internal static Sheet ReadSheet(string? stored)
@@ -357,6 +367,11 @@ namespace GamaEdtech.Application.Service
             /// <summary>The subscription whose AI marking quota paid for this answer (so a retried job never charges it again and a
             /// failed one refunds it); null when nothing was charged (a cached mark).</summary>
             public long? AiCharge { get; set; }
+
+            /// <summary>The gems that charge took (the price per answer when it was charged), refunded in full on a failure;
+            /// null on a charge from before gem prices, which took 1.</summary>
+            [JsonPropertyName("aiGems")]
+            public int? AiGems { get; set; }
         }
 
         internal enum MarkOutcome

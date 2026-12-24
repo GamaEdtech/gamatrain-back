@@ -1418,7 +1418,8 @@ answers within 1 mark of the examiner's) and with the frontend.
 - **What it marks**: a written answer the student wrote (not one the exact match already marked) to a question answered online
   that has mark points. The import guide only fills mark points from the official mark scheme, so a question without them stays
   self-marked.
-- **When**: right after the submit (`POST exams/{id}/end` asks for it; for a free user it is refused and nothing changes), or
+- **When**: right after the submit (`POST exams/{id}/end` asks for it unless the submit box's switch was turned off,
+  `aiMarking: false`; for a free user it is refused and nothing changes), or
   later with `POST exams/{id}/result/ai-mark` ("Mark this exam with AI", for a student who subscribes after the exam). Once per
   result (`Sheet.AiRequestedAt`; a second call answers `alreadyRequested` and charges nothing), within 30 days of the submit, only
   the result's own student. The answers show as `marking` until the background job (`IJobScheduler`) is done; the student's own
@@ -1427,10 +1428,17 @@ answers within 1 mark of the examiner's) and with the frontend.
   worked answer, and the student's answer as data. The AI returns only which mark points were met and a short feedback in the
   question's language; the marks are worked out from those points in code (unknown ids ignored, capped at the question's marks),
   so the AI never sets a number. A reply that doesn't read sends that answer back to self-marking.
-- **Charge**: one unit of the `AiMarking` plan feature per answer the AI marks, taken through `ConsumeQuotaAsync` before the call
-  (the charge is saved on the answer, `AiCharge`, so a rerun never charges twice); no points fallback. No quota left: that answer
-  stays self-marked. A failed answer is refunded through `RefundQuotaAsync`. A plan gets AI marking only when an admin adds the
-  feature with a limit (the migration adds the `Features` row only).
+- **Charge, in gems**: `AiMarkingGemsPerAnswer` gems (admin setting in `ApplicationSettings`, default
+  `DefaultAiMarkingGemsPerAnswer` = 5; 0 makes it free) of the `AiMarking` plan feature per answer the AI marks, taken through
+  `ConsumeQuotaAsync` before the call (the charge is saved on the answer, `AiCharge` and `AiGems`, so a rerun never charges twice
+  and a refund gives back exactly what was taken, even after the price changes); no points fallback. Not enough gems left for an
+  answer: that answer stays self-marked. A failed answer is refunded through `RefundQuotaAsync`. A plan gets AI marking only when an
+  admin adds the feature with a limit (the migration adds the `Features` row only); added to the plan's existing pooled group, it
+  spends the same gems as downloads. Why 5 (2026-12-24): the accuracy test measured about 553 tokens, roughly $0.002-0.003, per
+  answer; 5 gems is about $0.045 of plan value at ALPHA's rate, and an average paper download is about 35 gems.
+- **Shown before it is spent**: the submit box has a "Mark my written answers with AI" switch (on by default) with the price
+  (`aiMarking.questions` from the start call, answered ones x `gemsPerAnswer`) and the gems left; the result page's "Mark with AI"
+  button shows `markable` x `gemsPerAnswer`, and after marking the result shows `gems` spent and `free` answers.
 - **Answer cache** (`ExamAnswerMarkCaches`): every AI mark is kept by question, a hash of the question as marked (text, worked
   answer, mark points, marks: an edit makes a new key, so old marks are never reused) and a hash of the normalised answer (case,
   spaces, HTML set aside). An entry is trusted once two separate AI markings gave the same points (`Confirmations` >= 2); a

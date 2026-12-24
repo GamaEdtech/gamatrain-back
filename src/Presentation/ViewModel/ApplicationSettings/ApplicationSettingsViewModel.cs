@@ -213,6 +213,11 @@ namespace GamaEdtech.Presentation.ViewModel.ApplicationSettings
         [System.ComponentModel.DataAnnotations.Range(0, 1_000_000)]
         public long? ExamAnalysisPoints { get; set; }
 
+        /// <summary>Gems one written answer costs to AI-mark, from the plan's AiMarking quota. Optional: omitted keeps the stored value.</summary>
+        [Display]
+        [System.ComponentModel.DataAnnotations.Range(0, 10_000)]
+        public int? AiMarkingGemsPerAnswer { get; set; }
+
         /// <summary>Points for an exam review with a comment. Optional: omitted keeps the stored value.</summary>
         [Display]
         [System.ComponentModel.DataAnnotations.Range(0, 1_000_000)]

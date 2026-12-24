@@ -48,6 +48,11 @@ namespace GamaEdtech.Data.Dto.ApplicationSettings
         // null when never set means DefaultExamAnalysisPoints.
         public long? ExamAnalysisPoints { get; set; }
 
+        // Gems (plan quota units) one written answer costs to AI-mark (2026-12-24); null when never set means
+        // DefaultAiMarkingGemsPerAnswer. See docs/business/exams-and-content.md, "AI marking".
+        public int? AiMarkingGemsPerAnswer { get; set; }
+        public const int DefaultAiMarkingGemsPerAnswer = 5;
+
         // Points for an exam review with a comment (ExamReviewService); null when never set means DefaultExamReviewContributionPoints.
         public long? ExamReviewContributionPoints { get; set; }
         public const long DefaultExamReviewContributionPoints = 2;

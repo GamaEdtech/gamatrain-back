@@ -11,6 +11,7 @@ namespace GamaEdtech.Application.Service
     using GamaEdtech.Common.DataAccess.UnitOfWork;
     using GamaEdtech.Common.Security;
     using GamaEdtech.Common.Service;
+    using GamaEdtech.Data.Dto.ApplicationSettings;
     using GamaEdtech.Data.Dto.Exam;
     using GamaEdtech.Data.Dto.Provider.Ai;
     using GamaEdtech.Domain.Entity;
@@ -28,7 +29,7 @@ namespace GamaEdtech.Application.Service
     public sealed class ExamAiMarkingService(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IHttpContextAccessor> httpContextAccessor,
         Lazy<IStringLocalizer<ExamAiMarkingService>> localizer, Lazy<ILogger<ExamAiMarkingService>> logger,
         Lazy<IAiService> aiService, Lazy<ISubscriptionQuotaService> subscriptionQuotaService, Lazy<IJobScheduler> jobScheduler,
-        Lazy<IConfiguration> configuration)
+        Lazy<IConfiguration> configuration, Lazy<IApplicationSettingsService> applicationSettingsService)
         : LocalizableServiceBase<ExamAiMarkingService>(unitOfWorkProvider, httpContextAccessor, localizer, logger), IExamAiMarkingService
     {
         /// <summary>How long after the submit a result can still be sent for AI marking.</summary>
@@ -48,9 +49,10 @@ namespace GamaEdtech.Application.Service
         {
             try
             {
+                var price = await PriceAsync();
                 if (!Enabled || userId == 0)
                 {
-                    return new(OperationResult.Succeeded) { Data = new() { Enabled = Enabled } };
+                    return new(OperationResult.Succeeded) { Data = new() { Enabled = Enabled, GemsPerAnswer = price } };
                 }
 
                 var subscription = await subscriptionQuotaService.Value.GetCurrentSubscriptionAsync(userId);
@@ -58,9 +60,26 @@ namespace GamaEdtech.Application.Service
                 return new(OperationResult.Succeeded)
                 {
                     Data = group is null
-                        ? new() { Enabled = true }
-                        : new() { Enabled = true, Available = group.Remaining is null or > 0, Left = group.Remaining },
+                        ? new() { Enabled = true, GemsPerAnswer = price }
+                        : new() { Enabled = true, Available = group.Remaining is not { } left || left >= Math.Max(price, 1), Left = group.Remaining, GemsPerAnswer = price },
                 };
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message }] };
+            }
+        }
+
+        public async Task<ResultData<IReadOnlyList<long>>> GetMarkableQuestionIdsAsync(long examId)
+        {
+            try
+            {
+                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+                var questionIds = await uow.GetRepository<Exam>().GetManyQueryable(t => t.Id == examId).Select(t => t.QuestionIds).FirstOrDefaultAsync();
+                List<long> ids = [.. ContentFields.QuestionIdsOf(questionIds)];
+                var questions = await uow.GetRepository<ExamQuestion>().GetManyQueryable(t => ids.Contains(t.Id)).ToListAsync();
+                return new(OperationResult.Succeeded) { Data = [.. questions.Where(ExamMarking.AiMarkable).Select(t => t.Id).Order()] };
             }
             catch (Exception exc)
             {
@@ -111,7 +130,7 @@ namespace GamaEdtech.Application.Service
                 List<long> ids = [.. sheet.Written.Keys];
                 var questions = await uow.GetRepository<ExamQuestion>().GetManyQueryable(t => ids.Contains(t.Id)).ToDictionaryAsync(t => t.Id);
                 List<ExamMarking.WrittenAnswer> markable = [.. sheet.Written
-                    .Where(t => questions.TryGetValue(t.Key, out var question) && Markable(question, t.Value))
+                    .Where(t => questions.TryGetValue(t.Key, out var question) && ExamMarking.AiMarkable(question, t.Value))
                     .Select(t => t.Value)];
                 if (markable.Count == 0)
                 {
@@ -123,7 +142,7 @@ namespace GamaEdtech.Application.Service
                 {
                     // Not an error to show as such: the page opens the plans that have AI marking (the offer) and, after the
                     // checkout, asks again for this same result.
-                    var reason = status?.Left is 0 ? "noQuota" : "noSubscription";
+                    var reason = status?.Left is not null ? "noQuota" : "noSubscription";
                     var offer = await subscriptionQuotaService.Value.GetRefusalAsync(userId, FeatureCodes.AiMarking);
                     return new(OperationResult.Failed)
                     {
@@ -190,13 +209,14 @@ namespace GamaEdtech.Application.Service
             List<long> ids = [.. pending.Select(t => t.Key)];
             var questions = await uow.GetRepository<ExamQuestion>().GetManyQueryable(t => ids.Contains(t.Id)).ToDictionaryAsync(t => t.Id);
             var cached = await uow.GetRepository<ExamAnswerMarkCache>().GetManyQueryable(t => ids.Contains(t.QuestionId), tracking: true).ToListAsync();
+            var price = await PriceAsync();
 
             // A trusted cached mark is free; anything else is charged before the AI call (and the charge saved, so a retried job
             // never charges it twice). No quota left: back to self-marking.
             List<Item> toAi = [];
             foreach (var (questionId, written) in pending)
             {
-                if (!questions.TryGetValue(questionId, out var question) || !HasPoints(question))
+                if (!questions.TryGetValue(questionId, out var question) || !ExamMarking.AiMarkable(question))
                 {
                     BackToSelf(written);
                     continue;
@@ -210,13 +230,14 @@ namespace GamaEdtech.Application.Service
                     continue;
                 }
 
-                if (written.AiCharge is null)
+                // A price of 0 (an admin made it free) marks without charging anything.
+                if (written.AiCharge is null && price > 0)
                 {
                     var charge = await subscriptionQuotaService.Value.ConsumeQuotaAsync(new()
                     {
                         UserId = userId,
                         FeatureCode = FeatureCodes.AiMarking,
-                        Amount = 1,
+                        Amount = price,
                         IdentifierId = questionId,
                     });
                     if (charge.Data is not { Consumed: true, CurrentSubscriptionId: long subscriptionId })
@@ -226,6 +247,7 @@ namespace GamaEdtech.Application.Service
                     }
 
                     written.AiCharge = subscriptionId;
+                    written.AiGems = price;
                 }
 
                 toAi.Add(item);
@@ -393,7 +415,7 @@ namespace GamaEdtech.Application.Service
                 UserId = userId,
                 UserSubscriptionId = subscriptionId,
                 FeatureCode = FeatureCodes.AiMarking,
-                Amount = 1,
+                Amount = written.AiGems ?? 1,
                 IdentifierId = questionId,
             });
             if (refund.OperationResult is not OperationResult.Succeeded)
@@ -402,6 +424,14 @@ namespace GamaEdtech.Application.Service
             }
 
             written.AiCharge = null;
+            written.AiGems = null;
+        }
+
+        /// <summary>Gems one answer costs: the admin setting, or its default when never set.</summary>
+        private async Task<int> PriceAsync()
+        {
+            var settings = await applicationSettingsService.Value.GetApplicationSettingsAsync();
+            return Math.Max(settings.Data?.AiMarkingGemsPerAnswer ?? ApplicationSettingsDto.DefaultAiMarkingGemsPerAnswer, 0);
         }
 
         /// <summary>Keeps the AI's marks for the next identical answers: a new entry, one more confirmation when the AI gave the same
@@ -464,14 +494,6 @@ namespace GamaEdtech.Application.Service
                 Logger.Value.LogWarning(exc, "AI marks could not be cached");
             }
         }
-
-        /// <summary>An answer the AI can mark: a written answer the student wrote (not one the exact match already marked), of a
-        /// question answered online with mark points from the mark scheme.</summary>
-        private static bool Markable(ExamQuestion question, ExamMarking.WrittenAnswer written) =>
-            written.By == ExamMarking.Self && !string.IsNullOrEmpty(written.Text) && HasPoints(question);
-
-        private static bool HasPoints(ExamQuestion question) =>
-            !question.NotMarkedOnline && ExamMarking.IsWritten(question.Type) && ExamMarking.Points(question.MarkPoints).Count > 0;
 
         /// <summary>What the question was when marked: its text, worked answer and mark points. An edit to any of them changes it.</summary>
         internal static string QuestionHash(ExamQuestion question) =>
