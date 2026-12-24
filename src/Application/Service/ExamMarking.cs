@@ -124,6 +124,14 @@ namespace GamaEdtech.Application.Service
             return Math.Min(points.Where(t => chosen.Contains(t.Id)).Sum(t => t.Marks), max);
         }
 
+        /// <summary>What AI marking of a sheet cost: answers charged to the AiMarking quota (a failed answer is refunded and no
+        /// longer counts), and answers the AI cache marked free.</summary>
+        internal static (int Used, int Free) AiTotals(Sheet sheet)
+        {
+            var ai = sheet.Written.Values.Where(t => t.By == Ai).ToList();
+            return (ai.Count(t => t.AiCharge is not null), ai.Count(t => t.AiCharge is null && t.Awarded is not null));
+        }
+
         /// <summary>Reads a stored sheet: the JSON sheet, or gama-api's "question:choice" pairs as choices only.</summary>
         internal static Sheet ReadSheet(string? stored)
         {

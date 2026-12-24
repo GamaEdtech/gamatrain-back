@@ -107,5 +107,21 @@ namespace GamaEdtech.Test.Application
             Assert.Null(question.MarkPoints);
             Assert.False(question.NotMarkedOnline);
         }
+
+        [Fact]
+        public void AiTotalsCountChargedAndCachedAnswersOnly()
+        {
+            var sheet = ExamMarking.ReadSheet(null);
+            sheet.Written[1] = new() { Text = "a", By = ExamMarking.Ai, Awarded = 2, AiCharge = 900 };
+            sheet.Written[2] = new() { Text = "b", By = ExamMarking.Ai, AiCharge = 900 };
+            sheet.Written[3] = new() { Text = "c", By = ExamMarking.Ai, Awarded = 1 };
+            sheet.Written[4] = new() { Text = "d", By = ExamMarking.Ai };
+            sheet.Written[5] = new() { Text = "e", By = ExamMarking.Self, Awarded = 1 };
+
+            var (used, free) = ExamMarking.AiTotals(sheet);
+
+            Assert.Equal(2, used);
+            Assert.Equal(1, free);
+        }
     }
 }

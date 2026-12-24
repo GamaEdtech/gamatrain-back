@@ -292,12 +292,15 @@ namespace GamaEdtech.Application.Service
                     var stats = ExamMarking.UsesMarks(inOrder) ? MarkStats(items, marks) : AnswerStats(items, exam.ScoreType ?? 1);
                     answerStats = stats;
                     result = new JsonArray([.. items.Select(t => (JsonNode)t)]);
-                    // AI marking of this attempt: whether it was asked for, and how many answers the AI is still marking (the page
-                    // polls while pending > 0).
+                    // AI marking of this attempt: whether it was asked for, how many answers the AI is still marking (the page
+                    // polls while pending > 0), and what it cost: AiMarking units used and answers marked free from the cache.
+                    var (aiUsed, aiFree) = ExamMarking.AiTotals(given);
                     aiMarking = new JsonObject
                     {
                         ["requested"] = given.AiRequestedAt is not null,
                         ["pending"] = marks.Count(t => t.Outcome == ExamMarking.MarkOutcome.Marking),
+                        ["used"] = aiUsed,
+                        ["free"] = aiFree,
                     };
                     if (attempt.ResultScore is null)
                     {
