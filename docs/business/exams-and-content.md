@@ -1396,8 +1396,18 @@ marks), within the question's marks; mark points are required when the question 
 is capped at the question's marks). Can be sent again to change the marks. Answers with the result page.
 
 The 195 existing written-only exams (no submitted sheet on production at the change) now go through this path too.
-Still to do: the export's answer space, printed marks and mark points (own change), the frontend inputs and self-marking, and
-the exam batch importing written papers.
+**Exports** (Word, Pdf, PowerPoint; the exam data now carries `marks`, `markPoints` and `notMarkedOnline` per question):
+
+- A paper with at least one written question prints its marks: "Total marks: N" above the questions and `[n]` at the right
+  of every question (an unset mark counts as 1). A choice-only paper prints no marks and is unchanged.
+- Answer space under each written question, kept with it on one page where it fits: a descriptive question gets ruled lines,
+  two per mark and at least three; a short answer or blank one dotted line; a question done on paper
+  (`notMarkedOnline`, e.g. a graph) a blank box of two lines per mark, at least four. Choice questions get none.
+  The rule lives in `ExamWordDocumentBuilder.AnswerSpace`; the Pdf uses the same line height.
+- Full Answers (and PowerPoint's FULL ANSWER slides) add a "Mark scheme" list under the worked answer, one line per mark
+  point with its marks.
+
+Still to do: the frontend inputs and self-marking, and the exam batch importing written papers.
 
 ## Exam participation (admin, 2026-11-18)
 

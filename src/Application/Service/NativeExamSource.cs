@@ -475,6 +475,9 @@ namespace GamaEdtech.Application.Service
                             QuestionType = ExamQuestionText.TypeTitle(t.Type),
                             AnswerViewType = Invariant(t.AnswerViewType),
                             TestImageAnswers = !string.IsNullOrEmpty(t.FileA),
+                            Marks = t.Marks,
+                            MarkPoints = [.. ExamMarking.Points(t.MarkPoints).Select(p => new Data.Dto.ExamImport.ExamMarkPointDto { Text = p.Text, Marks = p.Marks })],
+                            NotMarkedOnline = t.NotMarkedOnline,
                         })],
                     },
                 };
