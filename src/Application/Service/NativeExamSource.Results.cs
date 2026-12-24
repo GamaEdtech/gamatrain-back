@@ -277,6 +277,7 @@ namespace GamaEdtech.Application.Service
                 var active = examOwner || exam.EndDate is not { } end || end <= DateTimeOffset.UtcNow;
                 JsonNode answerStats = No();
                 JsonNode result = No();
+                JsonNode aiMarking = No();
                 if (active)
                 {
                     List<long> ids = [.. ContentFields.QuestionIdsOf(exam.QuestionIds)];
@@ -291,6 +292,21 @@ namespace GamaEdtech.Application.Service
                     var stats = ExamMarking.UsesMarks(inOrder) ? MarkStats(items, marks) : AnswerStats(items, exam.ScoreType ?? 1);
                     answerStats = stats;
                     result = new JsonArray([.. items.Select(t => (JsonNode)t)]);
+                    // AI marking of this attempt: whether it was asked for, how many answers the AI is still marking (the page
+                    // polls while pending > 0), and what it cost: AiMarking units used and answers marked free from the cache.
+                    // markable: answers a "Mark with AI" click would send now (0 once requested), for its price on the button.
+                    var (aiUsed, aiFree, aiGems) = ExamMarking.AiTotals(given);
+                    aiMarking = new JsonObject
+                    {
+                        ["requested"] = given.AiRequestedAt is not null,
+                        ["pending"] = marks.Count(t => t.Outcome == ExamMarking.MarkOutcome.Marking),
+                        ["used"] = aiUsed,
+                        ["free"] = aiFree,
+                        ["gems"] = aiGems,
+                        ["markable"] = given.AiRequestedAt is not null
+                            ? 0
+                            : given.Written.Count(t => questions.TryGetValue(t.Key, out var question) && ExamMarking.AiMarkable(question, t.Value)),
+                    };
                     if (attempt.ResultScore is null)
                     {
                         attempt.ResultScore = PastPaperOutput.Number((decimal)stats["total"]!["percent"]!);
@@ -342,6 +358,7 @@ namespace GamaEdtech.Application.Service
                         ["rank"] = false,
                         ["answerStats"] = answerStats,
                         ["result"] = result,
+                        ["aiMarking"] = aiMarking,
                         ["insightService"] = true,
                     },
                 };
@@ -662,6 +679,7 @@ namespace GamaEdtech.Application.Service
                 var available = list.Sum(t => t.Max);
                 var auto = list.Where(t => t.By == ExamMarking.Auto).Sum(t => t.Awarded ?? 0);
                 var self = list.Where(t => t.By == ExamMarking.Self).Sum(t => t.Awarded ?? 0);
+                var ai = list.Where(t => t.By == ExamMarking.Ai).Sum(t => t.Awarded ?? 0);
                 int Count(ExamMarking.MarkOutcome outcome) => list.Count(t => t.Outcome == outcome);
                 JsonObject data = [];
                 if (title is not null)
@@ -676,9 +694,11 @@ namespace GamaEdtech.Application.Service
                 data["toMark"] = Count(ExamMarking.MarkOutcome.ToMark);
                 data["selfMarked"] = Count(ExamMarking.MarkOutcome.SelfMarked);
                 data["notMarked"] = Count(ExamMarking.MarkOutcome.NotMarked);
+                data["aiMarked"] = Count(ExamMarking.MarkOutcome.AiMarked);
+                data["marking"] = Count(ExamMarking.MarkOutcome.Marking);
                 data["percent"] = ExamMarking.Percent(auto, available);
-                data["marks"] = new JsonObject { ["available"] = available, ["auto"] = auto, ["self"] = self, ["earned"] = auto + self };
-                data["markedPercent"] = ExamMarking.Percent(auto + self, available);
+                data["marks"] = new JsonObject { ["available"] = available, ["auto"] = auto, ["ai"] = ai, ["self"] = self, ["earned"] = auto + ai + self };
+                data["markedPercent"] = ExamMarking.Percent(auto + ai + self, available);
                 return data;
             }
 
@@ -884,6 +904,7 @@ namespace GamaEdtech.Application.Service
                 data["user_text"] = written?.Text;
                 data["mark_points"] = new JsonArray([.. ExamMarking.Points(question.MarkPoints).Select(t => (JsonNode)new JsonObject { ["id"] = t.Id, ["text"] = t.Text, ["marks"] = t.Marks })]);
                 data["points_met"] = new JsonArray([.. (written?.PointsMet ?? []).Select(t => (JsonNode)t)]);
+                data["feedback"] = written?.By == ExamMarking.Ai ? written.Feedback : null;
             }
 
             return data;

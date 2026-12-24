@@ -15,6 +15,10 @@ namespace GamaEdtech.Domain.Enumeration
         public const string ExamDownload = nameof(ExamDownload);
         public const string ExamAnalysis = nameof(ExamAnalysis);
 
+        /// <summary>AI marking of written exam answers, one unit per answer the AI marks (a mark reused from the answer cache costs
+        /// none). See docs/business/exams-and-content.md, "AI marking".</summary>
+        public const string AiMarking = nameof(AiMarking);
+
         /// <summary>Premium themes of the practice game, bought once each. A plan may give a quota of them; without one the
         /// theme is paid with points. See docs/business/practice-game.md.</summary>
         public const string PracticeTheme = nameof(PracticeTheme);
