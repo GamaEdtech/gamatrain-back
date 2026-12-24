@@ -1438,7 +1438,7 @@ hand: `TextDirection` decides from the text.
     text (a formula, a unit) keeps its marks at the end of the line.
 - A left-to-right paper's Word and PowerPoint files are unchanged by this; its Pdf only uses the direction-neutral CSS names.
 
-Still to do: the exam batch making exams from right-to-left papers (it skips them today).
+Since 2026-12-24 the import guide and the exam batch take right-to-left papers too.
 
 ## Exam participation (admin, 2026-11-18)
 
@@ -1663,8 +1663,9 @@ topics (`topic`); when there are any, every question needs one of them. The defa
 "subject component session year Online Exam", the session's months in short (Feb Mar, May Jun, Oct Nov, since 2026-11-11 too), e.g. "Biology 5090-11 Oct Nov 2025 Online Exam" (the subject's own code in brackets, as in gama-api's "Physics (5054)", is dropped when there is a component; the paper
 instead of the component when there is none; before that, "Biology 5090/11 — October/November 2025"); the guide tells the
 AI to leave `title` out unless the user asks for another. Right-to-left papers (Urdu, Arabic, Persian, Hebrew and the
-like, decided from the title and subject) are refused by the guide before a draft is made, because an online exam can't
-show right-to-left text yet. `find_past_papers` finds the matching past paper (`tests`) so the exam can
+like) were refused by the guide until 2026-12-24; since then they are imported like any other, the text copied in its own
+script (the direction is worked out from it). The guide also says how to fill `marks`, `markPoints` (the mark scheme's own
+points, left out when there is no mark scheme) and `notMarkedOnline` (draw/plot questions). `find_past_papers` finds the matching past paper (`tests`) so the exam can
 be linked to it (`paperID`, which gama-api applies when the draft is created), 15 a page (`page`), and since
 2026-10-10 optionally of one paper type (`paperId`): a paper's classification is gama-api's `test_type` (a
 board's list), a separate list from the exam's `exam_type` with the same titles (Paper 1..6), so the paper type
