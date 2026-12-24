@@ -254,12 +254,14 @@ button and the edit/delete actions the user was granted.
   presentation; the endpoints themselves are the security check.
 - Prefer a new role only if many users need the same fixed set and should be managed as a group.
 
-A separate `SystemClaim` flags enum (`src/Domain/Enumeration/SystemClaim.cs:11-27`)
+A separate `SystemClaim` flags enum (`src/Domain/Enumeration/SystemClaim.cs`)
 grants individual users **auto-approval** rights for their own
 contributions — `AutoConfirmSchoolContribution`, `AutoConfirmSchoolImage`,
 `AutoConfirmSchoolComment`, `AutoConfirmPost`, `AutoConfirmRemoveSchoolImage`,
 `AutoConfirmPostComment` — bypassing the normal admin-review step described
 in `docs/business/schools-directory.md` and `docs/business/exams-and-content.md`.
+`FreeExamExport` (2026-12-24) lets a user export exams free, as admins do (see "Paid export" in
+`docs/business/exams-and-content.md`).
 
 ## Profile progress (`identities/profiles/progress`, 2026-11-13)
 
