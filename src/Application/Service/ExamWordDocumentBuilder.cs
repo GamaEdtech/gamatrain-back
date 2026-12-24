@@ -1126,12 +1126,62 @@ namespace GamaEdtech.Application.Service
             // A written question's answer space goes after its unsplittable block, as rows of their own: a long answer's
             // lines can then go on over the next page, while the question text and figure stay together.
             var (lines, style) = AnswerSpace(test);
-            AppendWrappedRowGroup(table, questionTable, includeTrailingBlankRow: index < totalCount - 1, [.. Enumerable.Range(0, lines).Select(_ => BuildAnswerLineRow(style))]);
+            if (test.IsRtl)
+            {
+                MakeRightToLeft(questionTable);
+            }
+
+            AppendWrappedRowGroup(table, questionTable, includeTrailingBlankRow: index < totalCount - 1, [.. Enumerable.Range(0, lines).Select(_ => BuildAnswerLineRow(style, test.IsRtl))]);
+        }
+
+        /// <summary>
+        /// Mirrors a right-to-left question's own table (Arabic, Persian, Urdu): its columns run right to left (the number on
+        /// the right, option 1 rightmost), its paragraphs are right-to-left ones (where Word reads "left" alignment as the
+        /// start, so the text sits on the right and the marks on the left), and runs in a right-to-left script are marked so,
+        /// with their size and bold set for Word's complex-script text too (Arabic letters otherwise show at the default size).
+        /// </summary>
+        internal static void MakeRightToLeft(Ooxml.Table table)
+        {
+            foreach (var each in table.Descendants<Ooxml.Table>().Prepend(table))
+            {
+                var properties = each.GetFirstChild<Ooxml.TableProperties>() ?? each.PrependChild(new Ooxml.TableProperties());
+                properties.BiDiVisual = new Ooxml.BiDiVisual();
+            }
+
+            foreach (var paragraph in table.Descendants<Ooxml.Paragraph>())
+            {
+                var properties = paragraph.ParagraphProperties ?? paragraph.PrependChild(new Ooxml.ParagraphProperties());
+                properties.BiDi = new Ooxml.BiDi();
+            }
+
+            foreach (var run in table.Descendants<Ooxml.Run>())
+            {
+                var properties = run.RunProperties ?? run.PrependChild(new Ooxml.RunProperties());
+                if (TextDirection.HasRtl(run.InnerText))
+                {
+                    properties.RightToLeftText = new Ooxml.RightToLeftText();
+                }
+
+                if (properties.FontSize?.Val?.Value is string size)
+                {
+                    properties.FontSizeComplexScript = new Ooxml.FontSizeComplexScript { Val = size };
+                }
+
+                if (properties.Bold is not null)
+                {
+                    properties.BoldComplexScript = new Ooxml.BoldComplexScript();
+                }
+
+                if (properties.Italic is not null)
+                {
+                    properties.ItalicComplexScript = new Ooxml.ItalicComplexScript();
+                }
+            }
         }
 
         /// <summary>One answer line under a written question: the number column left empty, then a full-width cell of
         /// <see cref="AnswerLineHeightDxa"/> with a ruled or dotted bottom border (none for a drawing's blank space).</summary>
-        private static Ooxml.TableRow BuildAnswerLineRow(AnswerLineStyle style)
+        private static Ooxml.TableRow BuildAnswerLineRow(AnswerLineStyle style, bool rightToLeft = false)
         {
             var row = new Ooxml.TableRow();
             var rowProperties = new Ooxml.TableRowProperties();
@@ -1157,6 +1207,15 @@ namespace GamaEdtech.Application.Service
             _ = cell.AppendChild(cellProperties);
             _ = cell.AppendChild(BuildCollapsedParagraph());
             _ = row.AppendChild(cell);
+
+            // A right-to-left question's lines keep the empty number column on its side, the right.
+            if (rightToLeft)
+            {
+                var number = row.Elements<Ooxml.TableCell>().First();
+                number.Remove();
+                _ = row.AppendChild(number);
+            }
+
             return row;
         }
 
@@ -1927,9 +1986,13 @@ namespace GamaEdtech.Application.Service
 
             StringBuilder html = new(test.AnswerHtml ?? string.Empty);
             _ = html.Append("<p><b>Mark scheme</b></p>");
+
+            // In a right-to-left question a point ending in Latin text (a formula, a unit) would pull its "[n]" in beside that
+            // text; a right-to-left mark keeps the marks at the line's end, on the left.
+            var keepMarksAtEnd = test.IsRtl ? "\u200F" : string.Empty;
             foreach (var point in test.MarkPoints)
             {
-                _ = html.Append(CultureInfo.InvariantCulture, $"<p>\u2022 {UnwrapParagraph(point.Text)} <b>[{point.Marks}]</b></p>");
+                _ = html.Append(CultureInfo.InvariantCulture, $"<p>\u2022 {UnwrapParagraph(point.Text)}{keepMarksAtEnd} <b>[{point.Marks}]</b></p>");
             }
 
             return html.ToString();
@@ -1972,6 +2035,11 @@ namespace GamaEdtech.Application.Service
                 if (!string.IsNullOrEmpty(test.AnswerFile))
                 {
                     _ = answerTable.AppendChild(await BuildDescriptiveImageRowAsync(test.AnswerFile, mainPart, httpClient, maxHeightPx: null));
+                }
+
+                if (test.IsRtl)
+                {
+                    MakeRightToLeft(answerTable);
                 }
 
                 AppendWrappedRowGroup(answersTable, answerTable, includeTrailingBlankRow: i < answers.Count - 1);

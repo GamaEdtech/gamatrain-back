@@ -1409,6 +1409,37 @@ The 195 existing written-only exams (no submitted sheet on production at the cha
 
 Still to do: the frontend inputs and self-marking, and the exam batch importing written papers.
 
+## Right-to-left questions (2026-12-24)
+
+Questions in Arabic, Persian or Urdu (also Hebrew) run right to left on the exam pages and in the exports. Nothing is set by
+hand: `TextDirection` decides from the text.
+
+- **The rule.** A question is `rtl` when most letters of its question text are in a right-to-left script; formulas (the editor's
+  `math-tex` spans, TeX between `\( \)`, `\[ \]` or `$ $`) and tags don't count. A question without letters (an image only)
+  goes by its options and worked answer. An English question with one Persian word stays `ltr`.
+- **Saved.** Every save (`ExamQuestionWrites.Apply`: admin editor, exam builder, MCP import) writes `ExamQuestions.Direction`.
+  Before this change it was always `"ltr"`.
+- **Read.** The exam start, result and question data (`direction`) and the export data use `TextDirection.Of(question)`: a
+  stored `rtl` stands, otherwise the text decides. So the rows saved before the change, all `ltr`, need no backfill.
+- **Exports.** Only a right-to-left question is mirrored; the paper's own labels (Name, Answer Key, Full Answers...) stay in
+  English and left to right, and a paper can mix both.
+  - Word: the question's tables get `bidiVisual` (number on the right, option 1 rightmost), its paragraphs `bidi` (Word then
+    reads "left" alignment as the start, so the text sits right and the marks left) and its right-to-left runs `rtl` with their
+    complex-script size and bold (`ExamWordDocumentBuilder.MakeRightToLeft`). Its answer lines keep the empty number column on
+    the right. Same for its Full Answers block.
+  - Pdf: the question's block, its answer lines and its full answer get `dir="rtl"`; the CSS uses `text-align:end` and
+    `margin-inline-start`, which mean the same as before in left-to-right text. The printing servers have no Arabic-script
+    font, so the Pdf brings its own: Noto Naskh Arabic, regular and bold (SIL Open Font License, embedded in the service
+    assembly, `Application/Service/Fonts/`), added as `@font-face` only when the paper has right-to-left text (also the header
+    template, for an Arabic-script title). It covers Arabic, Persian and Urdu letters (Urdu in Naskh style, not Nastaliq).
+  - PowerPoint: the shapes the question's content drew move to their mirror position across the slide (number badge right,
+    option 1 rightmost) and its paragraphs become right-to-left, right-aligned unless centered. Header and footer stay.
+  - A mark-scheme line of a right-to-left question ends with a right-to-left mark before its `[n]`, so a point ending in Latin
+    text (a formula, a unit) keeps its marks at the end of the line.
+- A left-to-right paper's Word and PowerPoint files are unchanged by this; its Pdf only uses the direction-neutral CSS names.
+
+Still to do: the exam batch making exams from right-to-left papers (it skips them today).
+
 ## Exam participation (admin, 2026-11-18)
 
 `GET admin/exam-participations` (`ExamAdminService.GetParticipationsAsync`) lists exam attempts (`ExamAttempts`), newest

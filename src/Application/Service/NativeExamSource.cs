@@ -478,6 +478,7 @@ namespace GamaEdtech.Application.Service
                             Marks = t.Marks,
                             MarkPoints = [.. ExamMarking.Points(t.MarkPoints).Select(p => new Data.Dto.ExamImport.ExamMarkPointDto { Text = p.Text, Marks = p.Marks })],
                             NotMarkedOnline = t.NotMarkedOnline,
+                            Direction = TextDirection.Of(t),
                         })],
                     },
                 };
@@ -671,7 +672,7 @@ namespace GamaEdtech.Application.Service
                 ["base"] = Invariant(place.Grade ?? 0),
                 ["course"] = Invariant(0),
                 ["lesson"] = Invariant(place.Subject ?? 0),
-                ["direction"] = question.Direction,
+                ["direction"] = TextDirection.Of(question),
                 ["topic"] = Invariant(topic),
                 ["level"] = Invariant(question.Level ?? 0),
                 ["type"] = ExamQuestionText.TypeTitle(question.Type),

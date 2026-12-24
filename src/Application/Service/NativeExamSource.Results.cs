@@ -850,7 +850,7 @@ namespace GamaEdtech.Application.Service
                 ["c_file"] = ImageUrl(question.FileC) ?? string.Empty,
                 ["d_file"] = ImageUrl(question.FileD) ?? string.Empty,
                 ["answer_view_type"] = Invariant(question.AnswerViewType),
-                ["direction"] = question.Direction,
+                ["direction"] = TextDirection.Of(question),
                 ["testImgAnswers"] = !string.IsNullOrEmpty(question.FileA),
                 ["marks"] = ExamMarking.MarksOf(question),
                 // auto (a choice), self (written: the student types it; a short answer equal to the worked answer is marked by

@@ -105,6 +105,11 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **Right-to-left questions (2026-12-24).** Questions in Arabic, Persian or Urdu get `Direction = rtl`, worked out from their
+  text on every save and on read (older rows all said `ltr`). The Word, Pdf and PowerPoint exports mirror such a question (number
+  on the right, options from the right); the Pdf embeds Noto Naskh Arabic because the printing servers have no Arabic-script
+  font. English papers' exports are unchanged. See `docs/business/exams-and-content.md`, "Right-to-left questions".
+
 - **Written questions in online exams, phase 1 (2026-12-24).** Descriptive, short-answer and fill-in-the-blank questions can
   be answered online: a short answer equal to its worked answer is marked by code, other written answers are marked by the
   student against the mark points (`POST exams/{id}/result/self-mark`), and drawing questions (`NotMarkedOnline`) aren't

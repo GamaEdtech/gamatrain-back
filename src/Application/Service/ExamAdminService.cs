@@ -383,7 +383,6 @@ namespace GamaEdtech.Application.Service
                     CoreOwnerId = coreId ?? 0,
                     OwnerUserId = userId,
                     Code = await ExamQuestionWrites.NewCodeAsync(uow.GetRepository<ExamQuestion>().GetManyQueryable(t => true).Select(t => t.Code)),
-                    Direction = "ltr",
                     Status = requestDto.Status ?? 0,
                     CreationDate = now,
                     LastModifyDate = now,

@@ -295,7 +295,6 @@ namespace GamaEdtech.Application.Service
                         CoreOwnerId = coreId ?? 0,
                         OwnerUserId = requestDto.UserId,
                         Code = await ExamQuestionWrites.NewCodeAsync(uow.GetRepository<ExamQuestion>().GetManyQueryable(t => true).Select(t => t.Code)),
-                        Direction = "ltr",
 
                         // Waiting: an admin confirming the exam publishes it (docs/business/exams-migration.md).
                         Status = 0,
