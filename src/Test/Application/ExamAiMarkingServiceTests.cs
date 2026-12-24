@@ -39,6 +39,7 @@ namespace GamaEdtech.Test.Application
         private const long Explain = 77462;
         private const long Blank = 77464;
         private const long Subscription = 900;
+        private const long PlanWithAiMarking = 12;
 
         private readonly ServiceProvider serviceProvider;
         private readonly TestApplicationDBContext context;
@@ -92,6 +93,8 @@ namespace GamaEdtech.Test.Application
 
             Assert.Equal("noSubscription", result.Errors!.Single().Reference);
             Assert.Equal(ExamMarking.Self, (await SheetAsync()).Written[Explain].By);
+            Assert.Equal(QuotaFailureReason.NoActiveSubscription, result.Data!.Offer!.Reason);
+            Assert.Equal(PlanWithAiMarking, result.Data.Offer.UpgradeSuggestions!.Single().Id);
         }
 
         [Fact]
@@ -99,7 +102,12 @@ namespace GamaEdtech.Test.Application
         {
             quotaLeft = 0;
 
-            Assert.Equal("noQuota", (await Service().RequestAsync(Student, Attempt)).Errors!.Single().Reference);
+            var result = await Service().RequestAsync(Student, Attempt);
+
+            Assert.Equal("noQuota", result.Errors!.Single().Reference);
+            Assert.Equal(QuotaFailureReason.QuotaExhausted, result.Data!.Offer!.Reason);
+            Assert.Equal(Subscription, result.Data.Offer.CurrentSubscriptionId);
+            Assert.DoesNotContain("consume", quotaCalls);
         }
 
         [Fact]
@@ -278,6 +286,15 @@ namespace GamaEdtech.Test.Application
                         Data = quotaLeft is 0 ? new() { Consumed = false } : new() { Consumed = true, CurrentSubscriptionId = Subscription },
                     });
                 },
+                ["GetRefusalAsync"] = _ => Task.FromResult(new ResultData<ConsumeQuotaResponseDto>(OperationResult.Succeeded)
+                {
+                    Data = new()
+                    {
+                        Reason = subscribed ? QuotaFailureReason.QuotaExhausted : QuotaFailureReason.NoActiveSubscription,
+                        CurrentSubscriptionId = subscribed ? Subscription : null,
+                        UpgradeSuggestions = [new() { Id = PlanWithAiMarking }],
+                    },
+                }),
                 ["RefundQuotaAsync"] = _ =>
                 {
                     quotaCalls.Add("refund");

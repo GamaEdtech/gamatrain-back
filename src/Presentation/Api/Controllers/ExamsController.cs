@@ -432,7 +432,9 @@ namespace GamaEdtech.Presentation.Api.Controllers
         /// (one AiMarking unit per answer the AI marks; marks reused from earlier identical answers are free). Once per result,
         /// within 30 days of the submit; a second call charges nothing (<c>alreadyRequested</c>). The result then shows those
         /// answers as marking until the AI is done (<c>aiMarking.pending</c>). Refusals, as the error's reference: disabled,
-        /// noResult, accessDenied, tooLate, nothingToMark, noSubscription, noQuota.</summary>
+        /// noResult, accessDenied, tooLate, nothingToMark, noSubscription, noQuota; the last two also carry the plans that have
+        /// AI marking (<c>reason</c>, current plan, <c>upgradeSuggestions</c>, as a refused download does), for the page to
+        /// open the plans and ask again for this result after the checkout.</summary>
         [HttpPost("{id:long}/result/ai-mark"), Produces(typeof(ApiResponse<ExamAiMarkResponseViewModel>))]
         public async Task<IActionResult<ExamAiMarkResponseViewModel>> AiMark([FromRoute] long id)
         {
@@ -441,7 +443,17 @@ namespace GamaEdtech.Presentation.Api.Controllers
                 var result = await examAiMarkingService.Value.RequestAsync(User.UserId(), id);
                 return Ok<ExamAiMarkResponseViewModel>(new(result.Errors)
                 {
-                    Data = result.Data is null ? null : new() { Queued = result.Data.Queued, AlreadyRequested = result.Data.AlreadyRequested },
+                    Data = result.Data is null ? null : new()
+                    {
+                        Queued = result.Data.Queued,
+                        AlreadyRequested = result.Data.AlreadyRequested,
+                        Reason = result.Data.Offer?.Reason,
+                        CurrentSubscriptionId = result.Data.Offer?.CurrentSubscriptionId,
+                        CurrentPlanId = result.Data.Offer?.CurrentPlanId,
+                        CurrentPlanTitle = result.Data.Offer?.CurrentPlanTitle,
+                        UpgradeSuggestions = UpgradeSuggestionMapper.Map(result.Data.Offer?.UpgradeSuggestions),
+                        AvailableBillingIntervals = result.Data.Offer?.AvailableBillingIntervals,
+                    },
                 });
             }
             catch (Exception exc)

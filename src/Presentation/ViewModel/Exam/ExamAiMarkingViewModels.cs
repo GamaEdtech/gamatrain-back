@@ -1,5 +1,11 @@
 namespace GamaEdtech.Presentation.ViewModel.Exam
 {
+    using System.Text.Json.Serialization;
+
+    using GamaEdtech.Common.Converter;
+    using GamaEdtech.Domain.Enumeration;
+    using GamaEdtech.Presentation.ViewModel.Game;
+
     /// <summary><c>GET exams/ai-marking</c>: whether the caller's written answers can be AI-marked.</summary>
     public sealed class ExamAiMarkingStatusViewModel
     {
@@ -21,5 +27,21 @@ namespace GamaEdtech.Presentation.ViewModel.Exam
 
         /// <summary>The result was already sent once; nothing was charged again.</summary>
         public bool AlreadyRequested { get; set; }
+
+        /// <summary>On a noSubscription or noQuota refusal, why (the same reasons as a refused download); null otherwise.</summary>
+        [JsonConverter(typeof(EnumerationConverter<QuotaFailureReason, byte>))]
+        public QuotaFailureReason? Reason { get; set; }
+
+        /// <summary>The caller's active subscription, if any: with one, an upgrade is a plan switch, not a new purchase.</summary>
+        public long? CurrentSubscriptionId { get; set; }
+
+        public long? CurrentPlanId { get; set; }
+
+        public string? CurrentPlanTitle { get; set; }
+
+        /// <summary>The plans that have AI marking, with their prices (as on a refused download).</summary>
+        public IEnumerable<UpgradeSuggestionViewModel>? UpgradeSuggestions { get; set; }
+
+        public IEnumerable<string>? AvailableBillingIntervals { get; set; }
     }
 }

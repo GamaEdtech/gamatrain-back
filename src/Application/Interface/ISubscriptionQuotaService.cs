@@ -34,6 +34,11 @@ namespace GamaEdtech.Application.Interface
         /// <summary>Attempts to consume quota for a feature; a non-consumed result is not an error, see <see cref="ConsumeQuotaResponseDto"/>.</summary>
         Task<ResultData<ConsumeQuotaResponseDto>> ConsumeQuotaAsync([NotNull] ConsumeQuotaRequestDto requestDto);
 
+        /// <summary>What <see cref="ConsumeQuotaAsync"/> would answer if it refused <paramref name="featureCode"/> for this user
+        /// (reason, current plan, upgrade suggestions), without charging anything: for a caller that already knows the user can't
+        /// use the feature and wants to offer the plans that have it (AI marking).</summary>
+        Task<ResultData<ConsumeQuotaResponseDto>> GetRefusalAsync(long userId, [NotNull] string featureCode);
+
         /// <summary>
         /// Reverses a previously-successful <see cref="ConsumeQuotaAsync"/> consumption on the request's
         /// subscription bucket for its feature - for a caller that charged quota for something it then failed to
