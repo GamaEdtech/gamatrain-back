@@ -198,6 +198,12 @@ LibreOffice; it was replaced by one ordinary row that grows to fit.
 `keepNext` is still set on the wrapper row's paragraphs, so Word additionally
 keeps a question with its own separator line below it.
 
+Only the options a question has are printed (`GetOptionModels` drops a slot with neither text nor picture, since
+2026-12-24): a two-choice or true/false question prints A and B, side by side (`TextHorizontal` narrows to `Text2x2` when
+there are fewer than four) or stacked when long; before that all three exports drew empty 3 and 4 badges for them.
+No paper with three options has been seen (checked 2026-12-24), so the import still takes 4 or 2; the exports would
+print three without an empty fourth.
+
 Every question's options are normalized onto one of four
 `ExamWordDocumentBuilder.QuestionLayoutType` values (`TextHorizontal`,
 `Text2x2`, `TextVertical`, `ImageOptions`), each with its own

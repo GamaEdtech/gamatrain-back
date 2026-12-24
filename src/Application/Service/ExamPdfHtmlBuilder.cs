@@ -339,10 +339,18 @@ namespace GamaEdtech.Application.Service
                     {
                         _ = html.Append("<tr><td class=\"num\"></td>")
                             .Append(BuildOptionBadgeCell(options[i].Number))
-                            .Append(await BuildOptionContentCellAsync(imageOptions ? null : options[i].Html, options[i].File, 7, imageMaxWidthPx, imageMaxHeightPx))
-                            .Append(BuildOptionBadgeCell(options[i + 1].Number))
-                            .Append(await BuildOptionContentCellAsync(imageOptions ? null : options[i + 1].Html, options[i + 1].File, 7, imageMaxWidthPx, imageMaxHeightPx))
-                            .Append("</tr>");
+                            .Append(await BuildOptionContentCellAsync(imageOptions ? null : options[i].Html, options[i].File, 7, imageMaxWidthPx, imageMaxHeightPx));
+                        if (i + 1 < options.Length)
+                        {
+                            var second = options[i + 1];
+                            _ = html.Append(BuildOptionBadgeCell(second.Number))
+                                .Append(await BuildOptionContentCellAsync(imageOptions ? null : second.Html, second.File, 7, imageMaxWidthPx, imageMaxHeightPx));
+                        }
+                        else
+                        {
+                            _ = html.Append("<td colspan=\"8\"></td>");
+                        }
+                        _ = html.Append("</tr>");
                     }
 
                     break;
