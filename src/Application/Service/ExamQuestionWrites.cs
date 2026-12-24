@@ -54,6 +54,9 @@ namespace GamaEdtech.Application.Service
                 question.NotMarkedOnline = marking.NotMarkedOnline && ExamMarking.IsWritten(content.Type);
             }
 
+            // Right to left when most of the question's letters are (Arabic, Persian, Urdu), on every save like the layout.
+            question.Direction = TextDirection.Of(question.Question, [.. options, question.AnswerFull]);
+
             // The options' layout, worked out from the question on every save as gama-api does.
             question.AnswerViewType = ExamQuestionLayout.For(content.Type, content.ImageOptions, options);
         }
