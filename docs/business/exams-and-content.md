@@ -1343,6 +1343,62 @@ care most: between "Send answers" and the result (`ExamReviewService.GetPromptAs
   rated on the step is already reviewed. See `docs/business/notifications.md`, "Exam review reminder".
 - **Measured** by the frontend's `exam_review_step` events (`shown`, `rated`, `commented`, `skipped`) in GA4.
 
+## Written questions (2026-12-24)
+
+Online exams take written questions next to multiple choice: descriptive (2), fill in the blank (16) and short answer (32)
+are all **written questions** and share one path (no new type). Until 2026-12-24 taking an exam was choice-only: a written
+question had no input, counted as unanswered, and an exam containing one ("enhanced") stored the raw answers and scored 0 for
+a teacher who had no way to mark it. The rules live in `ExamMarking` (`src/Application/Service/ExamMarking.cs`). This is
+phase 1 of the design: no AI and no quota. AI marking for subscribers comes later, as its own plan feature `AiMarking`
+(per answer, not the per-exam `ExamAnalysis` quota).
+
+**Question data.** `ExamQuestions.Marks` (the printed marks; null counts as 1), `MarkPoints` (a written question's mark points
+from the mark scheme, JSON `[{"id","text","marks"}]`, text in HTML and sanitized like the question) and `NotMarkedOnline` (a
+written question answered by drawing or plotting: left out of the score, shown with its answer). The MCP import
+(`save_questions`: `marks`, `markPoints`, `notMarkedOnline`) and the admin question editor write them through
+`ExamQuestionWrites`; **a save that sends none of the three keeps the question's own**, so the exam builder and an admin form
+that doesn't show them never clear them. Mark points and `notMarkedOnline` are refused (import) or dropped (save) on choice
+questions.
+
+**How each question is marked** (`marked_by` on start and result):
+
+| Question | Marked by | In the stored score, XP and leaderboard |
+|---|---|---|
+| Choice (four-choice, two-choice, true/false) | `auto`: code, as before | Yes |
+| Short answer, fill in the blank | `auto` when the answer equals the worked answer (`AnswerFull`) after case, spaces, HTML, TeX `$` and a matching or missing unit are set aside (also its last line when labelled "Answer:"); otherwise `self` | Exact match: yes. Self: no |
+| Descriptive | `self`: the student ticks the mark points met (or gives the marks when there are none) | No |
+| `NotMarkedOnline` | `none` | Left out |
+
+**Choice-only exams are unchanged**: their sheet stays gama-api's `"question:choice,..."` and their score stays gama-api's
+rule (3 per right answer, minus 1 per wrong with negative marking, over the question count), byte for byte. An exam with a
+written question, a `NotMarkedOnline` one or one worth more than 1 mark (`ExamMarking.UsesMarks`) keeps a JSON sheet in
+`ExamAnswerSheets.Answers` (`{"v":2,"choices":{...},"written":{"id":{"text","by","awarded","points"}}}`, the column is
+`nvarchar(max)` since this change) and is scored by marks: **marks earned by code ÷ marks available** (a wrong choice with
+negative marking loses a third of its marks). That code-marked percent is `ExamAttempt.ResultScore`, `answerStats.total.percent`
+and what XP and "beat your best" read; `answerStats.total.true` counts only what code marked right. **Self marks never reach
+any of them**: they are added on the result only (`marks.self`, `markedPercent`), because a student can give themselves full
+marks.
+
+**Submit** (`POST exams/{id}/end`): each answer is the choice (a number, or `{"choice": n}`) or the written text (`{"text":
+...}` or the value itself; a short answer `5` may come as a number). A written answer is trimmed and cut at 2,000 characters
+and stored as typed (the frontend prints it escaped, so it isn't HTML-sanitized). Answer counts (`AnswersStat`) are only kept
+for choice questions.
+
+**Result** (`GET exams/{id}/result`): per question `marks`, `marked_by`, `awarded` (null while waiting for the student),
+`outcome` (`right`, `wrong`, `noAnswer`, `toMark`, `selfMarked`, `notMarked`) and, for written ones, `user_text`,
+`mark_points` and `points_met`. For an exam marked by marks `answerStats.total` (and each lesson) adds `toMark`,
+`selfMarked`, `notMarked`, `marks` (`available`, `auto`, `self`, `earned`) and `markedPercent`; a choice-only exam's
+`answerStats` is unchanged.
+
+**Self-marking** (`POST exams/{id}/result/self-mark`, `id` = the result): only the result's student (the exam's owner sees
+the result but can't mark it), only answers waiting for or already given the student's marks (an exact-match answer keeps its
+marks), within the question's marks; mark points are required when the question has them (unknown ids don't count, the total
+is capped at the question's marks). Can be sent again to change the marks. Answers with the result page.
+
+The 195 existing written-only exams (no submitted sheet on production at the change) now go through this path too.
+Still to do: the export's answer space, printed marks and mark points (own change), the frontend inputs and self-marking, and
+the exam batch importing written papers.
+
 ## Exam participation (admin, 2026-11-18)
 
 `GET admin/exam-participations` (`ExamAdminService.GetParticipationsAsync`) lists exam attempts (`ExamAttempts`), newest

@@ -49,5 +49,15 @@ namespace GamaEdtech.Data.Dto.ExamImport
         public IReadOnlyList<string> OptionFiles { get; set; } = [];
 
         public string? AnswerFile { get; set; }
+
+        /// <summary>The printed marks. With <see cref="MarkPoints"/> and <see cref="NotMarkedOnline"/>: when none of the three is
+        /// given, a change keeps the question's own.</summary>
+        public int? Marks { get; set; }
+
+        /// <summary>A written question's mark points (HTML), from the mark scheme.</summary>
+        public IReadOnlyList<ExamMarkPointDto>? MarkPoints { get; set; }
+
+        /// <summary>A written question answered by drawing or plotting: not marked online.</summary>
+        public bool NotMarkedOnline { get; set; }
     }
 }

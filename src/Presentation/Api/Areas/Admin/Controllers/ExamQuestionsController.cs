@@ -105,6 +105,9 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
             Resource = request.Resource,
             Status = request.Status,
             ImageSlots = request.ImageSlots,
+            Marks = request.Marks,
+            MarkPoints = request.MarkPoints?.Select(t => new Data.Dto.ExamImport.ExamMarkPointDto { Text = t.Text ?? string.Empty, Marks = t.Marks }).ToList(),
+            NotMarkedOnline = request.NotMarkedOnline,
         };
 
         private async Task<IActionResult<T>> AnswerAsync<T>(Func<Task<ResultData<T>>> call)

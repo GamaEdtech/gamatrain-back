@@ -305,7 +305,10 @@ namespace GamaEdtech.Application.Service
 
                 ExamQuestionWrites.Apply(question, new(requestDto.BoardId, requestDto.GradeId, requestDto.SubjectId,
                     requestDto.TopicId is > 0 ? [requestDto.TopicId.Value] : [], requestDto.Level, type, requestDto.QuestionHtml, requestDto.OptionsHtml,
-                    requestDto.CorrectOption, requestDto.AnswerHtml, requestDto.Resource, requestDto.ImageOptions));
+                    requestDto.CorrectOption, requestDto.AnswerHtml, requestDto.Resource, requestDto.ImageOptions,
+                    requestDto.Marks is not null || requestDto.MarkPoints is not null || requestDto.NotMarkedOnline
+                        ? new(requestDto.Marks, requestDto.MarkPoints?.Select(t => (t.Text, t.Marks)).ToList(), requestDto.NotMarkedOnline)
+                        : null));
 
                 // An image left out keeps the question's image.
                 question.QuestionFile = requestDto.QuestionFile ?? question.QuestionFile;
