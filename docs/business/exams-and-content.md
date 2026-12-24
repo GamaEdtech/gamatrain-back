@@ -1409,6 +1409,42 @@ The 195 existing written-only exams (no submitted sheet on production at the cha
 
 Still to do: the frontend inputs and self-marking, and the exam batch importing written papers.
 
+### AI marking (2026-12-24, off until `AiMarking:Enabled`)
+
+A subscriber's written answers are marked by the AI against the question's mark points (`ExamAiMarkingService`). Built switched
+off: `AiMarking:Enabled` is false in the tracked settings, and it is turned on only after the accuracy test (90% or more of real
+answers within 1 mark of the examiner's) and with the frontend.
+
+- **What it marks**: a written answer the student wrote (not one the exact match already marked) to a question answered online
+  that has mark points. The import guide only fills mark points from the official mark scheme, so a question without them stays
+  self-marked.
+- **When**: right after the submit (`POST exams/{id}/end` asks for it; for a free user it is refused and nothing changes), or
+  later with `POST exams/{id}/result/ai-mark` ("Mark this exam with AI", for a student who subscribes after the exam). Once per
+  result (`Sheet.AiRequestedAt`; a second call answers `alreadyRequested` and charges nothing), within 30 days of the submit, only
+  the result's own student. The answers show as `marking` until the background job (`IJobScheduler`) is done; the student's own
+  marks are kept on the answer (`SelfAwarded`, `selfPoints`) as history.
+- **Marking**: one AI call per result with all its answers (`ExamAiMarkingPrompt.md`): the question, its marks, mark points and
+  worked answer, and the student's answer as data. The AI returns only which mark points were met and a short feedback in the
+  question's language; the marks are worked out from those points in code (unknown ids ignored, capped at the question's marks),
+  so the AI never sets a number. A reply that doesn't read sends that answer back to self-marking.
+- **Charge**: one unit of the `AiMarking` plan feature per answer the AI marks, taken through `ConsumeQuotaAsync` before the call
+  (the charge is saved on the answer, `AiCharge`, so a rerun never charges twice); no points fallback. No quota left: that answer
+  stays self-marked. A failed answer is refunded through `RefundQuotaAsync`. A plan gets AI marking only when an admin adds the
+  feature with a limit (the migration adds the `Features` row only).
+- **Answer cache** (`ExamAnswerMarkCaches`): every AI mark is kept by question, a hash of the question as marked (text, worked
+  answer, mark points, marks: an edit makes a new key, so old marks are never reused) and a hash of the normalised answer (case,
+  spaces, HTML set aside). An entry is trusted once two separate AI markings gave the same points (`Confirmations` >= 2); a
+  trusted entry marks the next identical answer with no AI call and no charge. Until then the next identical answer still goes to
+  the AI, which confirms or replaces it. The cache is still only for subscribers: a free user's answers never reach it.
+- **Result** (`GET exams/{id}/result`): an AI-marked answer has `marked_by: "ai"`, `awarded`, `points_met` and `feedback`; the totals
+  add `aiMarked`, `marking` and `marks.ai`, and `markedPercent` includes AI marks; `aiMarking` says whether the result was sent
+  (`requested`) and how many answers are still marking (`pending`, for the page to poll).
+- **Score, XP, leaderboard**: unchanged for now. The stored score (`percent`, `ResultScore`) stays the code-marked one, so AI marks
+  don't reach XP or the leaderboard yet (open question: count them after the accuracy test or after a month of reports).
+- **Before typing**: `GET exams/{id}/start` and `GET exams/ai-marking` return `aiMarking` (`enabled`, `available`, `left`; `left`
+  null when the plan sets no limit).
+- Still to come: photo and voice answers, the "this mark looks wrong" report that takes a cached mark out, and the frontend.
+
 ## Right-to-left questions (2026-12-24)
 
 Questions in Arabic, Persian or Urdu (also Hebrew) run right to left on the exam pages and in the exports. Nothing is set by

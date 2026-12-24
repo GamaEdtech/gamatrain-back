@@ -2164,6 +2164,75 @@ namespace GamaEdtech.Infrastructure.Migrations
                     b.ToTable("ExamAnalysis");
                 });
 
+            modelBuilder.Entity("GamaEdtech.Domain.Entity.ExamAnswerMarkCache", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("Id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("AnswerHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar")
+                        .HasColumnName("AnswerHash");
+
+                    b.Property<int>("Awarded")
+                        .HasColumnType("int")
+                        .HasColumnName("Awarded");
+
+                    b.Property<int>("Confirmations")
+                        .HasColumnType("int")
+                        .HasColumnName("Confirmations");
+
+                    b.Property<DateTimeOffset>("CreationDate")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("CreationDate");
+
+                    b.Property<string>("Feedback")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar")
+                        .HasColumnName("Feedback");
+
+                    b.Property<int>("Max")
+                        .HasColumnType("int")
+                        .HasColumnName("Max");
+
+                    b.Property<string>("Model")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar")
+                        .HasColumnName("Model");
+
+                    b.Property<string>("PointsMet")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar")
+                        .HasColumnName("PointsMet");
+
+                    b.Property<string>("QuestionHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar")
+                        .HasColumnName("QuestionHash");
+
+                    b.Property<long>("QuestionId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("QuestionId");
+
+                    b.Property<int>("Uses")
+                        .HasColumnType("int")
+                        .HasColumnName("Uses");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("QuestionId", "QuestionHash", "AnswerHash")
+                        .IsUnique();
+
+                    b.ToTable("ExamAnswerMarkCaches");
+                });
+
             modelBuilder.Entity("GamaEdtech.Domain.Entity.ExamAnswerSheet", b =>
                 {
                     b.Property<long>("Id")

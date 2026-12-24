@@ -30,6 +30,9 @@ namespace GamaEdtech.Application.Service
 
         internal const string Auto = "auto";
         internal const string Self = "self";
+
+        /// <summary>Marked by the AI against the mark points (docs/business/exams-and-content.md, "AI marking").</summary>
+        internal const string Ai = "ai";
         internal const string None = "none";
 
         private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
@@ -207,6 +210,8 @@ namespace GamaEdtech.Application.Service
             null or { Text: null or "" } => new(Auto, max, 0, MarkOutcome.NoAnswer),
             { By: Auto, Awarded: int awarded } when awarded >= max => new(Auto, max, awarded, MarkOutcome.Right),
             { By: Auto } => new(Auto, max, written.Awarded ?? 0, MarkOutcome.Wrong),
+            { By: Ai, Awarded: null } => new(Ai, max, null, MarkOutcome.Marking),
+            { By: Ai } => new(Ai, max, written.Awarded, MarkOutcome.AiMarked),
             { Awarded: null } => new(Self, max, null, MarkOutcome.ToMark),
             _ => new(Self, max, written.Awarded, MarkOutcome.SelfMarked),
         };
@@ -226,6 +231,9 @@ namespace GamaEdtech.Application.Service
             }
         }
 
+        /// <summary>The text of question or answer HTML: tags removed, block ends as new lines, entities decoded.</summary>
+        internal static string PlainTextOf(string? html) => PlainText(html).Trim();
+
         private static string PlainText(string? html)
         {
             if (string.IsNullOrEmpty(html))
@@ -237,7 +245,8 @@ namespace GamaEdtech.Application.Service
             return WebUtility.HtmlDecode(TagRegex().Replace(text, string.Empty));
         }
 
-        private static string Normalize(string? value)
+        /// <summary>The answer as compared: HTML, spaces, case and TeX dollar signs set aside, dashes as hyphens.</summary>
+        internal static string Normalize(string? value)
         {
             if (string.IsNullOrEmpty(value))
             {
@@ -305,6 +314,10 @@ namespace GamaEdtech.Application.Service
             /// <summary>The chosen option, 1 to 4, per choice question answered.</summary>
             public Dictionary<long, int> Choices { get; set; } = [];
 
+            /// <summary>When the attempt was sent for AI marking (once per attempt), null when never.</summary>
+            [JsonPropertyName("aiAt")]
+            public DateTimeOffset? AiRequestedAt { get; set; }
+
             /// <summary>The answer and its marks per written question answered.</summary>
             public Dictionary<long, WrittenAnswer> Written { get; set; } = [];
         }
@@ -313,7 +326,8 @@ namespace GamaEdtech.Application.Service
         {
             public string? Text { get; set; }
 
-            /// <summary><see cref="Auto"/> (the exact match gave it full marks) or <see cref="Self"/> (the student marks it).</summary>
+            /// <summary><see cref="Auto"/> (the exact match gave it full marks), <see cref="Self"/> (the student marks it) or
+            /// <see cref="Ai"/> (the AI marks it; <see cref="Awarded"/> is null while it is marking).</summary>
             public string By { get; set; } = Self;
 
             /// <summary>The marks given; null while it waits to be self-marked.</summary>
@@ -322,6 +336,19 @@ namespace GamaEdtech.Application.Service
             /// <summary>The mark points the student ticked.</summary>
             [JsonPropertyName("points")]
             public IReadOnlyList<int>? PointsMet { get; set; }
+
+            /// <summary>The AI's short feedback, for an AI-marked answer.</summary>
+            public string? Feedback { get; set; }
+
+            /// <summary>The student's own marks before the AI marked it, kept as history.</summary>
+            public int? SelfAwarded { get; set; }
+
+            [JsonPropertyName("selfPoints")]
+            public IReadOnlyList<int>? SelfPointsMet { get; set; }
+
+            /// <summary>The subscription whose AI marking quota paid for this answer (so a retried job never charges it again and a
+            /// failed one refunds it); null when nothing was charged (a cached mark).</summary>
+            public long? AiCharge { get; set; }
         }
 
         internal enum MarkOutcome
@@ -332,6 +359,12 @@ namespace GamaEdtech.Application.Service
             ToMark,
             SelfMarked,
             NotMarked,
+
+            /// <summary>Waiting for the AI.</summary>
+            Marking,
+
+            /// <summary>Marked by the AI.</summary>
+            AiMarked,
         }
 
         /// <summary>A question's marking: how (<see cref="Auto"/>, <see cref="Self"/>, <see cref="None"/>), the marks it can earn,

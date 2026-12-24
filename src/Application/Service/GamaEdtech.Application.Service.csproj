@@ -15,6 +15,7 @@
     <EmbeddedResource Include="SupportHandbook.md" LogicalName="SupportHandbook.md" />
     <!-- The AI exam analysis instructions (ExamAnalysisService). -->
     <EmbeddedResource Include="ExamAnalysisPrompt.md" LogicalName="ExamAnalysisPrompt.md" />
+    <EmbeddedResource Include="ExamAiMarkingPrompt.md" LogicalName="ExamAiMarkingPrompt.md" />
     <!-- Arabic, Persian and Urdu letters for right-to-left questions in the Pdf export (ExamPdfHtmlBuilder); SIL Open Font License, see Fonts/NotoNaskhArabic-OFL.txt. -->
     <EmbeddedResource Include="Fonts\NotoNaskhArabic-Regular.ttf" LogicalName="Fonts.NotoNaskhArabic-Regular.ttf" />
     <EmbeddedResource Include="Fonts\NotoNaskhArabic-Bold.ttf" LogicalName="Fonts.NotoNaskhArabic-Bold.ttf" />

@@ -28,7 +28,7 @@ namespace GamaEdtech.Presentation.Api.Controllers
     [Permission(policy: null)]
     public class ExamsController(Lazy<ILogger<ExamsController>> logger, Lazy<IExamService> examService,
         Lazy<IExamAnalysisService> examAnalysisService, Lazy<IStringLocalizer<ExamsController>> localizer, Lazy<IGameService> gameService,
-        Lazy<IExamReviewService> examReviewService)
+        Lazy<IExamReviewService> examReviewService, Lazy<IExamAiMarkingService> examAiMarkingService)
         : LocalizableApiControllerBase<ExamsController>(logger, localizer)
     {
         /// <summary>Everything the public exam page shows, in one call: gama-api's exam details as it sends them (<c>exam</c>),
@@ -368,6 +368,13 @@ namespace GamaEdtech.Presentation.Api.Controllers
                     ["answers"] = request.Answers is { } answers ? System.Text.Json.Nodes.JsonNode.Parse(answers.GetRawText()) : null,
                 };
                 var result = await gameService.Value.EndExamAsync(User.UserId(), new() { ExamId = id, SecretKey = token, Body = body }, request.TimeSpentSeconds);
+                if (result.OperationResult is OperationResult.Succeeded && result.Data is long resultId)
+                {
+                    // A subscriber's written answers go to AI marking at once; for anyone else this refuses and the answers wait
+                    // for self-marking (or "Mark this exam with AI" later). Never fails the submit.
+                    _ = await examAiMarkingService.Value.RequestAsync(User.UserId(), resultId);
+                }
+
                 return Ok<ExamEndResponseViewModel>(new(result.Errors) { Data = result.Data is null ? null : new() { Id = result.Data } });
             }
             catch (Exception exc)
@@ -379,10 +386,70 @@ namespace GamaEdtech.Presentation.Api.Controllers
 
         /// <summary>Starts the caller's attempt at exam <paramref name="id"/>, or resumes their unfinished one (gama-api's
         /// <c>exams/start/{id}</c>): <c>startID</c>, the exam, its questions without their answers and <c>remainedSeconds</c>.
-        /// From whichever side writes results (<c>WriteRoutes:Exams.Games</c>). See docs/business/exams-migration.md.</summary>
+        /// From whichever side writes results (<c>WriteRoutes:Exams.Games</c>). See docs/business/exams-migration.md.
+        /// Also <c>aiMarking</c>: whether the caller's written answers will be AI-marked (<c>enabled</c>, <c>available</c>,
+        /// <c>left</c>), so the page can say so before they write.</summary>
         [HttpGet("{id:long}/start"), Produces(typeof(ApiResponse<System.Text.Json.Nodes.JsonObject>))]
         public Task<IActionResult<System.Text.Json.Nodes.JsonObject>> StartExam([FromRoute] long id)
-            => ExamDataAsync(token => examService.Value.StartExamAsync(User.UserId(), id, token));
+            => ExamDataAsync(async token =>
+            {
+                var result = await examService.Value.StartExamAsync(User.UserId(), id, token);
+                if (result.Data is not null)
+                {
+                    var status = (await examAiMarkingService.Value.GetStatusAsync(User.UserId())).Data;
+                    result.Data["aiMarking"] = new System.Text.Json.Nodes.JsonObject
+                    {
+                        ["enabled"] = status?.Enabled ?? false,
+                        ["available"] = status?.Available ?? false,
+                        ["left"] = status?.Left,
+                    };
+                }
+
+                return result;
+            });
+
+        /// <summary>Whether the caller's written answers can be AI-marked now: on for the site, their plan has AI marking, and how
+        /// many answers are left (null: no limit). See docs/business/exams-and-content.md, "AI marking".</summary>
+        [HttpGet("ai-marking"), Produces(typeof(ApiResponse<ExamAiMarkingStatusViewModel>))]
+        public async Task<IActionResult<ExamAiMarkingStatusViewModel>> GetAiMarkingStatus()
+        {
+            try
+            {
+                var result = await examAiMarkingService.Value.GetStatusAsync(User.UserId());
+                return Ok<ExamAiMarkingStatusViewModel>(new(result.Errors)
+                {
+                    Data = result.Data is null ? null : new() { Enabled = result.Data.Enabled, Available = result.Data.Available, Left = result.Data.Left },
+                });
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return Ok<ExamAiMarkingStatusViewModel>(new(new Error { Message = Localizer.Value["OperationFailed"] }));
+            }
+        }
+
+        /// <summary>"Mark this exam with AI": sends the written answers of the caller's own result <paramref name="id"/> to the AI
+        /// (one AiMarking unit per answer the AI marks; marks reused from earlier identical answers are free). Once per result,
+        /// within 30 days of the submit; a second call charges nothing (<c>alreadyRequested</c>). The result then shows those
+        /// answers as marking until the AI is done (<c>aiMarking.pending</c>). Refusals, as the error's reference: disabled,
+        /// noResult, accessDenied, tooLate, nothingToMark, noSubscription, noQuota.</summary>
+        [HttpPost("{id:long}/result/ai-mark"), Produces(typeof(ApiResponse<ExamAiMarkResponseViewModel>))]
+        public async Task<IActionResult<ExamAiMarkResponseViewModel>> AiMark([FromRoute] long id)
+        {
+            try
+            {
+                var result = await examAiMarkingService.Value.RequestAsync(User.UserId(), id);
+                return Ok<ExamAiMarkResponseViewModel>(new(result.Errors)
+                {
+                    Data = result.Data is null ? null : new() { Queued = result.Data.Queued, AlreadyRequested = result.Data.AlreadyRequested },
+                });
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return Ok<ExamAiMarkResponseViewModel>(new(new Error { Message = Localizer.Value["OperationFailed"] }));
+            }
+        }
 
         /// <summary>The caller's own exam results, newest first (gama-api's <c>exams/results</c>; <c>page</c>, <c>perpage</c>).</summary>
         [HttpGet("results"), Produces(typeof(ApiResponse<System.Text.Json.Nodes.JsonObject>))]
