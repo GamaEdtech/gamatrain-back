@@ -11,7 +11,13 @@ namespace GamaEdtech.Application.Service
     /// <summary>A question's content as a save gives it: the place and topics as old ids, its type (gama-api's id) and its
     /// texts. Images are saved apart (the builder by key, the admin by slot).</summary>
     internal sealed record ExamQuestionContent(int? BoardId, int? GradeId, int? SubjectId, IReadOnlyList<int> TopicIds, int? Level, byte Type,
-        string? QuestionHtml, IReadOnlyList<string?> OptionsHtml, int? CorrectOption, string? AnswerHtml, string? Resource, bool ImageOptions);
+        string? QuestionHtml, IReadOnlyList<string?> OptionsHtml, int? CorrectOption, string? AnswerHtml, string? Resource, bool ImageOptions,
+        ExamQuestionMarking? Marking = null);
+
+    /// <summary>How a question is marked: its printed marks, its mark points from the mark scheme (written questions) and
+    /// whether it can't be answered online (draw or plot). Null in <see cref="ExamQuestionContent"/> keeps what the question has,
+    /// so a save that doesn't know these (the exam builder, an older admin form) never clears them.</summary>
+    internal sealed record ExamQuestionMarking(int? Marks, IReadOnlyList<(string Text, int Marks)>? Points, bool NotMarkedOnline);
 
     /// <summary>
     /// What every save of an exam question does, whoever saves it (the exam builder and the MCP import through
@@ -40,6 +46,13 @@ namespace GamaEdtech.Application.Service
             question.TrueAnswer = content.CorrectOption is >= 1 and <= 4 ? (byte)content.CorrectOption : null;
             var resource = content.Resource?.Trim();
             question.Resource = string.IsNullOrEmpty(resource) ? null : resource[..Math.Min(resource.Length, MaxResourceLength)];
+
+            if (content.Marking is { } marking)
+            {
+                question.Marks = marking.Marks is > 0 and <= byte.MaxValue ? (byte)marking.Marks : null;
+                question.MarkPoints = ExamMarking.IsWritten(content.Type) ? ExamMarking.PointsJson(marking.Points?.Select(t => (t.Text.SanitizeHtml() ?? string.Empty, t.Marks))) : null;
+                question.NotMarkedOnline = marking.NotMarkedOnline && ExamMarking.IsWritten(content.Type);
+            }
 
             // The options' layout, worked out from the question on every save as gama-api does.
             question.AnswerViewType = ExamQuestionLayout.For(content.Type, content.ImageOptions, options);

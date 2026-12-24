@@ -92,6 +92,22 @@ namespace GamaEdtech.Domain.Entity
         [Column(nameof(AnswerFull), DataType.UnicodeMaxString)]
         public string? AnswerFull { get; set; }
 
+        /// <summary>The marks printed for the question; null counts as 1. A written answer's score and the exam's marks-based
+        /// score use it (see <c>ExamMarking</c>).</summary>
+        [Column(nameof(Marks), DataType.Byte)]
+        public byte? Marks { get; set; }
+
+        /// <summary>A written question's mark points from the mark scheme, as JSON <c>[{"id":1,"text":"...","marks":1}]</c> (text in
+        /// HTML, like the question); null when it has none. Shown with the result, where the student ticks the ones they met (self-marking).</summary>
+        [Column(nameof(MarkPoints), DataType.UnicodeMaxString)]
+        public string? MarkPoints { get; set; }
+
+        /// <summary>A question that can't be answered online (draw, plot, complete the diagram): left out of the score and
+        /// shown with its answer after the submit.</summary>
+        [Column(nameof(NotMarkedOnline), DataType.Boolean)]
+        [Required]
+        public bool NotMarkedOnline { get; set; }
+
         [Column(nameof(AnswerViewType), DataType.Byte)]
         public byte? AnswerViewType { get; set; }
 

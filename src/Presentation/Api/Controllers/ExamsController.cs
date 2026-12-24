@@ -331,6 +331,19 @@ namespace GamaEdtech.Presentation.Api.Controllers
             }
         }
 
+        /// <summary>The caller marks their own written answers on result <paramref name="id"/> (self-marking): per answer the mark
+        /// points met, or the marks given when the question has no mark points. Answers with the result page (as in
+        /// <c>GET exams/{id}/result</c>'s <c>result</c>). Self marks show on the result only: they never change the stored score,
+        /// XP or the leaderboard. Can be sent again to change them. See docs/business/exams-and-content.md, "Written questions".</summary>
+        [HttpPost("{id:long}/result/self-mark"), Produces(typeof(ApiResponse<System.Text.Json.Nodes.JsonObject>))]
+        public Task<IActionResult<System.Text.Json.Nodes.JsonObject>> SelfMark([FromRoute] long id, [NotNull, FromBody] ExamSelfMarkRequestViewModel request)
+            => ExamDataAsync(_ => examService.Value.SelfMarkAsync(User.UserId(), id, [.. (request.Questions ?? []).Select(t => new ExamSelfMarkRequestDto.QuestionMark
+            {
+                QuestionId = t.QuestionId,
+                Awarded = t.Awarded,
+                Points = t.Points,
+            })]));
+
         /// <summary>
         /// Submits the caller's exam <paramref name="id"/> to gama-api (the exam page calls this instead of gama-api's
         /// <c>exams/end</c>) and records it here with its points and the countdown's time spent, so the result shows the time

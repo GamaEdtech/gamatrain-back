@@ -21,6 +21,10 @@ namespace GamaEdtech.Data.Dto.ExamImport
 
         public int? Marks { get; set; }
 
+        public IReadOnlyList<ExamMarkPointDto>? MarkPoints { get; set; }
+
+        public bool NotMarkedOnline { get; set; }
+
         public int? TopicId { get; set; }
 
         public int? Level { get; set; }

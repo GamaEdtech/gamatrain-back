@@ -39,6 +39,13 @@ namespace GamaEdtech.Presentation.ViewModel.ExamImport
         [Range(0, 100)]
         public int? Marks { get; set; }
 
+        [Description("Written questions (descriptive, shortanswer, blank) only: the mark scheme's mark points in order, each with the marks it earns, copied from the official mark scheme (never written by you). The student ticks the ones they met. Leave it out when the mark scheme has only the answer.")]
+        [MaxLength(20)]
+        public IReadOnlyList<ExamImportMarkPointViewModel>? MarkPoints { get; set; }
+
+        [Description("True for a written question answered by drawing, plotting or completing a diagram: it can't be answered online, so it is left out of the score and shown with its answer after the exam.")]
+        public bool NotMarkedOnline { get; set; }
+
         [Description("Gamatrain topic id, from the topics set_exam_details returns.")]
         public int? TopicId { get; set; }
 
@@ -63,5 +70,17 @@ namespace GamaEdtech.Presentation.ViewModel.ExamImport
 
         [Description("True leaves the question out of the exam: it is not saved, and with an id it is removed from the draft.")]
         public bool Skip { get; set; }
+    }
+
+    /// <summary>One mark point of a written question's mark scheme.</summary>
+    public sealed class ExamImportMarkPointViewModel
+    {
+        [Description("What earns the marks, as the mark scheme says it. Same markup as text.")]
+        [StringLength(500)]
+        public required string Text { get; set; }
+
+        [Description("The marks this point earns.")]
+        [Range(1, 20)]
+        public int Marks { get; set; }
     }
 }

@@ -303,6 +303,12 @@ Non-negotiable build hygiene: `TreatWarningsAsErrors` + full analyzer set is on 
   teachers/staff who opted in are named on a school page; students, parents and alumni are only counted. See
   `docs/business/schools-directory.md`, "School members".
 
+- **Self marks never count.** (Since 2026-12-24.) A written exam answer the student marks themselves (`marked_by: self`) is
+  added on the result only (`marks.self`, `markedPercent`); `ExamAttempt.ResultScore`, `answerStats.total.percent`/`true`
+  (what XP and "beat your best" read) and the leaderboard only see what code marked (`ExamMarking`). Don't fold self marks
+  into any of them: a student can give themselves full marks. Choice-only exams keep gama-api's sheet and score exactly. See
+  `docs/business/exams-and-content.md`, "Written questions".
+
 - **`WeeklyReport:Enabled` defaults to false, on purpose.** (Since 2026-11-13.) Unlike `Nudges:Enabled`, the weekly report
   email is off unless a server's own settings file turns it on, so sandbox/staging never email real users; don't flip the
   default. Admins pause it with `WeeklyReportPaused` (its own endpoint, never the general settings form). It is a plan

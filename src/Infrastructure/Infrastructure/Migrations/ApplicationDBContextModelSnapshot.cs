@@ -2171,8 +2171,7 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnName("Id");
 
                     b.Property<string>("Answers")
-                        .HasMaxLength(4000)
-                        .HasColumnType("varchar")
+                        .HasColumnType("nvarchar(max)")
                         .HasColumnName("Answers");
 
                     b.Property<long?>("AttemptId")
@@ -2399,10 +2398,22 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("tinyint")
                         .HasColumnName("Level");
 
+                    b.Property<string>("MarkPoints")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("MarkPoints");
+
+                    b.Property<byte?>("Marks")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("Marks");
+
                     b.Property<string>("Message")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar")
                         .HasColumnName("Message");
+
+                    b.Property<bool>("NotMarkedOnline")
+                        .HasColumnType("bit")
+                        .HasColumnName("NotMarkedOnline");
 
                     b.Property<long?>("OwnerUserId")
                         .HasColumnType("bigint")
