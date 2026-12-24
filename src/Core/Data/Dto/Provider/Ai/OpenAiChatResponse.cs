@@ -19,6 +19,10 @@ namespace GamaEdtech.Data.Dto.Provider.Ai
     {
         [JsonPropertyName("message")]
         public OpenAiChatMessage? Message { get; set; }
+
+        /// <summary><c>stop</c> normally; <c>length</c> when the output limit cut the answer off.</summary>
+        [JsonPropertyName("finish_reason")]
+        public string? FinishReason { get; set; }
     }
 
     public sealed class OpenAiChatError
