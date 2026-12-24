@@ -629,7 +629,7 @@ namespace GamaEdtech.Application.Service
         /// beside the first), then its answer image.</summary>
         private static List<Block> BuildAnswerBlocks(ExamInformationResponseDto.TestDto test, int index, Dictionary<string, byte[]> images)
         {
-            var blocks = TextBlocks(test.AnswerHtml, OptionFontSize, bold: false, TextDark, AnswerGreenBg);
+            var blocks = TextBlocks(W.FullAnswerHtml(test), OptionFontSize, bold: false, TextDark, AnswerGreenBg);
             _ = AddPictureBlock(blocks, test.AnswerFile, images, QuestionTextX, QuestionTextWidth, PageContentHeight);
             return WithNumberBadge(blocks, index);
         }

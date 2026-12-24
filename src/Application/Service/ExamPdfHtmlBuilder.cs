@@ -66,9 +66,16 @@ namespace GamaEdtech.Application.Service
 
             if (data.Tests is not null)
             {
+                // A paper with written questions shows its total and each question's marks (same rule as the Word export).
+                var printsMarks = W.PrintsMarks(data.Tests);
+                if (printsMarks)
+                {
+                    _ = body.Append(CultureInfo.InvariantCulture, $"<div class=\"total-marks\">Total marks: <b>{W.TotalMarks(data.Tests)}</b></div>");
+                }
+
                 for (var i = 0; i < data.Tests.Count; i++)
                 {
-                    _ = body.Append(await BuildQuestionAsync(data.Tests[i], i, data.Tests.Count));
+                    _ = body.Append(await BuildQuestionAsync(data.Tests[i], i, data.Tests.Count, printsMarks));
                 }
 
                 _ = body.Append(await BuildAnswerKeyAsync(data.Tests));
@@ -167,6 +174,13 @@ namespace GamaEdtech.Application.Service
                 $".chip.q{{background:#{W.QuestionBadgeFill};color:#{W.QuestionBadgeText};font-size:{PtFromHalfPoints(22)};width:{Pt(W.QuestionBadgeSizeDxa)};height:{Pt(W.QuestionBadgeSizeDxa)};line-height:{Pt(W.QuestionBadgeSizeDxa)};}}",
                 $".chip.o{{background:#{W.BadgeGray};font-size:{PtFromHalfPoints(18)};width:{Pt(W.OptionBadgeSizeDxa)};height:{Pt(W.OptionBadgeSizeDxa)};line-height:{Pt(W.OptionBadgeSizeDxa)};}}",
                 ".center{text-align:center;}",
+                $".marks{{text-align:right;font-size:{PtFromHalfPoints(20)};}}",
+                $".total-marks{{text-align:right;font-size:{PtFromHalfPoints(20)};margin-bottom:6pt;}}",
+                $".answer-lines{{margin-left:{Pt(W.QuestionNumberColumnDxa)};}}",
+                $".aline{{height:{Pt(W.AnswerLineHeightDxa)};box-sizing:border-box;break-inside:avoid;page-break-inside:avoid;}}",
+                $".aline.ruled{{border-bottom:0.5pt solid #{W.AnswerLineColor};}}",
+                $".aline.dotted{{border-bottom:1pt dotted #{W.AnswerLineColor};}}",
+                ".answer-lines .sep{margin-left:-" + Pt(W.QuestionNumberColumnDxa) + ";}",
                 $".sep{{height:{LineHeightPt(W.QuestionBottomPaddingFontSizeHalfPoints / 2d)};border-bottom:1pt solid #{W.SeparatorNavy};}}",
                 $".gap{{height:{LineHeightPt(W.QuestionTopPaddingFontSizeHalfPoints / 2d)};}}",
                 ".answer-key{break-before:page;page-break-before:always;}",
@@ -181,15 +195,20 @@ namespace GamaEdtech.Application.Service
 
         // ---- Questions ---------------------------------------------------------------------------------
 
-        private static async Task<string> BuildQuestionAsync(ExamInformationResponseDto.TestDto test, int index, int totalCount)
+        private static async Task<string> BuildQuestionAsync(ExamInformationResponseDto.TestDto test, int index, int totalCount, bool printsMarks = false)
         {
             var html = new StringBuilder();
             _ = html.Append("<div class=\"question\">").Append(GridTableStart())
                 .Append("<tr><td class=\"num center\"><span class=\"chip q\">")
                 .Append(index + 1)
                 .Append(CultureInfo.InvariantCulture, $"</span></td><td class=\"qtext\" colspan=\"{W.ContentFineColumnCount}\">")
-                .Append(await NormalizeRichTextAsync(test.Question, indentSubParts: true))
-                .Append("</td></tr>");
+                .Append(await NormalizeRichTextAsync(test.Question, indentSubParts: true));
+            if (printsMarks)
+            {
+                _ = html.Append(CultureInfo.InvariantCulture, $"<div class=\"marks\">{W.MarksLabel(test)}</div>");
+            }
+
+            _ = html.Append("</td></tr>");
 
             if (test.HasOptions)
             {
@@ -200,9 +219,25 @@ namespace GamaEdtech.Application.Service
                 _ = html.Append(BuildCenteredFullWidthImageRow(test.QuestionFile));
             }
 
-            // The separator stays inside the question's unbreakable block (moves with it to the next page); the
-            // padding below it doesn't, same as the Word export, whose blank padding row is a separate table row.
-            _ = html.Append("</table><div class=\"sep\"></div></div>");
+            // A written question's answer lines sit outside its unbreakable block (same as the Word export), so a long answer's
+            // lines can go on over the next page. The separator then follows them.
+            var (lines, style) = W.AnswerSpace(test);
+            if (lines > 0)
+            {
+                _ = html.Append("</table></div><div class=\"answer-lines\">");
+                for (var l = 0; l < lines; l++)
+                {
+                    _ = html.Append(CultureInfo.InvariantCulture, $"<div class=\"aline {style.ToString().ToLowerInvariant()}\"></div>");
+                }
+
+                _ = html.Append("<div class=\"sep\"></div></div>");
+            }
+            else
+            {
+                // The separator stays inside the question's unbreakable block (moves with it to the next page); the
+                // padding below it doesn't, same as the Word export, whose blank padding row is a separate table row.
+                _ = html.Append("</table><div class=\"sep\"></div></div>");
+            }
             if (index < totalCount - 1)
             {
                 _ = html.Append("<div class=\"gap\"></div>");
@@ -428,7 +463,7 @@ namespace GamaEdtech.Application.Service
                     var (number, test) = fullAnswers[i];
                     _ = html.Append("<div class=\"question\">").Append(GridTableStart())
                         .Append(CultureInfo.InvariantCulture, $"<tr><td class=\"num center\"><span class=\"chip q\">{number}</span></td><td class=\"opt\" colspan=\"{W.ContentFineColumnCount}\">")
-                        .Append(await NormalizeRichTextAsync(test.AnswerHtml, indentSubParts: true))
+                        .Append(await NormalizeRichTextAsync(W.FullAnswerHtml(test), indentSubParts: true))
                         .Append("</td></tr>");
                     if (!string.IsNullOrEmpty(test.AnswerFile))
                     {

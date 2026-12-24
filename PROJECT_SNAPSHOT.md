@@ -111,7 +111,9 @@ be treated as "someone already fixed this."
   marked. Exams with written questions keep a JSON answer sheet and score marks earned by code over marks available;
   choice-only exams keep gama-api's sheet and score unchanged. Self marks never reach `ResultScore`, XP or the leaderboard.
   New question columns `Marks`, `MarkPoints`, `NotMarkedOnline` (MCP import and admin editor). No AI yet; AI marking will be
-  its own `AiMarking` plan feature. See `docs/business/exams-and-content.md`, "Written questions".
+  its own `AiMarking` plan feature. The Word/Pdf/PowerPoint exports print marks, answer lines sized by the marks and the
+  mark scheme for papers with written questions (choice-only exports unchanged). See `docs/business/exams-and-content.md`,
+  "Written questions".
 
 - **Leaderboard, XP and badges; points pay for nothing (2026-12-17).** Points are now leaderboard XP only: every paid
   feature is the plan's quota or refused with the plan to get (`GameService.SpendPointsAsync` lost its points fallback),
