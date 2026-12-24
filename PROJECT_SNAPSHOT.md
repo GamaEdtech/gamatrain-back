@@ -105,6 +105,11 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **AI marking of written answers, built switched off (2026-12-24).** A subscriber's written answers with mark points are marked
+  by the AI after the submit, or later with "Mark this exam with AI" (`POST exams/{id}/result/ai-mark`): one AI call per result,
+  marks worked out in code from the points the AI says were met, one unit of the new `AiMarking` plan feature per answer, refunds
+  on failure, and an answer cache (`ExamAnswerMarkCaches`) trusted once two markings agree. Off until `AiMarking:Enabled`, after
+  the accuracy test and the frontend. See `docs/business/exams-and-content.md`, "AI marking".
 - **Free exam export for admins (2026-12-24).** Admins, and users given the new `FreeExamExport` system claim in user
   management, export exams (Pdf, Word, PowerPoint) without a charge or a purchase row; `exams/export/prices` shows them every
   format as owned. See `docs/business/exams-and-content.md`, "Paid export".
