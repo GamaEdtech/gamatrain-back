@@ -976,12 +976,17 @@ namespace GamaEdtech.Application.Service
         /// <summary>One option slot (1-4), independently text-or-image per <see cref="ExamInformationResponseDto.TestDto"/>'s paired OptionX/OptionXFile fields.</summary>
         internal readonly record struct OptionModel(string Number, string? Html, string? File);
 
+        /// <summary>The question's options that exist (text or picture): a two-choice or true/false question has only A and B,
+        /// and an empty slot is never printed (until 2026-12-24 every export drew empty 3 and 4 badges for them).</summary>
         internal static OptionModel[] GetOptionModels(ExamInformationResponseDto.TestDto test) =>
         [
-            new("1", test.OptionA, test.OptionAFile),
-            new("2", test.OptionB, test.OptionBFile),
-            new("3", test.OptionC, test.OptionCFile),
-            new("4", test.OptionD, test.OptionDFile),
+            .. new OptionModel[]
+            {
+                new("1", test.OptionA, test.OptionAFile),
+                new("2", test.OptionB, test.OptionBFile),
+                new("3", test.OptionC, test.OptionCFile),
+                new("4", test.OptionD, test.OptionDFile),
+            }.Where(t => PlainTextLength(t.Html) > 0 || !string.IsNullOrEmpty(t.File)),
         ];
 
         /// <summary>
@@ -1004,12 +1009,28 @@ namespace GamaEdtech.Application.Service
         /// </summary>
         internal static QuestionLayoutType ClassifyLayout(ExamInformationResponseDto.TestDto test, OptionModel[] options)
         {
+            if (options.Length == 0)
+            {
+                return QuestionLayoutType.TextVertical;
+            }
+
             var isImageOptions = test.TestImageAnswers
                 || options.All(o => !string.IsNullOrEmpty(o.File) && PlainTextLength(o.Html) == 0);
             if (isImageOptions)
             {
                 return QuestionLayoutType.ImageOptions;
             }
+
+            // Fewer than four options don't fill a row of four: two go side by side (one row of the 2x2 grid), or stacked
+            // when long.
+            return Narrowed(options, ClassifyTextLayout(test, options));
+        }
+
+        private static QuestionLayoutType Narrowed(OptionModel[] options, QuestionLayoutType layout) =>
+            layout == QuestionLayoutType.TextHorizontal && options.Length < 4 ? QuestionLayoutType.Text2x2 : layout;
+
+        private static QuestionLayoutType ClassifyTextLayout(ExamInformationResponseDto.TestDto test, OptionModel[] options)
+        {
 
             var mappedFromCore = test.AnswerViewType switch
             {
@@ -1589,8 +1610,16 @@ namespace GamaEdtech.Application.Service
                 _ = row.AppendChild(BuildQuestionNumberCell(0, showNumber: false));
                 _ = row.AppendChild(BuildOptionBadgeCell(options[i].Number));
                 _ = row.AppendChild(await BuildOptionContentCellAsync(options[i].Html, options[i].File, mainPart, httpClient, optionSpan));
-                _ = row.AppendChild(BuildOptionBadgeCell(options[i + 1].Number));
-                _ = row.AppendChild(await BuildOptionContentCellAsync(options[i + 1].Html, options[i + 1].File, mainPart, httpClient, optionSpan));
+                if (i + 1 < options.Length)
+                {
+                    _ = row.AppendChild(BuildOptionBadgeCell(options[i + 1].Number));
+                    _ = row.AppendChild(await BuildOptionContentCellAsync(options[i + 1].Html, options[i + 1].File, mainPart, httpClient, optionSpan));
+                }
+                else
+                {
+                    _ = row.AppendChild(await BuildOptionContentCellAsync(null, null, mainPart, httpClient, optionSpan + 1));
+                }
+
                 rows.Add(row);
             }
 
@@ -1639,8 +1668,16 @@ namespace GamaEdtech.Application.Service
                 _ = row.AppendChild(BuildQuestionNumberCell(0, showNumber: false));
                 _ = row.AppendChild(BuildOptionBadgeCell(options[i].Number));
                 _ = row.AppendChild(await BuildOptionContentCellAsync(null, options[i].File, mainPart, httpClient, 7, MaxImageOptionWidthPx, MaxImageOptionHeightPx));
-                _ = row.AppendChild(BuildOptionBadgeCell(options[i + 1].Number));
-                _ = row.AppendChild(await BuildOptionContentCellAsync(null, options[i + 1].File, mainPart, httpClient, 7, MaxImageOptionWidthPx, MaxImageOptionHeightPx));
+                if (i + 1 < options.Length)
+                {
+                    _ = row.AppendChild(BuildOptionBadgeCell(options[i + 1].Number));
+                    _ = row.AppendChild(await BuildOptionContentCellAsync(null, options[i + 1].File, mainPart, httpClient, 7, MaxImageOptionWidthPx, MaxImageOptionHeightPx));
+                }
+                else
+                {
+                    _ = row.AppendChild(await BuildOptionContentCellAsync(null, null, mainPart, httpClient, 8));
+                }
+
                 rows.Add(row);
             }
 
