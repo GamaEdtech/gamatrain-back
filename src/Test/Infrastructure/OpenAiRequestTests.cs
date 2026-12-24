@@ -71,7 +71,7 @@ namespace GamaEdtech.Test.Infrastructure
             Assert.Equal("gpt-6.2-sol", request.Model);
         }
 
-        private static JsonElement Serialize(OpenAiChatRequest request) => JsonDocument.Parse(JsonSerializer.Serialize(request)).RootElement;
+        private static JsonElement Serialize(OpenAiChatRequest request) => JsonSerializer.SerializeToElement(request);
 
         private static IConfiguration Config(params (string Key, string Value)[] values) => new ConfigurationBuilder()
             .AddInMemoryCollection(values.Select(t => new KeyValuePair<string, string?>($"Ai:OpenAi:{t.Key}", t.Value)))
