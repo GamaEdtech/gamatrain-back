@@ -47,7 +47,7 @@ at all (points are leaderboard XP) — see `docs/business/payments-and-points.md
   Seeded codes (`src/Domain/Enumeration/FeatureCodes.cs`): `PastpaperDownload`,
   `TestDownload` (both wired, see below), `ExamDownload` (exam export), `ExamAnalysis` (AI exam
   analysis, 2026-10-26; its `Features` row comes from a migration), `AiMarking` (AI marking of written exam answers,
-  2026-12-24, row from the `AddAiMarking` migration; one unit per answer the AI marks, quota only, no points fallback; see
+  2026-12-24, row from the `AddAiMarking` migration; `AiMarkingGemsPerAnswer` gems (admin setting, default 5) per answer the AI marks, quota only, no points fallback; an admin can put it in the plan's pooled gem group so it shares the download gems; see
   `docs/business/exams-and-content.md`, "AI marking"), `WeeklyReport` (the weekly report email, 2026-11-13, row from the `AddWeeklyReport` migration; on/off by presence on the plan: it uses no quota and its limit is ignored, see `docs/business/notifications.md`), `TestSubmission`, `ExamParticipation` (seeded
   `IsActive = false` — cataloged for future use, no call site charges them yet).
   `SubscriptionService.ManageFeatureAsync` rejects (`NotValid`) any `Code` that isn't one

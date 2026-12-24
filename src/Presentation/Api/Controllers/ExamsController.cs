@@ -368,10 +368,10 @@ namespace GamaEdtech.Presentation.Api.Controllers
                     ["answers"] = request.Answers is { } answers ? System.Text.Json.Nodes.JsonNode.Parse(answers.GetRawText()) : null,
                 };
                 var result = await gameService.Value.EndExamAsync(User.UserId(), new() { ExamId = id, SecretKey = token, Body = body }, request.TimeSpentSeconds);
-                if (result.OperationResult is OperationResult.Succeeded && result.Data is long resultId)
+                if (result.OperationResult is OperationResult.Succeeded && result.Data is long resultId && request.AiMarking is not false)
                 {
-                    // A subscriber's written answers go to AI marking at once; for anyone else this refuses and the answers wait
-                    // for self-marking (or "Mark this exam with AI" later). Never fails the submit.
+                    // Unless the student turned the switch off, a subscriber's written answers go to AI marking at once; for anyone
+                    // else this refuses and the answers wait for self-marking (or "Mark with AI" later). Never fails the submit.
                     _ = await examAiMarkingService.Value.RequestAsync(User.UserId(), resultId);
                 }
 
@@ -387,8 +387,8 @@ namespace GamaEdtech.Presentation.Api.Controllers
         /// <summary>Starts the caller's attempt at exam <paramref name="id"/>, or resumes their unfinished one (gama-api's
         /// <c>exams/start/{id}</c>): <c>startID</c>, the exam, its questions without their answers and <c>remainedSeconds</c>.
         /// From whichever side writes results (<c>WriteRoutes:Exams.Games</c>). See docs/business/exams-migration.md.
-        /// Also <c>aiMarking</c>: whether the caller's written answers will be AI-marked (<c>enabled</c>, <c>available</c>,
-        /// <c>left</c>), so the page can say so before they write.</summary>
+        /// Also <c>aiMarking</c>, for the submit box's switch and price: <c>enabled</c>, <c>available</c>, <c>left</c> (gems),
+        /// <c>gemsPerAnswer</c> and <c>questions</c> (the ids the AI can mark; the price is their answered count x gemsPerAnswer).</summary>
         [HttpGet("{id:long}/start"), Produces(typeof(ApiResponse<System.Text.Json.Nodes.JsonObject>))]
         public Task<IActionResult<System.Text.Json.Nodes.JsonObject>> StartExam([FromRoute] long id)
             => ExamDataAsync(async token =>
@@ -397,11 +397,14 @@ namespace GamaEdtech.Presentation.Api.Controllers
                 if (result.Data is not null)
                 {
                     var status = (await examAiMarkingService.Value.GetStatusAsync(User.UserId())).Data;
+                    var markable = status is { Enabled: true } ? (await examAiMarkingService.Value.GetMarkableQuestionIdsAsync(id)).Data : null;
                     result.Data["aiMarking"] = new System.Text.Json.Nodes.JsonObject
                     {
                         ["enabled"] = status?.Enabled ?? false,
                         ["available"] = status?.Available ?? false,
                         ["left"] = status?.Left,
+                        ["gemsPerAnswer"] = status?.GemsPerAnswer ?? 0,
+                        ["questions"] = new System.Text.Json.Nodes.JsonArray([.. (markable ?? []).Select(t => (System.Text.Json.Nodes.JsonNode)t)]),
                     };
                 }
 
@@ -418,7 +421,7 @@ namespace GamaEdtech.Presentation.Api.Controllers
                 var result = await examAiMarkingService.Value.GetStatusAsync(User.UserId());
                 return Ok<ExamAiMarkingStatusViewModel>(new(result.Errors)
                 {
-                    Data = result.Data is null ? null : new() { Enabled = result.Data.Enabled, Available = result.Data.Available, Left = result.Data.Left },
+                    Data = result.Data is null ? null : new() { Enabled = result.Data.Enabled, Available = result.Data.Available, Left = result.Data.Left, GemsPerAnswer = result.Data.GemsPerAnswer },
                 });
             }
             catch (Exception exc)

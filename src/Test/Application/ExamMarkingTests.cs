@@ -118,10 +118,13 @@ namespace GamaEdtech.Test.Application
             sheet.Written[4] = new() { Text = "d", By = ExamMarking.Ai };
             sheet.Written[5] = new() { Text = "e", By = ExamMarking.Self, Awarded = 1 };
 
-            var (used, free) = ExamMarking.AiTotals(sheet);
+            sheet.Written[1].AiGems = 5;
+
+            var (used, free, gems) = ExamMarking.AiTotals(sheet);
 
             Assert.Equal(2, used);
             Assert.Equal(1, free);
+            Assert.Equal(6, gems); // 5 + 1 for a charge from before gem prices
         }
     }
 }

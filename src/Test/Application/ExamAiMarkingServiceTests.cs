@@ -6,6 +6,7 @@ namespace GamaEdtech.Test.Application
     using GamaEdtech.Common.DataAccess.Context;
     using GamaEdtech.Common.DataAccess.Repositories;
     using GamaEdtech.Common.DataAccess.UnitOfWork;
+    using GamaEdtech.Data.Dto.ApplicationSettings;
     using GamaEdtech.Data.Dto.Provider.Ai;
     using GamaEdtech.Data.Dto.Subscription;
     using GamaEdtech.Domain.Entity;
@@ -45,6 +46,8 @@ namespace GamaEdtech.Test.Application
         private readonly TestApplicationDBContext context;
         private readonly List<string> aiPrompts = [];
         private readonly List<string> quotaCalls = [];
+        private readonly List<int> quotaAmounts = [];
+        private int? gemsPerAnswer;
         private int scheduled;
         private bool enabled = true;
         private bool subscribed = true;
@@ -178,6 +181,60 @@ namespace GamaEdtech.Test.Application
         }
 
         [Fact]
+        public async Task AnAnswerCostsThePriceInGemsAndAFailureGivesThemAllBack()
+        {
+            gemsPerAnswer = 4;
+            aiReply = "Sorry, I can't help with that.";
+            _ = await Service().RequestAsync(Student, Attempt);
+            await Service().MarkAsync(Attempt);
+
+            Assert.Equal(["consume", "refund"], quotaCalls);
+            Assert.Equal([4, 4], quotaAmounts);
+            Assert.Null((await SheetAsync()).Written[Explain].AiGems);
+        }
+
+        [Fact]
+        public async Task TheDefaultPriceIsFiveGemsAndTheResultTotalsThem()
+        {
+            _ = await Service().RequestAsync(Student, Attempt);
+            await Service().MarkAsync(Attempt);
+
+            Assert.Equal([ApplicationSettingsDto.DefaultAiMarkingGemsPerAnswer], quotaAmounts);
+            Assert.Equal((1, 0, 5), ExamMarking.AiTotals(await SheetAsync()));
+        }
+
+        [Fact]
+        public async Task FewerGemsLeftThanOneAnswerCostsIsNoQuota()
+        {
+            quotaLeft = 3;
+
+            var result = await Service().RequestAsync(Student, Attempt);
+
+            Assert.Equal("noQuota", result.Errors!.Single().Reference);
+            Assert.Equal((false, 3, 5), ((await Service().GetStatusAsync(Student)).Data!.Available, quotaLeft, (await Service().GetStatusAsync(Student)).Data!.GemsPerAnswer));
+        }
+
+        [Fact]
+        public async Task AFreePriceMarksWithoutCharging()
+        {
+            gemsPerAnswer = 0;
+            _ = await Service().RequestAsync(Student, Attempt);
+            await Service().MarkAsync(Attempt);
+
+            Assert.Empty(quotaCalls);
+            Assert.Equal(ExamMarking.Ai, (await SheetAsync()).Written[Explain].By);
+        }
+
+        [Fact]
+        public async Task OnlyQuestionsWithMarkPointsAreMarkable()
+        {
+            _ = context.Set<Exam>().Add(new Exam { Id = 2600, Title = "Forces", QuestionIds = $"{Blank},{Explain}", Status = 1, CreationDate = DateTimeOffset.UtcNow, SyncDate = DateTimeOffset.UtcNow });
+            _ = await context.SaveChangesAsync();
+
+            Assert.Equal([Explain], (await Service().GetMarkableQuestionIdsAsync(2600)).Data!);
+        }
+
+        [Fact]
         public async Task WhenTheQuotaRunsOutTheAnswerIsSelfMarkedWithoutAnAiCall()
         {
             _ = await Service().RequestAsync(Student, Attempt);
@@ -278,9 +335,10 @@ namespace GamaEdtech.Test.Application
                         ? new() { Id = Subscription, FeatureGroups = [new() { Features = [new() { FeatureCode = FeatureCodes.AiMarking }], PlanLimits = [], Remaining = quotaLeft }] }
                         : null,
                 }),
-                ["ConsumeQuotaAsync"] = _ =>
+                ["ConsumeQuotaAsync"] = args =>
                 {
                     quotaCalls.Add("consume");
+                    quotaAmounts.Add(((ConsumeQuotaRequestDto)args[0]!).Amount);
                     return Task.FromResult(new ResultData<ConsumeQuotaResponseDto>(OperationResult.Succeeded)
                     {
                         Data = quotaLeft is 0 ? new() { Consumed = false } : new() { Consumed = true, CurrentSubscriptionId = Subscription },
@@ -295,9 +353,10 @@ namespace GamaEdtech.Test.Application
                         UpgradeSuggestions = [new() { Id = PlanWithAiMarking }],
                     },
                 }),
-                ["RefundQuotaAsync"] = _ =>
+                ["RefundQuotaAsync"] = args =>
                 {
                     quotaCalls.Add("refund");
+                    quotaAmounts.Add(((RefundQuotaRequestDto)args[0]!).Amount);
                     return Task.FromResult(new ResultData<int>(OperationResult.Succeeded) { Data = 1 });
                 },
             })),
@@ -313,7 +372,14 @@ namespace GamaEdtech.Test.Application
             {
                 ["AiMarking:Enabled"] = enabled.ToString(),
                 ["Ai:OpenAi:Model"] = "test-model",
-            }).Build()));
+            }).Build()),
+            new(() => Fake.Create<IApplicationSettingsService>(new()
+            {
+                ["GetApplicationSettingsAsync"] = _ => Task.FromResult(new ResultData<ApplicationSettingsDto>(OperationResult.Succeeded)
+                {
+                    Data = new() { AiMarkingGemsPerAnswer = gemsPerAnswer },
+                }),
+            })));
 
         private async Task<ExamMarking.Sheet> SheetAsync() =>
             ExamMarking.ReadSheet(await context.Set<ExamAnswerSheet>().AsNoTracking().Where(t => t.AttemptId == Attempt).Select(t => t.Answers).SingleAsync());

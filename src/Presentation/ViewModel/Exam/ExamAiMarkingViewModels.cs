@@ -12,11 +12,15 @@ namespace GamaEdtech.Presentation.ViewModel.Exam
         /// <summary>AI marking is switched on for the site.</summary>
         public bool Enabled { get; set; }
 
-        /// <summary>The caller's subscription has AI marking with some left.</summary>
+        /// <summary>The caller's plan has AI marking with gems left for at least one answer.</summary>
         public bool Available { get; set; }
 
-        /// <summary>Answers it can still mark; null when the plan sets no limit.</summary>
+        /// <summary>Gems left in the plan's AiMarking quota (shared with downloads when the plan pools them); null when the plan
+        /// sets no limit.</summary>
         public int? Left { get; set; }
+
+        /// <summary>Gems one written answer costs to AI-mark.</summary>
+        public int GemsPerAnswer { get; set; }
     }
 
     /// <summary><c>POST exams/{id}/result/ai-mark</c>: what asking for AI marking did.</summary>

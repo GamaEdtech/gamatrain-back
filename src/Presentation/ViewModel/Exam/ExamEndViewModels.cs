@@ -15,6 +15,10 @@ namespace GamaEdtech.Presentation.ViewModel.Exam
 
         /// <summary>Seconds the exam's countdown ran (its duration minus what was left); at most the duration is kept.</summary>
         public int? TimeSpentSeconds { get; set; }
+
+        /// <summary>The submit box's "Mark my written answers with AI" switch: false keeps the gems (the result page can still ask
+        /// for 30 days); omitted or true sends the written answers for AI marking when the plan has it.</summary>
+        public bool? AiMarking { get; set; }
     }
 
     public sealed class ExamEndResponseViewModel
