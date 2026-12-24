@@ -127,5 +127,31 @@ namespace GamaEdtech.Presentation.ViewModel.ExamAdmin
         /// question's stored images count.</summary>
         [Display]
         public IReadOnlyList<string>? ImageSlots { get; set; }
+
+        /// <summary>The printed marks (1-100). Send <see cref="Marks"/>, <see cref="MarkPoints"/> and <see cref="NotMarkedOnline"/>
+        /// together; all three left out keep the question's own.</summary>
+        [Display]
+        [Range(1, 100)]
+        public byte? Marks { get; set; }
+
+        /// <summary>A written question's mark points from the mark scheme (HTML), in order, at most 20.</summary>
+        [Display]
+        [System.ComponentModel.DataAnnotations.MaxLength(20)]
+        public IReadOnlyList<ExamMarkPointViewModel>? MarkPoints { get; set; }
+
+        /// <summary>A written question answered by drawing or plotting: not marked online.</summary>
+        [Display]
+        public bool? NotMarkedOnline { get; set; }
+    }
+
+    /// <summary>One mark point of a written question's mark scheme.</summary>
+    public sealed class ExamMarkPointViewModel
+    {
+        [Required]
+        [StringLength(2000)]
+        public string? Text { get; set; }
+
+        [Range(1, 20)]
+        public int Marks { get; set; }
     }
 }

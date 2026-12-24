@@ -92,6 +92,28 @@ namespace GamaEdtech.Application.Service
                 yield return $"{label}: marks must be 0-100.";
             }
 
+            var written = OpenTypes.Contains(question.Type?.Trim() ?? string.Empty);
+            if (question.MarkPoints is { Count: > 0 } points)
+            {
+                if (!written)
+                {
+                    yield return $"{label}: markPoints are only for descriptive, shortanswer and blank questions.";
+                }
+                else if (points.Count > ExamMarking.MaxMarkPoints)
+                {
+                    yield return $"{label}: at most {ExamMarking.MaxMarkPoints} markPoints.";
+                }
+                else if (points.Any(t => string.IsNullOrWhiteSpace(t.Text) || t.Text.Trim().Length > ExamMarking.MaxMarkPointLength || t.Marks is < 1 or > 20))
+                {
+                    yield return $"{label}: every markPoint needs a text (at most {ExamMarking.MaxMarkPointLength} characters) and 1-20 marks.";
+                }
+            }
+
+            if (question.NotMarkedOnline && !written)
+            {
+                yield return $"{label}: notMarkedOnline is only for descriptive, shortanswer and blank questions.";
+            }
+
             if (question.Level is < 1 or > 3)
             {
                 yield return $"{label}: level must be 1 (easy), 2 (medium) or 3 (hard).";
@@ -110,6 +132,8 @@ namespace GamaEdtech.Application.Service
             Answer = Clean(question.Answer),
             AnswerSource = Clean(question.AnswerSource),
             Marks = question.Marks,
+            MarkPoints = question.MarkPoints?.Where(t => !string.IsNullOrWhiteSpace(t.Text)).Select(t => new ExamMarkPointDto { Text = t.Text.Trim(), Marks = t.Marks }).ToList(),
+            NotMarkedOnline = question.NotMarkedOnline,
             TopicId = question.TopicId > 0 ? question.TopicId : null,
             Level = question.Level,
             NeedsFigure = question.NeedsFigure,
@@ -332,6 +356,9 @@ namespace GamaEdtech.Application.Service
                 QuestionFile = question.Figure,
                 OptionFiles = imageOptions ? [.. question.OptionFigures!.Take(need)] : [],
                 AnswerFile = question.AnswerFigure,
+                Marks = question.Marks,
+                MarkPoints = question.MarkPoints?.Select(t => new ExamMarkPointDto { Text = ExamImportText.ToHtml(t.Text), Marks = t.Marks }).ToList(),
+                NotMarkedOnline = question.NotMarkedOnline,
             };
         }
 

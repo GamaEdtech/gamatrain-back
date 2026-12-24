@@ -243,6 +243,15 @@ namespace GamaEdtech.Data.Dto.ExamAdmin
         public string? AnswerFullImage { get; set; }
 
         public string? Resource { get; set; }
+
+        /// <summary>The printed marks; null counts as 1.</summary>
+        public byte? Marks { get; set; }
+
+        /// <summary>A written question's mark points (HTML), in order.</summary>
+        public IReadOnlyList<ExamImport.ExamMarkPointDto> MarkPoints { get; set; } = [];
+
+        /// <summary>A written question answered by drawing or plotting: not marked online.</summary>
+        public bool NotMarkedOnline { get; set; }
     }
 
     /// <summary>A question as the admin saves it. The HTML is sanitized; images go into the HTML through the editor upload.</summary>
@@ -282,5 +291,13 @@ namespace GamaEdtech.Data.Dto.ExamAdmin
         /// <summary>The separate image places (<c>question</c>, <c>a</c>-<c>d</c>) that hold an image once this save and the form's
         /// queued image uploads are done; null to go by the question's stored images.</summary>
         public IReadOnlyList<string>? ImageSlots { get; set; }
+
+        /// <summary>The printed marks. With <see cref="MarkPoints"/> and <see cref="NotMarkedOnline"/>: when all three are null, the
+        /// save keeps the question's own (a form that doesn't show them never clears them).</summary>
+        public byte? Marks { get; set; }
+
+        public IReadOnlyList<ExamImport.ExamMarkPointDto>? MarkPoints { get; set; }
+
+        public bool? NotMarkedOnline { get; set; }
     }
 }

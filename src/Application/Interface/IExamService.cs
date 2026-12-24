@@ -25,6 +25,10 @@ namespace GamaEdtech.Application.Interface
         /// writes results (<c>WriteRoutes:Exams.Games</c>).</summary>
         Task<ResultData<System.Text.Json.Nodes.JsonObject>> StartExamAsync(long userId, long examId, string? secretKey);
 
+        /// <summary>Saves the caller's own marks for their written answers on result <paramref name="resultId"/> (self-marking)
+        /// and answers with the result page. See docs/business/exams-and-content.md, "Written questions".</summary>
+        Task<ResultData<System.Text.Json.Nodes.JsonObject>> SelfMarkAsync(long userId, long resultId, [NotNull] IReadOnlyList<ExamSelfMarkRequestDto.QuestionMark> questions);
+
         /// <summary>The caller's own results, newest first (gama-api's <c>exams/results</c>).</summary>
         Task<ResultData<System.Text.Json.Nodes.JsonObject>> GetUserResultsAsync(long userId, string? secretKey, string? query);
 

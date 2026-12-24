@@ -42,6 +42,10 @@ namespace GamaEdtech.Infrastructure.Interface
         ///</summary>
         Task<ResultData<long?>> EndExamAsync([NotNull] ExamEndRequestDto requestDto);
 
+        /// <summary>Saves the marks a student gives their own written answers on their result (self-marking), and answers with
+        /// the result page. Only for answers waiting for, or already given, the student's marks; never changes the stored score.</summary>
+        Task<ResultData<JsonObject>> SelfMarkAsync([NotNull] ExamSelfMarkRequestDto requestDto);
+
         Task<ResultData<ExamInformationResponseDto>> GetExamInformationAsync([NotNull] ExamInformationRequestDto requestDto);
 
         /// <summary>How many questions an exam has (its <c>exams/{id}</c> question ids), without loading them -- what an

@@ -7,6 +7,7 @@ namespace GamaEdtech.Application.Service
     using System.Linq;
     using System.Net.Http;
     using System.Threading;
+    using System.Text;
     using System.Threading.Tasks;
 
     using DocumentFormat.OpenXml;
@@ -298,10 +299,16 @@ namespace GamaEdtech.Application.Service
                     // a different page than its own unusually tall options row). That test produced an
                     // identical result to the shared table (confirmed live, pixel-for-pixel), so it bought
                     // nothing and was reverted back to this, which does at least match the reference.
+                    var printsMarks = PrintsMarks(data.Tests);
+                    if (printsMarks)
+                    {
+                        _ = body.AppendChild(BuildTotalMarksParagraph(TotalMarks(data.Tests)));
+                    }
+
                     var questionsTable = BuildSharedQuestionTable();
                     for (var i = 0; i < data.Tests.Count; i++)
                     {
-                        await AppendQuestionAsync(questionsTable, data.Tests[i], i, data.Tests.Count, mainPart, httpClient);
+                        await AppendQuestionAsync(questionsTable, data.Tests[i], i, data.Tests.Count, mainPart, httpClient, printsMarks);
                     }
 
                     _ = body.AppendChild(questionsTable);
@@ -1096,10 +1103,11 @@ namespace GamaEdtech.Application.Service
         /// </para>
         /// </summary>
         private static async Task AppendQuestionAsync(
-            Ooxml.Table table, ExamInformationResponseDto.TestDto test, int index, int totalCount, MainDocumentPart mainPart, Lazy<HttpClient> httpClient)
+            Ooxml.Table table, ExamInformationResponseDto.TestDto test, int index, int totalCount, MainDocumentPart mainPart, Lazy<HttpClient> httpClient,
+            bool printsMarks = false)
         {
             var questionTable = BuildSharedQuestionTable();
-            await AppendQuestionHeaderRowsAsync(questionTable, test, index + 1, mainPart, httpClient);
+            await AppendQuestionHeaderRowsAsync(questionTable, test, index + 1, mainPart, httpClient, printsMarks ? MarksLabel(test) : null);
 
             if (test.HasOptions)
             {
@@ -1115,7 +1123,113 @@ namespace GamaEdtech.Application.Service
                 _ = questionTable.AppendChild(await BuildDescriptiveImageRowAsync(test.QuestionFile, mainPart, httpClient));
             }
 
-            AppendWrappedRowGroup(table, questionTable, includeTrailingBlankRow: index < totalCount - 1);
+            // A written question's answer space goes after its unsplittable block, as rows of their own: a long answer's
+            // lines can then go on over the next page, while the question text and figure stay together.
+            var (lines, style) = AnswerSpace(test);
+            if (test.IsRtl)
+            {
+                MakeRightToLeft(questionTable);
+            }
+
+            AppendWrappedRowGroup(table, questionTable, includeTrailingBlankRow: index < totalCount - 1, [.. Enumerable.Range(0, lines).Select(_ => BuildAnswerLineRow(style, test.IsRtl))]);
+        }
+
+        /// <summary>
+        /// Mirrors a right-to-left question's own table (Arabic, Persian, Urdu): its columns run right to left (the number on
+        /// the right, option 1 rightmost), its paragraphs are right-to-left ones (where Word reads "left" alignment as the
+        /// start, so the text sits on the right and the marks on the left), and runs in a right-to-left script are marked so,
+        /// with their size and bold set for Word's complex-script text too (Arabic letters otherwise show at the default size).
+        /// </summary>
+        internal static void MakeRightToLeft(Ooxml.Table table)
+        {
+            foreach (var each in table.Descendants<Ooxml.Table>().Prepend(table))
+            {
+                var properties = each.GetFirstChild<Ooxml.TableProperties>() ?? each.PrependChild(new Ooxml.TableProperties());
+                properties.BiDiVisual = new Ooxml.BiDiVisual();
+            }
+
+            foreach (var paragraph in table.Descendants<Ooxml.Paragraph>())
+            {
+                var properties = paragraph.ParagraphProperties ?? paragraph.PrependChild(new Ooxml.ParagraphProperties());
+                properties.BiDi = new Ooxml.BiDi();
+            }
+
+            foreach (var run in table.Descendants<Ooxml.Run>())
+            {
+                var properties = run.RunProperties ?? run.PrependChild(new Ooxml.RunProperties());
+                if (TextDirection.HasRtl(run.InnerText))
+                {
+                    properties.RightToLeftText = new Ooxml.RightToLeftText();
+                }
+
+                if (properties.FontSize?.Val?.Value is string size)
+                {
+                    properties.FontSizeComplexScript = new Ooxml.FontSizeComplexScript { Val = size };
+                }
+
+                if (properties.Bold is not null)
+                {
+                    properties.BoldComplexScript = new Ooxml.BoldComplexScript();
+                }
+
+                if (properties.Italic is not null)
+                {
+                    properties.ItalicComplexScript = new Ooxml.ItalicComplexScript();
+                }
+            }
+        }
+
+        /// <summary>One answer line under a written question: the number column left empty, then a full-width cell of
+        /// <see cref="AnswerLineHeightDxa"/> with a ruled or dotted bottom border (none for a drawing's blank space).</summary>
+        private static Ooxml.TableRow BuildAnswerLineRow(AnswerLineStyle style, bool rightToLeft = false)
+        {
+            var row = new Ooxml.TableRow();
+            var rowProperties = new Ooxml.TableRowProperties();
+            _ = rowProperties.AppendChild(new Ooxml.TableRowHeight { Val = AnswerLineHeightDxa, HeightType = Ooxml.HeightRuleValues.Exact });
+            _ = row.AppendChild(rowProperties);
+            _ = row.AppendChild(BuildQuestionNumberCell(0, showNumber: false));
+
+            var cell = new Ooxml.TableCell();
+            var cellProperties = new Ooxml.TableCellProperties();
+            _ = cellProperties.AppendChild(new Ooxml.TableCellWidth { Width = (ContentFineColumnDxa * ContentFineColumnCount).ToString(CultureInfo.InvariantCulture), Type = Ooxml.TableWidthUnitValues.Dxa });
+            _ = cellProperties.AppendChild(new Ooxml.GridSpan { Val = ContentFineColumnCount });
+            var borders = new Ooxml.TableCellBorders();
+            _ = borders.AppendChild(new Ooxml.TopBorder { Val = Ooxml.BorderValues.None, Size = 0 });
+            _ = borders.AppendChild(new Ooxml.LeftBorder { Val = Ooxml.BorderValues.None, Size = 0 });
+            _ = borders.AppendChild(style switch
+            {
+                AnswerLineStyle.Ruled => new Ooxml.BottomBorder { Val = Ooxml.BorderValues.Single, Color = AnswerLineColor, Size = 4 },
+                AnswerLineStyle.Dotted => new Ooxml.BottomBorder { Val = Ooxml.BorderValues.Dotted, Color = AnswerLineColor, Size = 8 },
+                _ => new Ooxml.BottomBorder { Val = Ooxml.BorderValues.None, Size = 0 },
+            });
+            _ = borders.AppendChild(new Ooxml.RightBorder { Val = Ooxml.BorderValues.None, Size = 0 });
+            _ = cellProperties.AppendChild(borders);
+            _ = cell.AppendChild(cellProperties);
+            _ = cell.AppendChild(BuildCollapsedParagraph());
+            _ = row.AppendChild(cell);
+
+            // A right-to-left question's lines keep the empty number column on its side, the right.
+            if (rightToLeft)
+            {
+                var number = row.Elements<Ooxml.TableCell>().First();
+                number.Remove();
+                _ = row.AppendChild(number);
+            }
+
+            return row;
+        }
+
+        /// <summary>"Total marks: n" above the first question of a paper with written questions.</summary>
+        private static Ooxml.Paragraph BuildTotalMarksParagraph(int total)
+        {
+            var paragraph = new Ooxml.Paragraph();
+            var paragraphProperties = new Ooxml.ParagraphProperties();
+            _ = paragraphProperties.AppendChild(new Ooxml.SpacingBetweenLines { Before = "0", After = "120" });
+            _ = paragraphProperties.AppendChild(new Ooxml.Justification { Val = Ooxml.JustificationValues.Right });
+            _ = paragraph.AppendChild(paragraphProperties);
+            _ = paragraph.AppendChild(CreateRun("Total marks: ", bold: false, colorHex: TextDark, fontSizeHalfPoints: 20));
+            _ = paragraph.AppendChild(CreateRun(total.ToString(CultureInfo.InvariantCulture), bold: true, colorHex: TextDark, fontSizeHalfPoints: 20));
+            return paragraph;
         }
 
         /// <summary>
@@ -1124,7 +1238,7 @@ namespace GamaEdtech.Application.Service
         /// <see cref="AppendQuestionAsync"/> -- followed by its separator rows. Shared by questions and by the
         /// answer section's descriptive answers.
         /// </summary>
-        private static void AppendWrappedRowGroup(Ooxml.Table table, Ooxml.Table innerTable, bool includeTrailingBlankRow)
+        private static void AppendWrappedRowGroup(Ooxml.Table table, Ooxml.Table innerTable, bool includeTrailingBlankRow, IReadOnlyList<Ooxml.TableRow>? rowsAfter = null)
         {
             var wrapperCell = new Ooxml.TableCell();
             var wrapperCellProperties = new Ooxml.TableCellProperties();
@@ -1154,6 +1268,11 @@ namespace GamaEdtech.Application.Service
             // Word also honors keepNext, so there it additionally keeps the question with its own separator
             // row below it rather than leaving that line alone at the top of the next page.
             SetKeepNextOnAllParagraphs(wrapperRow);
+
+            foreach (var row in rowsAfter ?? [])
+            {
+                _ = table.AppendChild(row);
+            }
 
             AppendSeparatorRows(table, includeTrailingBlankRow);
         }
@@ -1205,13 +1324,14 @@ namespace GamaEdtech.Application.Service
         /// it.
         /// </summary>
         private static Task AppendQuestionHeaderRowsAsync(
-            Ooxml.Table table, ExamInformationResponseDto.TestDto test, int number, MainDocumentPart mainPart, Lazy<HttpClient> httpClient) =>
-            AppendNumberedTextRowAsync(table, test.Question, number, new ExamWordRichText.RunFormat(true, false, false, false, false, TextDark, 22), mainPart, httpClient);
+            Ooxml.Table table, ExamInformationResponseDto.TestDto test, int number, MainDocumentPart mainPart, Lazy<HttpClient> httpClient, string? marksLabel = null) =>
+            AppendNumberedTextRowAsync(table, test.Question, number, new ExamWordRichText.RunFormat(true, false, false, false, false, TextDark, 22), mainPart, httpClient, marksLabel);
 
         /// <summary>One row: the number badge beside a full-width cell holding <paramref name="html"/> as rich text
         /// in <paramref name="format"/> -- a question's own text (bold 11pt), or a descriptive answer (regular 10pt).</summary>
         private static async Task AppendNumberedTextRowAsync(
-            Ooxml.Table table, string? html, int number, ExamWordRichText.RunFormat format, MainDocumentPart mainPart, Lazy<HttpClient> httpClient)
+            Ooxml.Table table, string? html, int number, ExamWordRichText.RunFormat format, MainDocumentPart mainPart, Lazy<HttpClient> httpClient,
+            string? marksLabel = null)
         {
             var questionParagraphs = await ExamWordRichText.ParseToParagraphsAsync(html, mainPart, httpClient, format, indentSubParts: true);
 
@@ -1226,6 +1346,17 @@ namespace GamaEdtech.Application.Service
             foreach (var paragraph in questionParagraphs)
             {
                 _ = textCell.AppendChild(paragraph);
+            }
+
+            // A written paper's marks, "[3]", at the right under the question's text.
+            if (marksLabel is not null)
+            {
+                var marksParagraph = new Ooxml.Paragraph();
+                var marksProperties = new Ooxml.ParagraphProperties();
+                _ = marksProperties.AppendChild(new Ooxml.Justification { Val = Ooxml.JustificationValues.Right });
+                _ = marksParagraph.AppendChild(marksProperties);
+                _ = marksParagraph.AppendChild(CreateRun(marksLabel, bold: true, colorHex: TextDark, fontSizeHalfPoints: 20));
+                _ = textCell.AppendChild(marksParagraph);
             }
 
             var row = new Ooxml.TableRow();
@@ -1807,7 +1938,82 @@ namespace GamaEdtech.Application.Service
         ];
 
         internal static bool HasFullAnswer(ExamInformationResponseDto.TestDto test) =>
-            !string.IsNullOrWhiteSpace(test.AnswerHtml) || !string.IsNullOrEmpty(test.AnswerFile);
+            !string.IsNullOrWhiteSpace(test.AnswerHtml) || !string.IsNullOrEmpty(test.AnswerFile) || test.MarkPoints.Count > 0;
+
+        // ---- Written questions (2026-12-24, docs/business/exams-and-content.md, "Written questions") ----------------
+        // Shared by the Word, Pdf and PowerPoint exports. An exam with no written question exports exactly as before.
+
+        /// <summary>The height of one answer line on the printed paper (about 0.8 cm), in dxa.</summary>
+        internal const int AnswerLineHeightDxa = 450;
+
+        /// <summary>The colour of the ruled and dotted answer lines.</summary>
+        internal const string AnswerLineColor = "A6A6A6";
+
+        /// <summary>descriptive, shortanswer or blank: answered in words, not by a choice.</summary>
+        internal static bool IsWritten(ExamInformationResponseDto.TestDto test) => test.QuestionType is "descriptive" or "shortanswer" or "blank";
+
+        /// <summary>Marks ("[n]", the total) are printed only when the exam has a written question, so an exam of choices
+        /// exports exactly as it did.</summary>
+        internal static bool PrintsMarks(IEnumerable<ExamInformationResponseDto.TestDto> tests) => tests.Any(IsWritten);
+
+        internal static int MarksOf(ExamInformationResponseDto.TestDto test) => test.Marks is > 0 ? test.Marks.Value : 1;
+
+        /// <summary>The paper's total marks.</summary>
+        internal static int TotalMarks(IEnumerable<ExamInformationResponseDto.TestDto> tests) => tests.Sum(MarksOf);
+
+        /// <summary>"[3]", shown at the right of a question.</summary>
+        internal static string MarksLabel(ExamInformationResponseDto.TestDto test) => $"[{MarksOf(test).ToString(CultureInfo.InvariantCulture)}]";
+
+        /// <summary>The space a written question leaves for its answer: ruled lines for a descriptive answer (2 per mark, at
+        /// least 3), one dotted line for a short answer or a blank, blank space for a drawing (2 lines per mark, at least 4); none
+        /// for a choice question.</summary>
+        internal static (int Lines, AnswerLineStyle Style) AnswerSpace(ExamInformationResponseDto.TestDto test) => test switch
+        {
+            { NotMarkedOnline: true } => (Math.Max(4, 2 * MarksOf(test)), AnswerLineStyle.Blank),
+            { QuestionType: "descriptive" } => (Math.Max(3, 2 * MarksOf(test)), AnswerLineStyle.Ruled),
+            { QuestionType: "shortanswer" or "blank" } => (1, AnswerLineStyle.Dotted),
+            _ => (0, AnswerLineStyle.Blank),
+        };
+
+        /// <summary>A question's full answer as one HTML: its worked answer, then, when it has mark points, "Mark scheme" and
+        /// each point with its marks.</summary>
+        internal static string? FullAnswerHtml(ExamInformationResponseDto.TestDto test)
+        {
+            if (test.MarkPoints.Count == 0)
+            {
+                return test.AnswerHtml;
+            }
+
+            StringBuilder html = new(test.AnswerHtml ?? string.Empty);
+            _ = html.Append("<p><b>Mark scheme</b></p>");
+
+            // In a right-to-left question a point ending in Latin text (a formula, a unit) would pull its "[n]" in beside that
+            // text; a right-to-left mark keeps the marks at the line's end, on the left.
+            var keepMarksAtEnd = test.IsRtl ? "\u200F" : string.Empty;
+            foreach (var point in test.MarkPoints)
+            {
+                _ = html.Append(CultureInfo.InvariantCulture, $"<p>\u2022 {UnwrapParagraph(point.Text)}{keepMarksAtEnd} <b>[{point.Marks}]</b></p>");
+            }
+
+            return html.ToString();
+        }
+
+        /// <summary>A mark point stored as one paragraph (<c>&lt;p&gt;...&lt;/p&gt;</c>) without that paragraph, to sit after its bullet.</summary>
+        private static string UnwrapParagraph(string html)
+        {
+            var text = html.Trim();
+            return text.StartsWith("<p>", StringComparison.OrdinalIgnoreCase) && text.EndsWith("</p>", StringComparison.OrdinalIgnoreCase)
+                && text.IndexOf("<p", 3, StringComparison.OrdinalIgnoreCase) < 0
+                ? text[3..^4]
+                : text;
+        }
+
+        internal enum AnswerLineStyle
+        {
+            Blank,
+            Ruled,
+            Dotted,
+        }
 
         /// <summary>
         /// The "Full Answers" section, always on a page of its own after the Answer Key (2026-10-20; until then only the
@@ -1825,10 +2031,15 @@ namespace GamaEdtech.Application.Service
             {
                 var (number, test) = answers[i];
                 var answerTable = BuildSharedQuestionTable();
-                await AppendNumberedTextRowAsync(answerTable, test.AnswerHtml, number, answerFormat, mainPart, httpClient);
+                await AppendNumberedTextRowAsync(answerTable, FullAnswerHtml(test), number, answerFormat, mainPart, httpClient);
                 if (!string.IsNullOrEmpty(test.AnswerFile))
                 {
                     _ = answerTable.AppendChild(await BuildDescriptiveImageRowAsync(test.AnswerFile, mainPart, httpClient, maxHeightPx: null));
+                }
+
+                if (test.IsRtl)
+                {
+                    MakeRightToLeft(answerTable);
                 }
 
                 AppendWrappedRowGroup(answersTable, answerTable, includeTrailingBlankRow: i < answers.Count - 1);

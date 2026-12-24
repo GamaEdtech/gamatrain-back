@@ -1343,6 +1343,103 @@ care most: between "Send answers" and the result (`ExamReviewService.GetPromptAs
   rated on the step is already reviewed. See `docs/business/notifications.md`, "Exam review reminder".
 - **Measured** by the frontend's `exam_review_step` events (`shown`, `rated`, `commented`, `skipped`) in GA4.
 
+## Written questions (2026-12-24)
+
+Online exams take written questions next to multiple choice: descriptive (2), fill in the blank (16) and short answer (32)
+are all **written questions** and share one path (no new type). Until 2026-12-24 taking an exam was choice-only: a written
+question had no input, counted as unanswered, and an exam containing one ("enhanced") stored the raw answers and scored 0 for
+a teacher who had no way to mark it. The rules live in `ExamMarking` (`src/Application/Service/ExamMarking.cs`). This is
+phase 1 of the design: no AI and no quota. AI marking for subscribers comes later, as its own plan feature `AiMarking`
+(per answer, not the per-exam `ExamAnalysis` quota).
+
+**Question data.** `ExamQuestions.Marks` (the printed marks; null counts as 1), `MarkPoints` (a written question's mark points
+from the mark scheme, JSON `[{"id","text","marks"}]`, text in HTML and sanitized like the question) and `NotMarkedOnline` (a
+written question answered by drawing or plotting: left out of the score, shown with its answer). The MCP import
+(`save_questions`: `marks`, `markPoints`, `notMarkedOnline`) and the admin question editor write them through
+`ExamQuestionWrites`; **a save that sends none of the three keeps the question's own**, so the exam builder and an admin form
+that doesn't show them never clear them. Mark points and `notMarkedOnline` are refused (import) or dropped (save) on choice
+questions.
+
+**How each question is marked** (`marked_by` on start and result):
+
+| Question | Marked by | In the stored score, XP and leaderboard |
+|---|---|---|
+| Choice (four-choice, two-choice, true/false) | `auto`: code, as before | Yes |
+| Short answer, fill in the blank | `auto` when the answer equals the worked answer (`AnswerFull`) after case, spaces, HTML, TeX `$` and a matching or missing unit are set aside (also its last line when labelled "Answer:"); otherwise `self` | Exact match: yes. Self: no |
+| Descriptive | `self`: the student ticks the mark points met (or gives the marks when there are none) | No |
+| `NotMarkedOnline` | `none` | Left out |
+
+**Choice-only exams are unchanged**: their sheet stays gama-api's `"question:choice,..."` and their score stays gama-api's
+rule (3 per right answer, minus 1 per wrong with negative marking, over the question count), byte for byte. An exam with a
+written question, a `NotMarkedOnline` one or one worth more than 1 mark (`ExamMarking.UsesMarks`) keeps a JSON sheet in
+`ExamAnswerSheets.Answers` (`{"v":2,"choices":{...},"written":{"id":{"text","by","awarded","points"}}}`, the column is
+`nvarchar(max)` since this change) and is scored by marks: **marks earned by code ÷ marks available** (a wrong choice with
+negative marking loses a third of its marks). That code-marked percent is `ExamAttempt.ResultScore`, `answerStats.total.percent`
+and what XP and "beat your best" read; `answerStats.total.true` counts only what code marked right. **Self marks never reach
+any of them**: they are added on the result only (`marks.self`, `markedPercent`), because a student can give themselves full
+marks.
+
+**Submit** (`POST exams/{id}/end`): each answer is the choice (a number, or `{"choice": n}`) or the written text (`{"text":
+...}` or the value itself; a short answer `5` may come as a number). A written answer is trimmed and cut at 2,000 characters
+and stored as typed (the frontend prints it escaped, so it isn't HTML-sanitized). Answer counts (`AnswersStat`) are only kept
+for choice questions.
+
+**Result** (`GET exams/{id}/result`): per question `marks`, `marked_by`, `awarded` (null while waiting for the student),
+`outcome` (`right`, `wrong`, `noAnswer`, `toMark`, `selfMarked`, `notMarked`) and, for written ones, `user_text`,
+`mark_points` and `points_met`. For an exam marked by marks `answerStats.total` (and each lesson) adds `toMark`,
+`selfMarked`, `notMarked`, `marks` (`available`, `auto`, `self`, `earned`) and `markedPercent`; a choice-only exam's
+`answerStats` is unchanged.
+
+**Self-marking** (`POST exams/{id}/result/self-mark`, `id` = the result): only the result's student (the exam's owner sees
+the result but can't mark it), only answers waiting for or already given the student's marks (an exact-match answer keeps its
+marks), within the question's marks; mark points are required when the question has them (unknown ids don't count, the total
+is capped at the question's marks). Can be sent again to change the marks. Answers with the result page.
+
+The 195 existing written-only exams (no submitted sheet on production at the change) now go through this path too.
+**Exports** (Word, Pdf, PowerPoint; the exam data now carries `marks`, `markPoints` and `notMarkedOnline` per question):
+
+- A paper with at least one written question prints its marks: "Total marks: N" above the questions and `[n]` at the right
+  of every question (an unset mark counts as 1). A choice-only paper prints no marks and is unchanged.
+- Answer space under each written question, kept with it on one page where it fits: a descriptive question gets ruled lines,
+  two per mark and at least three; a short answer or blank one dotted line; a question done on paper
+  (`notMarkedOnline`, e.g. a graph) a blank box of two lines per mark, at least four. Choice questions get none.
+  The rule lives in `ExamWordDocumentBuilder.AnswerSpace`; the Pdf uses the same line height.
+- Full Answers (and PowerPoint's FULL ANSWER slides) add a "Mark scheme" list under the worked answer, one line per mark
+  point with its marks.
+
+Still to do: the frontend inputs and self-marking, and the exam batch importing written papers.
+
+## Right-to-left questions (2026-12-24)
+
+Questions in Arabic, Persian or Urdu (also Hebrew) run right to left on the exam pages and in the exports. Nothing is set by
+hand: `TextDirection` decides from the text.
+
+- **The rule.** A question is `rtl` when most letters of its question text are in a right-to-left script; formulas (the editor's
+  `math-tex` spans, TeX between `\( \)`, `\[ \]` or `$ $`) and tags don't count. A question without letters (an image only)
+  goes by its options and worked answer. An English question with one Persian word stays `ltr`.
+- **Saved.** Every save (`ExamQuestionWrites.Apply`: admin editor, exam builder, MCP import) writes `ExamQuestions.Direction`.
+  Before this change it was always `"ltr"`.
+- **Read.** The exam start, result and question data (`direction`) and the export data use `TextDirection.Of(question)`: a
+  stored `rtl` stands, otherwise the text decides. So the rows saved before the change, all `ltr`, need no backfill.
+- **Exports.** Only a right-to-left question is mirrored; the paper's own labels (Name, Answer Key, Full Answers...) stay in
+  English and left to right, and a paper can mix both.
+  - Word: the question's tables get `bidiVisual` (number on the right, option 1 rightmost), its paragraphs `bidi` (Word then
+    reads "left" alignment as the start, so the text sits right and the marks left) and its right-to-left runs `rtl` with their
+    complex-script size and bold (`ExamWordDocumentBuilder.MakeRightToLeft`). Its answer lines keep the empty number column on
+    the right. Same for its Full Answers block.
+  - Pdf: the question's block, its answer lines and its full answer get `dir="rtl"`; the CSS uses `text-align:end` and
+    `margin-inline-start`, which mean the same as before in left-to-right text. The printing servers have no Arabic-script
+    font, so the Pdf brings its own: Noto Naskh Arabic, regular and bold (SIL Open Font License, embedded in the service
+    assembly, `Application/Service/Fonts/`), added as `@font-face` only when the paper has right-to-left text (also the header
+    template, for an Arabic-script title). It covers Arabic, Persian and Urdu letters (Urdu in Naskh style, not Nastaliq).
+  - PowerPoint: the shapes the question's content drew move to their mirror position across the slide (number badge right,
+    option 1 rightmost) and its paragraphs become right-to-left, right-aligned unless centered. Header and footer stay.
+  - A mark-scheme line of a right-to-left question ends with a right-to-left mark before its `[n]`, so a point ending in Latin
+    text (a formula, a unit) keeps its marks at the end of the line.
+- A left-to-right paper's Word and PowerPoint files are unchanged by this; its Pdf only uses the direction-neutral CSS names.
+
+Still to do: the exam batch making exams from right-to-left papers (it skips them today).
+
 ## Exam participation (admin, 2026-11-18)
 
 `GET admin/exam-participations` (`ExamAdminService.GetParticipationsAsync`) lists exam attempts (`ExamAttempts`), newest

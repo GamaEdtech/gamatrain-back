@@ -35,7 +35,16 @@ namespace GamaEdtech.Application.Service
         /// multiple of the font size.</summary>
         private const double SingleLineHeight = 1.15;
 
-        private const string FontFamily = "'Times New Roman', 'Liberation Serif', 'Tinos', serif";
+        // Noto Naskh Arabic only draws the Arabic, Persian and Urdu letters the Latin fonts lack (see RtlFontFaces).
+        private const string FontFamily = "'Times New Roman', 'Liberation Serif', 'Tinos', 'Noto Naskh Arabic', serif";
+
+        /// <summary>
+        /// The bundled Noto Naskh Arabic (regular and bold) as <c>@font-face</c> rules, added only to a paper with
+        /// right-to-left text: the servers that print the Pdf have no Arabic-script font, so those letters came out as empty
+        /// boxes. About 700 KB of base64, read from the assembly once.
+        /// </summary>
+        private static readonly Lazy<string> RtlFontFaces = new(() =>
+            FontFace("Fonts.NotoNaskhArabic-Regular.ttf", "normal") + FontFace("Fonts.NotoNaskhArabic-Bold.ttf", "bold"));
 
         /// <summary>Chromium wraps each page template in its own container with a fixed padding (top for the
         /// header, bottom for the footer) -- nominally 0.4cm, measured at ~14.8pt in real output; the templates
@@ -57,7 +66,7 @@ namespace GamaEdtech.Application.Service
         public static async Task<PdfPage> BuildAsync(ExamInformationResponseDto data, HeaderBrandAssets brandAssets, string? watermarkText)
         {
             var body = new StringBuilder();
-            _ = body.Append("<style>").Append(BuildStyles()).Append("</style>");
+            _ = body.Append("<style>").Append(NeedsRtlFont(data) ? RtlFontFaces.Value : string.Empty).Append(BuildStyles()).Append("</style>");
 
             if (!string.IsNullOrEmpty(watermarkText))
             {
@@ -66,9 +75,16 @@ namespace GamaEdtech.Application.Service
 
             if (data.Tests is not null)
             {
+                // A paper with written questions shows its total and each question's marks (same rule as the Word export).
+                var printsMarks = W.PrintsMarks(data.Tests);
+                if (printsMarks)
+                {
+                    _ = body.Append(CultureInfo.InvariantCulture, $"<div class=\"total-marks\">Total marks: <b>{W.TotalMarks(data.Tests)}</b></div>");
+                }
+
                 for (var i = 0; i < data.Tests.Count; i++)
                 {
-                    _ = body.Append(await BuildQuestionAsync(data.Tests[i], i, data.Tests.Count));
+                    _ = body.Append(await BuildQuestionAsync(data.Tests[i], i, data.Tests.Count, printsMarks));
                 }
 
                 _ = body.Append(await BuildAnswerKeyAsync(data.Tests));
@@ -138,6 +154,24 @@ namespace GamaEdtech.Application.Service
 
         private static string DataUri(byte[] png) => "data:image/png;base64," + Convert.ToBase64String(png);
 
+        private static string FontFace(string resource, string weight)
+        {
+            using var stream = typeof(ExamPdfHtmlBuilder).Assembly.GetManifestResourceStream(resource)
+                ?? throw new InvalidOperationException($"Missing embedded font {resource}.");
+            using var bytes = new MemoryStream();
+            stream.CopyTo(bytes);
+            return $"@font-face{{font-family:'Noto Naskh Arabic';font-weight:{weight};src:url(data:font/ttf;base64,{Convert.ToBase64String(bytes.ToArray())}) format('truetype');}}";
+        }
+
+        /// <summary>Whether any text of the paper is in a right-to-left script, so the Arabic-script font is needed.</summary>
+        internal static bool NeedsRtlFont(ExamInformationResponseDto data) => TextDirection.HasRtl(data.Exam?.Title) || TextDirection.HasRtl(W.TopicsText(data.Exam))
+            || (data.Tests ?? []).Any(t => t.IsRtl || TextDirection.HasRtl(t.Question) || TextDirection.HasRtl(t.AnswerHtml)
+                || TextDirection.HasRtl(t.OptionA) || TextDirection.HasRtl(t.OptionB) || TextDirection.HasRtl(t.OptionC) || TextDirection.HasRtl(t.OptionD)
+                || t.MarkPoints.Any(p => TextDirection.HasRtl(p.Text)));
+
+        /// <summary>The attribute that mirrors a right-to-left question's block (columns, alignment, indents).</summary>
+        private static string Dir(ExamInformationResponseDto.TestDto test) => test.IsRtl ? " dir=\"rtl\"" : string.Empty;
+
         private static string BuildStyles()
         {
             var cellPadding = Pt(DefaultCellHorizontalPaddingDxa);
@@ -167,6 +201,13 @@ namespace GamaEdtech.Application.Service
                 $".chip.q{{background:#{W.QuestionBadgeFill};color:#{W.QuestionBadgeText};font-size:{PtFromHalfPoints(22)};width:{Pt(W.QuestionBadgeSizeDxa)};height:{Pt(W.QuestionBadgeSizeDxa)};line-height:{Pt(W.QuestionBadgeSizeDxa)};}}",
                 $".chip.o{{background:#{W.BadgeGray};font-size:{PtFromHalfPoints(18)};width:{Pt(W.OptionBadgeSizeDxa)};height:{Pt(W.OptionBadgeSizeDxa)};line-height:{Pt(W.OptionBadgeSizeDxa)};}}",
                 ".center{text-align:center;}",
+                $".marks{{text-align:end;font-size:{PtFromHalfPoints(20)};}}",
+                $".total-marks{{text-align:right;font-size:{PtFromHalfPoints(20)};margin-bottom:6pt;}}",
+                $".answer-lines{{margin-inline-start:{Pt(W.QuestionNumberColumnDxa)};}}",
+                $".aline{{height:{Pt(W.AnswerLineHeightDxa)};box-sizing:border-box;break-inside:avoid;page-break-inside:avoid;}}",
+                $".aline.ruled{{border-bottom:0.5pt solid #{W.AnswerLineColor};}}",
+                $".aline.dotted{{border-bottom:1pt dotted #{W.AnswerLineColor};}}",
+                ".answer-lines .sep{margin-inline-start:-" + Pt(W.QuestionNumberColumnDxa) + ";}",
                 $".sep{{height:{LineHeightPt(W.QuestionBottomPaddingFontSizeHalfPoints / 2d)};border-bottom:1pt solid #{W.SeparatorNavy};}}",
                 $".gap{{height:{LineHeightPt(W.QuestionTopPaddingFontSizeHalfPoints / 2d)};}}",
                 ".answer-key{break-before:page;page-break-before:always;}",
@@ -181,15 +222,20 @@ namespace GamaEdtech.Application.Service
 
         // ---- Questions ---------------------------------------------------------------------------------
 
-        private static async Task<string> BuildQuestionAsync(ExamInformationResponseDto.TestDto test, int index, int totalCount)
+        private static async Task<string> BuildQuestionAsync(ExamInformationResponseDto.TestDto test, int index, int totalCount, bool printsMarks = false)
         {
             var html = new StringBuilder();
-            _ = html.Append("<div class=\"question\">").Append(GridTableStart())
+            _ = html.Append(CultureInfo.InvariantCulture, $"<div class=\"question\"{Dir(test)}>").Append(GridTableStart())
                 .Append("<tr><td class=\"num center\"><span class=\"chip q\">")
                 .Append(index + 1)
                 .Append(CultureInfo.InvariantCulture, $"</span></td><td class=\"qtext\" colspan=\"{W.ContentFineColumnCount}\">")
-                .Append(await NormalizeRichTextAsync(test.Question, indentSubParts: true))
-                .Append("</td></tr>");
+                .Append(await NormalizeRichTextAsync(test.Question, indentSubParts: true));
+            if (printsMarks)
+            {
+                _ = html.Append(CultureInfo.InvariantCulture, $"<div class=\"marks\">{W.MarksLabel(test)}</div>");
+            }
+
+            _ = html.Append("</td></tr>");
 
             if (test.HasOptions)
             {
@@ -200,9 +246,25 @@ namespace GamaEdtech.Application.Service
                 _ = html.Append(BuildCenteredFullWidthImageRow(test.QuestionFile));
             }
 
-            // The separator stays inside the question's unbreakable block (moves with it to the next page); the
-            // padding below it doesn't, same as the Word export, whose blank padding row is a separate table row.
-            _ = html.Append("</table><div class=\"sep\"></div></div>");
+            // A written question's answer lines sit outside its unbreakable block (same as the Word export), so a long answer's
+            // lines can go on over the next page. The separator then follows them.
+            var (lines, style) = W.AnswerSpace(test);
+            if (lines > 0)
+            {
+                _ = html.Append(CultureInfo.InvariantCulture, $"</table></div><div class=\"answer-lines\"{Dir(test)}>");
+                for (var l = 0; l < lines; l++)
+                {
+                    _ = html.Append(CultureInfo.InvariantCulture, $"<div class=\"aline {style.ToString().ToLowerInvariant()}\"></div>");
+                }
+
+                _ = html.Append("<div class=\"sep\"></div></div>");
+            }
+            else
+            {
+                // The separator stays inside the question's unbreakable block (moves with it to the next page); the
+                // padding below it doesn't, same as the Word export, whose blank padding row is a separate table row.
+                _ = html.Append("</table><div class=\"sep\"></div></div>");
+            }
             if (index < totalCount - 1)
             {
                 _ = html.Append("<div class=\"gap\"></div>");
@@ -342,7 +404,7 @@ namespace GamaEdtech.Application.Service
                 var level = indentSubParts ? ExamWordRichText.SubPartLevel(block.TextContent) : 0;
                 _ = output.Append(level == 0
                         ? "<p>"
-                        : string.Create(CultureInfo.InvariantCulture, $"<p style=\"padding-left:{Pt(ExamWordRichText.SubPartIndentDxa[level] + ExamWordRichText.SubPartHangingDxa[level])};text-indent:-{Pt(ExamWordRichText.SubPartHangingDxa[level])};\">"))
+                        : string.Create(CultureInfo.InvariantCulture, $"<p style=\"padding-inline-start:{Pt(ExamWordRichText.SubPartIndentDxa[level] + ExamWordRichText.SubPartHangingDxa[level])};text-indent:-{Pt(ExamWordRichText.SubPartHangingDxa[level])};\">"))
                     .Append(NodesToHtml(block.ChildNodes)).Append("</p>");
             }
 
@@ -426,9 +488,9 @@ namespace GamaEdtech.Application.Service
                 for (var i = 0; i < fullAnswers.Count; i++)
                 {
                     var (number, test) = fullAnswers[i];
-                    _ = html.Append("<div class=\"question\">").Append(GridTableStart())
+                    _ = html.Append(CultureInfo.InvariantCulture, $"<div class=\"question\"{Dir(test)}>").Append(GridTableStart())
                         .Append(CultureInfo.InvariantCulture, $"<tr><td class=\"num center\"><span class=\"chip q\">{number}</span></td><td class=\"opt\" colspan=\"{W.ContentFineColumnCount}\">")
-                        .Append(await NormalizeRichTextAsync(test.AnswerHtml, indentSubParts: true))
+                        .Append(await NormalizeRichTextAsync(W.FullAnswerHtml(test), indentSubParts: true))
                         .Append("</td></tr>");
                     if (!string.IsNullOrEmpty(test.AnswerFile))
                     {
@@ -573,6 +635,13 @@ namespace GamaEdtech.Application.Service
                 ? string.Empty
                 : $"<img src=\"data:image/svg+xml;base64,{Convert.ToBase64String(icon.Svg)}\" style=\"width:{widthPx}px;height:{heightPx}px;vertical-align:{verticalAlign};margin-right:3pt;\" />";
             var html = new StringBuilder();
+
+            // Chromium's header template doesn't see the body's styles: an Arabic-script title brings its own font.
+            if (TextDirection.HasRtl(exam?.Title) || TextDirection.HasRtl(topicsText))
+            {
+                _ = html.Append("<style>").Append(RtlFontFaces.Value).Append("</style>");
+            }
+
             _ = html.Append(CultureInfo.InvariantCulture,
                 $"<div style=\"width:100%;height:{Pt(W.PageMarginTopFor(topicsExtension))};position:relative;margin:0;font-family:{FontFamily};color:#{W.TextDark};-webkit-print-color-adjust:exact;print-color-adjust:exact;\">")
                 .Append(CultureInfo.InvariantCulture,
@@ -598,7 +667,7 @@ namespace GamaEdtech.Application.Service
 
             var titleRowMinDxa = W.HeaderBackgroundHeightDxa - W.HeaderBrandRowHeightDxa - W.HeaderMetadataRowHeightDxa - W.HeaderRowBordersAllowanceDxa;
             _ = html.Append(CultureInfo.InvariantCulture, $"<tr style=\"height:{Pt(titleRowMinDxa)}\">")
-                .Append(Cell(Encode(exam?.Title), 20, "left", "middle", true, false, false, true, $"font-size:12pt;line-height:{LineHeightPt(12)};font-weight:bold;"))
+                .Append(Cell($"<span dir=\"auto\">{Encode(exam?.Title)}</span>", 20, "left", "middle", true, false, false, true, $"font-size:12pt;line-height:{LineHeightPt(12)};font-weight:bold;"))
                 .Append("</tr>");
 
             _ = html.Append(CultureInfo.InvariantCulture, $"<tr style=\"height:{Pt(W.HeaderMetadataRowHeightDxa)}\">")
@@ -611,7 +680,7 @@ namespace GamaEdtech.Application.Service
             if (topicsText is not null)
             {
                 _ = html.Append(CultureInfo.InvariantCulture, $"<tr style=\"height:{Pt(W.TopicsRowHeightFor(topicsExtension))}\">")
-                    .Append(Cell($"Topics: <b>{Encode(topicsText)}</b>", 20, "left", "middle", true, false, false, false))
+                    .Append(Cell($"Topics: <b><bdi>{Encode(topicsText)}</bdi></b>", 20, "left", "middle", true, false, false, false))
                     .Append("</tr>");
             }
 

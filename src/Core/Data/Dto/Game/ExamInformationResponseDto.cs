@@ -93,6 +93,24 @@ namespace GamaEdtech.Data.Dto.Game
             /// </summary>
             public bool TestImageAnswers { get; set; }
 
+            /// <summary>The printed marks; null counts as 1. Shown as "[n]" by the exports when the exam has a written
+            /// question (see <c>ExamWordDocumentBuilder.PrintsMarks</c>).</summary>
+            public int? Marks { get; set; }
+
+#pragma warning disable CA1002 // Do not expose generic lists
+            /// <summary>A written question's mark points (HTML) from the mark scheme, listed under its full answer.</summary>
+            public List<ExamImport.ExamMarkPointDto> MarkPoints { get; set; } = [];
+#pragma warning restore CA1002 // Do not expose generic lists
+
+            /// <summary>Answered by drawing or plotting: the exports leave blank space under it instead of lines.</summary>
+            public bool NotMarkedOnline { get; set; }
+
+            /// <summary>"rtl" for a question in Arabic, Persian or Urdu: the exports mirror it (number on the right).</summary>
+            public string? Direction { get; set; }
+
+            /// <summary>Whether the exports lay this question out right to left.</summary>
+            public bool IsRtl => string.Equals(Direction, "rtl", StringComparison.OrdinalIgnoreCase);
+
             /// <summary>
             /// Descriptive-type tests (see exam 831) have all four options blank -- skip the MCQ grid for
             /// those. Prefers <see cref="QuestionType"/> ("fourchoice"/"descriptive") when it's a recognized

@@ -13,7 +13,8 @@ namespace GamaEdtech.Domain.Entity
 
     /// <summary>
     /// A finished attempt's answers, copied from gama-api's <c>azmoon_results</c> by <c>ImportExams</c>: the chosen
-    /// answer per question, as gama-api stores them ("question:choice,..."). The id is gama-api's own.
+    /// answer per question, as gama-api stores them ("question:choice,..."). The id is gama-api's own. An exam with a written
+    /// question keeps a JSON sheet instead (<c>ExamMarking.Sheet</c>: the choices, the written answers and their marks).
     /// </summary>
     [Table(nameof(ExamAnswerSheet))]
     public class ExamAnswerSheet : IEntity<ExamAnswerSheet, long>
@@ -41,9 +42,9 @@ namespace GamaEdtech.Domain.Entity
         [Column(nameof(AttemptId), DataType.Long)]
         public long? AttemptId { get; set; }
 
-        /// <summary>gama-api's <c>tests</c>: "question:choice" pairs.</summary>
-        [Column(nameof(Answers), DataType.String)]
-        [StringLength(4000)]
+        /// <summary>gama-api's <c>tests</c>: "question:choice" pairs; or, for an exam with written questions, the JSON sheet.
+        /// Unicode and unlimited since written answers (2026-12-24): a sheet holds up to 2,000 characters per answer.</summary>
+        [Column(nameof(Answers), DataType.UnicodeMaxString)]
         public string? Answers { get; set; }
 
         [Column(nameof(CreationDate), DataType.DateTimeOffset)]

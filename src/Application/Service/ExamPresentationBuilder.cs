@@ -390,28 +390,29 @@ namespace GamaEdtech.Application.Service
 
             for (var k = 0; k < questionParts.Count; k++)
             {
-                await DrawSlideAsync(questionParts[k], context, questionPages[k], hidden: false, k > 0 ? ("CONTINUED", TextMuted) : null, questionButtons[k]);
+                await DrawSlideAsync(questionParts[k], context, questionPages[k], hidden: false, k > 0 ? ("CONTINUED", TextMuted) : null, questionButtons[k], test.IsRtl);
             }
 
             for (var k = 0; k < optionAnswerParts.Count; k++)
             {
-                await DrawSlideAsync(optionAnswerParts[k], context, optionAnswerPages[k], hidden: true, ("ANSWER", AnswerGreen), optionAnswerButtons[k]);
+                await DrawSlideAsync(optionAnswerParts[k], context, optionAnswerPages[k], hidden: true, ("ANSWER", AnswerGreen), optionAnswerButtons[k], test.IsRtl);
             }
 
             for (var k = 0; k < fullAnswerParts.Count; k++)
             {
-                await DrawSlideAsync(fullAnswerParts[k], context, fullAnswerPages[k], hidden: true, ("FULL ANSWER", AnswerGreen), fullAnswerButtons[k]);
+                await DrawSlideAsync(fullAnswerParts[k], context, fullAnswerPages[k], hidden: true, ("FULL ANSWER", AnswerGreen), fullAnswerButtons[k], test.IsRtl);
             }
 
             return slideId;
         }
 
         private static async Task DrawSlideAsync(SlidePart slidePart, SlideContext context, List<Block> blocks, bool hidden,
-            (string Text, string FillHex)? tag, List<SlideButton> buttons)
+            (string Text, string FillHex)? tag, List<SlideButton> buttons, bool rightToLeft = false)
         {
             var shapeTree = new P.ShapeTree();
             AppendGroupShapeProperties(shapeTree);
             AppendHeader(slidePart, shapeTree, context, tag);
+            var headerShapes = shapeTree.ChildElements.Count;
 
             var y = ContentTop;
             for (var k = 0; k < blocks.Count; k++)
@@ -425,8 +426,42 @@ namespace GamaEdtech.Application.Service
                 y += blocks[k].Height;
             }
 
+            if (rightToLeft)
+            {
+                MirrorRightToLeft(shapeTree.ChildElements.Skip(headerShapes));
+            }
+
             AppendFooter(slidePart, shapeTree, context, buttons);
             SaveSlide(slidePart, shapeTree, hidden);
+        }
+
+        /// <summary>
+        /// Lays a right-to-left question's content (Arabic, Persian, Urdu) out from the right: every shape it drew moves to the
+        /// mirror position across the slide's middle (the number badge goes right, option 1 rightmost, a picture beside the
+        /// options to the left), and its paragraphs become right-to-left ones, right-aligned unless centered. The header and
+        /// footer stay as they are.
+        /// </summary>
+        private static void MirrorRightToLeft(IEnumerable<OpenXmlElement> shapes)
+        {
+            foreach (var shape in shapes.ToList())
+            {
+                // A shape's (or group's) own position is its first offset; a group's members keep theirs, relative to it.
+                if (shape.Descendants<A.Offset>().FirstOrDefault() is { X.Value: var x } offset
+                    && offset.Parent?.Elements<A.Extents>().FirstOrDefault() is { Cx.Value: var width })
+                {
+                    offset.X = SlideWidth - x - width;
+                }
+
+                foreach (var paragraph in shape.Descendants<A.Paragraph>())
+                {
+                    var properties = paragraph.ParagraphProperties ?? paragraph.PrependChild(new A.ParagraphProperties());
+                    properties.RightToLeft = true;
+                    if (properties.Alignment is null || properties.Alignment.Value == A.TextAlignmentTypeValues.Left)
+                    {
+                        properties.Alignment = A.TextAlignmentTypeValues.Right;
+                    }
+                }
+            }
         }
 
         /// <summary>Fills slides from the top with <paramref name="blocks"/>, starting a new slide whenever the next block
@@ -629,7 +664,7 @@ namespace GamaEdtech.Application.Service
         /// beside the first), then its answer image.</summary>
         private static List<Block> BuildAnswerBlocks(ExamInformationResponseDto.TestDto test, int index, Dictionary<string, byte[]> images)
         {
-            var blocks = TextBlocks(test.AnswerHtml, OptionFontSize, bold: false, TextDark, AnswerGreenBg);
+            var blocks = TextBlocks(W.FullAnswerHtml(test), OptionFontSize, bold: false, TextDark, AnswerGreenBg);
             _ = AddPictureBlock(blocks, test.AnswerFile, images, QuestionTextX, QuestionTextWidth, PageContentHeight);
             return WithNumberBadge(blocks, index);
         }

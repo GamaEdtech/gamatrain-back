@@ -3,6 +3,7 @@ namespace GamaEdtech.Application.Service
     using System.Diagnostics.CodeAnalysis;
     using System.Globalization;
     using System.Linq;
+    using System.Text.Json;
     using System.Text.Json.Nodes;
 
     using GamaEdtech.Common.Core;
@@ -151,16 +152,51 @@ namespace GamaEdtech.Application.Service
 
                 List<long> ids = [.. ContentFields.QuestionIdsOf(exam.QuestionIds)];
                 var questions = await uow.GetRepository<ExamQuestion>().GetManyQueryable(t => ids.Contains(t.Id), tracking: true).ToDictionaryAsync(t => t.Id);
-                var chosen = ids.ToDictionary(t => t, t => Choice(answers[t.ToString(CultureInfo.InvariantCulture)]));
+                var given = ids.ToDictionary(t => t, t => answers[t.ToString(CultureInfo.InvariantCulture)]);
+                var chosen = ids.ToDictionary(t => t, t => questions.TryGetValue(t, out var q) && ExamMarking.IsWritten(q.Type) ? null : Choice(given[t]));
                 var now = DateTimeOffset.UtcNow;
 
-                // gama-api's normal exams keep "question:choice" for every question in exam order (no answer: empty) and grade
-                // it now; an exam of written answers keeps the answers given and is scored by its teacher (0 until then).
-                var enhanced = !NormalAnswerTypes.Contains(exam.Type);
-                var sheet = enhanced
-                    ? answers.ToJsonString()
-                    : string.Join(',', ids.Select(t => $"{t}:{(chosen[t] is int c ? c.ToString(CultureInfo.InvariantCulture) : string.Empty)}"));
-                var score = enhanced ? 0 : Score(exam, ids.Where(questions.ContainsKey).Select(t => (questions[t].TrueAnswer, chosen[t])));
+                // An exam of choices only keeps gama-api's "question:choice" for every question in exam order (no answer: empty)
+                // and its score. One with written questions keeps a JSON sheet: a short answer equal to its worked answer gets full
+                // marks now, any other written answer waits for the student to mark it; the score is the marks earned by code out
+                // of the marks available (self marks never count in it). See docs/business/exams-and-content.md, "Written questions".
+                string sheet;
+                decimal score;
+                List<ExamQuestion> inOrder = [.. ids.Where(questions.ContainsKey).Select(t => questions[t])];
+                if (ExamMarking.UsesMarks(inOrder))
+                {
+                    ExamMarking.Sheet marked = new();
+                    foreach (var question in inOrder)
+                    {
+                        if (question.NotMarkedOnline)
+                        {
+                            continue;
+                        }
+
+                        if (ExamMarking.IsWritten(question.Type))
+                        {
+                            if (ExamMarking.WrittenText(given[question.Id]) is { } text)
+                            {
+                                var exact = ExamMarking.IsShort(question.Type) && ExamMarking.ExactMatch(text, question.AnswerFull);
+                                marked.Written[question.Id] = exact
+                                    ? new() { Text = text, By = ExamMarking.Auto, Awarded = ExamMarking.MarksOf(question) }
+                                    : new() { Text = text, By = ExamMarking.Self };
+                            }
+                        }
+                        else if (chosen[question.Id] is int choice)
+                        {
+                            marked.Choices[question.Id] = choice;
+                        }
+                    }
+
+                    sheet = ExamMarking.WriteSheet(marked);
+                    score = AutoScore(exam, inOrder, marked);
+                }
+                else
+                {
+                    sheet = string.Join(',', ids.Select(t => $"{t}:{(chosen[t] is int c ? c.ToString(CultureInfo.InvariantCulture) : string.Empty)}"));
+                    score = Score(exam, inOrder.Select(t => (t.TrueAnswer, chosen[t.Id])));
+                }
 
                 var sheetRow = new ExamAnswerSheet
                 {
@@ -178,12 +214,9 @@ namespace GamaEdtech.Application.Service
                 attempt.ResultScore = PastPaperOutput.Number(score);
                 attempt.SyncDate = now;
                 exam.ParticipantCount++;
-                if (!enhanced)
+                foreach (var question in inOrder.Where(t => !t.NotMarkedOnline && !ExamMarking.IsWritten(t.Type)))
                 {
-                    foreach (var id in ids.Where(questions.ContainsKey))
-                    {
-                        questions[id].AnswersStat = AnswersStat(questions[id].AnswersStat, chosen[id]);
-                    }
+                    question.AnswersStat = AnswersStat(question.AnswersStat, chosen[question.Id]);
                 }
 
                 // One save holds the attempt's finish, its sheet, the count and the stats. The attempt's Status is a concurrency
@@ -249,10 +282,13 @@ namespace GamaEdtech.Application.Service
                     List<long> ids = [.. ContentFields.QuestionIdsOf(exam.QuestionIds)];
                     var questions = await uow.GetRepository<ExamQuestion>().GetManyQueryable(t => ids.Contains(t.Id)).ToDictionaryAsync(t => t.Id);
                     var sheet = await uow.GetRepository<ExamAnswerSheet>().GetManyQueryable(t => t.AttemptId == attempt.Id).Select(t => t.Answers).FirstOrDefaultAsync();
-                    var given = SheetAnswers(sheet);
+                    var given = ExamMarking.ReadSheet(sheet);
                     var context = await LoadContextAsync(uow, [exam], [.. questions.Values]);
-                    var items = ids.Where(questions.ContainsKey).Select(t => ResultQuestion(questions[t], given.GetValueOrDefault(t), context)).ToList();
-                    var stats = AnswerStats(items, exam.ScoreType ?? 1);
+                    List<ExamQuestion> inOrder = [.. ids.Where(questions.ContainsKey).Select(t => questions[t])];
+                    var negative = exam.ScoreType == 2;
+                    var marks = inOrder.Select(t => ExamMarking.MarkOf(t, given, negative)).ToList();
+                    var items = inOrder.Select((t, i) => ResultQuestion(t, given, marks[i], context)).ToList();
+                    var stats = ExamMarking.UsesMarks(inOrder) ? MarkStats(items, marks) : AnswerStats(items, exam.ScoreType ?? 1);
                     answerStats = stats;
                     result = new JsonArray([.. items.Select(t => (JsonNode)t)]);
                     if (attempt.ResultScore is null)
@@ -330,6 +366,79 @@ namespace GamaEdtech.Application.Service
         }
 
         public ExamResultDetailResponseDto? ReadExamResultDetail([NotNull] JsonObject page) => ExamResultPageReader.Read(page);
+
+        public async Task<ResultData<JsonObject>> SelfMarkAsync([NotNull] ExamSelfMarkRequestDto requestDto)
+        {
+            try
+            {
+                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+                var attempt = await uow.GetRepository<ExamAttempt>().GetManyQueryable(t => t.Id == requestDto.ResultId).FirstOrDefaultAsync();
+                if (attempt is null || attempt.Status != 1)
+                {
+                    return Failed<JsonObject>("noResult");
+                }
+
+                // Only the student marks their own answers: the exam's owner sees the result but never marks it.
+                if (attempt.UserId != requestDto.UserId)
+                {
+                    return Failed<JsonObject>("accessDenied");
+                }
+
+                var row = await uow.GetRepository<ExamAnswerSheet>().GetManyQueryable(t => t.AttemptId == attempt.Id, tracking: true).FirstOrDefaultAsync();
+                var sheet = ExamMarking.ReadSheet(row?.Answers);
+                if (row is null || sheet.Written.Count == 0)
+                {
+                    return Failed<JsonObject>("nothingToMark");
+                }
+
+                List<long> ids = [.. requestDto.Questions.Select(t => t.QuestionId).Distinct()];
+                var questions = await uow.GetRepository<ExamQuestion>().GetManyQueryable(t => ids.Contains(t.Id)).ToDictionaryAsync(t => t.Id);
+                foreach (var mark in requestDto.Questions)
+                {
+                    // Only a written answer of this sheet that waits for (or has) the student's marks; one marked by code keeps its marks.
+                    if (!sheet.Written.TryGetValue(mark.QuestionId, out var written) || written.By != ExamMarking.Self
+                        || !questions.TryGetValue(mark.QuestionId, out var question))
+                    {
+                        return Failed<JsonObject>("wrongRequest");
+                    }
+
+                    var max = ExamMarking.MarksOf(question);
+                    var points = ExamMarking.Points(question.MarkPoints);
+                    if (points.Count > 0)
+                    {
+                        if (mark.Points is null)
+                        {
+                            return Failed<JsonObject>("requiredField");
+                        }
+
+                        List<int> ticked = [.. mark.Points.Where(t => points.Any(p => p.Id == t)).Distinct().Order()];
+                        written.PointsMet = ticked;
+                        written.Awarded = ExamMarking.AwardedForPoints(points, ticked, max);
+                    }
+                    else
+                    {
+                        if (mark.Awarded is not int awarded || awarded < 0 || awarded > max)
+                        {
+                            return Failed<JsonObject>("wrongRequest");
+                        }
+
+                        written.PointsMet = null;
+                        written.Awarded = awarded;
+                    }
+                }
+
+                // The stored score (ResultScore) stays the code-marked one: self marks only show on the result.
+                row.Answers = ExamMarking.WriteSheet(sheet);
+                row.SyncDate = DateTimeOffset.UtcNow;
+                _ = await uow.SaveChangesAsync();
+                return await GetExamResultPageAsync(new() { ExamId = attempt.Id, SecretKey = null, UserId = requestDto.UserId });
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message }] };
+            }
+        }
 
         public async Task<ResultData<bool>> ValidateTestAsync([NotNull] TestTimeRequestDto requestDto)
         {
@@ -530,6 +639,62 @@ namespace GamaEdtech.Application.Service
             return exam.QuestionCount > 0 ? Math.Round(sum * 100m / (exam.QuestionCount * 3), 1, MidpointRounding.AwayFromZero) : 0;
         }
 
+        /// <summary>The score of an exam marked by marks (<see cref="ExamMarking.UsesMarks"/>): the marks earned by code (choices
+        /// and exact-match short answers) out of the marks available, questions not marked online left out. A written answer the
+        /// student marks earns nothing here, so self marks never reach the score, XP or the leaderboard. Internal for the tests.</summary>
+        internal static decimal AutoScore(Exam exam, IReadOnlyList<ExamQuestion> questions, ExamMarking.Sheet sheet)
+        {
+            var marks = questions.Select(t => ExamMarking.MarkOf(t, sheet, exam.ScoreType == 2)).ToList();
+            return ExamMarking.Percent(marks.Where(t => t.By == ExamMarking.Auto).Sum(t => t.Awarded ?? 0), marks.Sum(t => t.Max));
+        }
+
+        /// <summary>
+        /// <see cref="AnswerStats"/> for an exam marked by marks, in the same shape: <c>true</c> counts only what code marked right
+        /// (what XP is paid for), <c>false</c> the wrong choices, <c>noAnswer</c> the blanks, and <c>percent</c> is the code-marked
+        /// score. Added: <c>toMark</c> and <c>selfMarked</c> (written answers waiting for, or given, the student's marks),
+        /// <c>notMarked</c>, and <c>marks</c> (available, auto, self, earned) with <c>markedPercent</c>, self marks included.
+        /// </summary>
+        private static JsonObject MarkStats(List<JsonObject> questions, List<ExamMarking.Mark> marks)
+        {
+            JsonObject Total(IEnumerable<int> indexes, string? title)
+            {
+                List<ExamMarking.Mark> list = [.. indexes.Select(i => marks[i])];
+                var available = list.Sum(t => t.Max);
+                var auto = list.Where(t => t.By == ExamMarking.Auto).Sum(t => t.Awarded ?? 0);
+                var self = list.Where(t => t.By == ExamMarking.Self).Sum(t => t.Awarded ?? 0);
+                int Count(ExamMarking.MarkOutcome outcome) => list.Count(t => t.Outcome == outcome);
+                JsonObject data = [];
+                if (title is not null)
+                {
+                    data["title"] = title;
+                }
+
+                data["num"] = list.Count;
+                data["true"] = Count(ExamMarking.MarkOutcome.Right);
+                data["false"] = Count(ExamMarking.MarkOutcome.Wrong);
+                data[title is null ? "noAnswer" : "noanswer"] = Count(ExamMarking.MarkOutcome.NoAnswer);
+                data["toMark"] = Count(ExamMarking.MarkOutcome.ToMark);
+                data["selfMarked"] = Count(ExamMarking.MarkOutcome.SelfMarked);
+                data["notMarked"] = Count(ExamMarking.MarkOutcome.NotMarked);
+                data["percent"] = ExamMarking.Percent(auto, available);
+                data["marks"] = new JsonObject { ["available"] = available, ["auto"] = auto, ["self"] = self, ["earned"] = auto + self };
+                data["markedPercent"] = ExamMarking.Percent(auto + self, available);
+                return data;
+            }
+
+            JsonObject byLesson = [];
+            foreach (var lesson in Enumerable.Range(0, questions.Count).GroupBy(i => (string?)questions[i]["lesson"] ?? string.Empty))
+            {
+                byLesson[lesson.Key] = Total(lesson, (string?)questions[lesson.First()]["lesson_title"] ?? string.Empty);
+            }
+
+            return new()
+            {
+                ["total"] = Total(Enumerable.Range(0, questions.Count), null),
+                ["lessons"] = byLesson,
+            };
+        }
+
         /// <summary>gama-api's <c>calcAnswerStats</c>: right, wrong and unanswered per subject and in total, with their percent.</summary>
         private static JsonObject AnswerStats(List<JsonObject> questions, byte scoreType)
         {
@@ -618,22 +783,6 @@ namespace GamaEdtech.Application.Service
             return stats.ToJsonString();
         }
 
-        private static Dictionary<long, int> SheetAnswers(string? sheet)
-        {
-            Dictionary<long, int> answers = [];
-            foreach (var pair in (sheet ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            {
-                var parts = pair.Split(':');
-                if (parts.Length == 2 && long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var id)
-                    && int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var choice))
-                {
-                    answers[id] = choice;
-                }
-            }
-
-            return answers;
-        }
-
         /// <summary>The exam's refusal of a start or submit, gama-api's <c>isParticipable</c>: gone, not public, not open yet, or (to
         /// start) over.</summary>
         private static string? ParticipationRefusal(Exam exam, DateTimeOffset now, bool ending) => exam switch
@@ -701,13 +850,17 @@ namespace GamaEdtech.Application.Service
                 ["c_file"] = ImageUrl(question.FileC) ?? string.Empty,
                 ["d_file"] = ImageUrl(question.FileD) ?? string.Empty,
                 ["answer_view_type"] = Invariant(question.AnswerViewType),
-                ["direction"] = question.Direction,
+                ["direction"] = TextDirection.Of(question),
                 ["testImgAnswers"] = !string.IsNullOrEmpty(question.FileA),
+                ["marks"] = ExamMarking.MarksOf(question),
+                // auto (a choice), self (written: the student types it; a short answer equal to the worked answer is marked by
+                // code) or none (draw or plot: not answered online).
+                ["marked_by"] = ExamMarking.MarkedBy(question),
             };
         }
 
         /// <summary>A question in the result (gama-api's <c>getItemsForResult</c>): with its correct and the student's answer.</summary>
-        private JsonObject ResultQuestion(ExamQuestion question, int given, Context context)
+        private JsonObject ResultQuestion(ExamQuestion question, ExamMarking.Sheet sheet, ExamMarking.Mark mark, Context context)
         {
             var data = TakingQuestion(question, context);
             var topics = context.Place(question).Topics;
@@ -718,7 +871,21 @@ namespace GamaEdtech.Application.Service
             data["answer_full"] = question.AnswerFull ?? string.Empty;
             data["answer_full_file"] = ImageUrl(question.AnswerFullFile) ?? string.Empty;
             data["true_answer"] = Invariant(question.TrueAnswer);
+            var given = sheet.Choices.GetValueOrDefault(question.Id);
             data["user_answer"] = given is >= 1 and <= 4 ? Invariant(given) : null;
+
+            // How it was marked (marked_by: auto, self or none) and its marks; null awarded waits for the student's marks.
+            data["marked_by"] = mark.By;
+            data["awarded"] = mark.Awarded is decimal awarded ? JsonValue.Create(Math.Round(awarded, 2)) : null;
+            data["outcome"] = JsonNamingPolicy.CamelCase.ConvertName(mark.Outcome.ToString());
+            if (ExamMarking.IsWritten(question.Type))
+            {
+                var written = sheet.Written.GetValueOrDefault(question.Id);
+                data["user_text"] = written?.Text;
+                data["mark_points"] = new JsonArray([.. ExamMarking.Points(question.MarkPoints).Select(t => (JsonNode)new JsonObject { ["id"] = t.Id, ["text"] = t.Text, ["marks"] = t.Marks })]);
+                data["points_met"] = new JsonArray([.. (written?.PointsMet ?? []).Select(t => (JsonNode)t)]);
+            }
+
             return data;
         }
 
@@ -729,7 +896,12 @@ namespace GamaEdtech.Application.Service
             _ => null,
         };
 
-        private static int? Choice(JsonNode? value) => Long(value) is long choice and >= 1 and <= 4 ? (int)choice : null;
+        /// <summary>A chosen option, 1 to 4: the value itself, as gama-api's page sends it, or <c>{"choice": n}</c>.</summary>
+        private static int? Choice(JsonNode? value)
+        {
+            var number = value is JsonObject answer ? answer["choice"] : value;
+            return Long(number) is long choice and >= 1 and <= 4 ? (int)choice : null;
+        }
 
         private static long? Long(JsonNode? value) => value is JsonValue v
             && long.TryParse(v.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) ? number : null;

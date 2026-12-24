@@ -105,6 +105,21 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **Right-to-left questions (2026-12-24).** Questions in Arabic, Persian or Urdu get `Direction = rtl`, worked out from their
+  text on every save and on read (older rows all said `ltr`). The Word, Pdf and PowerPoint exports mirror such a question (number
+  on the right, options from the right); the Pdf embeds Noto Naskh Arabic because the printing servers have no Arabic-script
+  font. English papers' exports are unchanged. See `docs/business/exams-and-content.md`, "Right-to-left questions".
+
+- **Written questions in online exams, phase 1 (2026-12-24).** Descriptive, short-answer and fill-in-the-blank questions can
+  be answered online: a short answer equal to its worked answer is marked by code, other written answers are marked by the
+  student against the mark points (`POST exams/{id}/result/self-mark`), and drawing questions (`NotMarkedOnline`) aren't
+  marked. Exams with written questions keep a JSON answer sheet and score marks earned by code over marks available;
+  choice-only exams keep gama-api's sheet and score unchanged. Self marks never reach `ResultScore`, XP or the leaderboard.
+  New question columns `Marks`, `MarkPoints`, `NotMarkedOnline` (MCP import and admin editor). No AI yet; AI marking will be
+  its own `AiMarking` plan feature. The Word/Pdf/PowerPoint exports print marks, answer lines sized by the marks and the
+  mark scheme for papers with written questions (choice-only exports unchanged). See `docs/business/exams-and-content.md`,
+  "Written questions".
+
 - **Leaderboard, XP and badges; points pay for nothing (2026-12-17).** Points are now leaderboard XP only: every paid
   feature is the plan's quota or refused with the plan to get (`GameService.SpendPointsAsync` lost its points fallback),
   points top-ups are refused, and wrong answers no longer cost points. XP comes from practice (per answer, plus +5 for

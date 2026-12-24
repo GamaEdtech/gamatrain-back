@@ -364,6 +364,11 @@ namespace GamaEdtech.Application.Service
         public Task<ResultData<JsonObject>> StartExamAsync(long userId, long examId, string? secretKey)
             => examSource.Value.StartExamAsync(new() { ExamId = examId, SecretKey = secretKey, UserId = userId > 0 ? userId : null });
 
+        public Task<ResultData<JsonObject>> SelfMarkAsync(long userId, long resultId, [NotNull] IReadOnlyList<ExamSelfMarkRequestDto.QuestionMark> questions)
+            => userId > 0
+                ? examSource.Value.SelfMarkAsync(new() { ResultId = resultId, UserId = userId, Questions = questions })
+                : Task.FromResult(new ResultData<JsonObject>(OperationResult.Failed) { Errors = [new() { Message = "accessDenied", Reference = "accessDenied" }] });
+
         public Task<ResultData<JsonObject>> GetUserResultsAsync(long userId, string? secretKey, string? query)
             => examSource.Value.GetUserResultsAsync(new() { SecretKey = secretKey, UserId = userId > 0 ? userId : null, Query = query });
 

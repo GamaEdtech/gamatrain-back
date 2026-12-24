@@ -354,6 +354,9 @@ namespace GamaEdtech.Application.Service
                 data.AnswerDImage = ImageUrl(question.FileD);
                 data.AnswerFullImage = ImageUrl(question.AnswerFullFile);
                 data.Resource = question.Resource;
+                data.Marks = question.Marks;
+                data.MarkPoints = [.. ExamMarking.Points(question.MarkPoints).Select(t => new Data.Dto.ExamImport.ExamMarkPointDto { Text = t.Text, Marks = t.Marks })];
+                data.NotMarkedOnline = question.NotMarkedOnline;
                 return new(OperationResult.Succeeded) { Data = data };
             }
             catch (Exception exc)
@@ -380,7 +383,6 @@ namespace GamaEdtech.Application.Service
                     CoreOwnerId = coreId ?? 0,
                     OwnerUserId = userId,
                     Code = await ExamQuestionWrites.NewCodeAsync(uow.GetRepository<ExamQuestion>().GetManyQueryable(t => true).Select(t => t.Code)),
-                    Direction = "ltr",
                     Status = requestDto.Status ?? 0,
                     CreationDate = now,
                     LastModifyDate = now,
@@ -662,7 +664,10 @@ namespace GamaEdtech.Application.Service
         private static void Apply(ExamQuestion question, ExamQuestionEditDto edit) => ExamQuestionWrites.Apply(question, new(edit.BoardId, edit.GradeId,
             edit.SubjectId, ExamQuestionWrites.TopicIds(edit.CoreTopicIds), edit.Level, edit.Type ?? 0, edit.Question,
             [edit.AnswerA, edit.AnswerB, edit.AnswerC, edit.AnswerD], edit.TrueAnswer, edit.AnswerFull, edit.Resource,
-            !string.IsNullOrEmpty(question.FileA)));
+            !string.IsNullOrEmpty(question.FileA),
+            edit.Marks is not null || edit.MarkPoints is not null || edit.NotMarkedOnline is not null
+                ? new(edit.Marks, edit.MarkPoints?.Select(t => (t.Text, t.Marks)).ToList(), edit.NotMarkedOnline ?? false)
+                : null));
 
         private static async Task<bool> TypesExistAsync(IUnitOfWork uow, int? board, int? grade, int? subject, string? topics)
         {

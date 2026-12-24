@@ -210,6 +210,8 @@ namespace GamaEdtech.Presentation.Mcp
                 Answer = t.Answer,
                 AnswerSource = t.AnswerSource,
                 Marks = t.Marks,
+                MarkPoints = t.MarkPoints?.Select(p => new ExamMarkPointDto { Text = p.Text, Marks = p.Marks }).ToList(),
+                NotMarkedOnline = t.NotMarkedOnline,
                 TopicId = t.TopicId,
                 Level = t.Level,
                 NeedsFigure = t.NeedsFigure,
