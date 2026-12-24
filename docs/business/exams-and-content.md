@@ -1441,6 +1441,12 @@ answers within 1 mark of the examiner's) and with the frontend.
   (`requested`) and how many answers are still marking (`pending`, for the page to poll).
 - **Score, XP, leaderboard**: unchanged for now. The stored score (`percent`, `ResultScore`) stays the code-marked one, so AI marks
   don't reach XP or the leaderboard yet (open question: count them after the accuracy test or after a month of reports).
+- **Refused for no plan or none left**: the `ai-mark` refusal (`noSubscription`/`noQuota`) carries the same offer as a refused
+  download (`reason`, `currentSubscriptionId`, `currentPlanId`/`currentPlanTitle`, `upgradeSuggestions` = the plans with AI marking,
+  with their prices, `availableBillingIntervals`), from `ISubscriptionQuotaService.GetRefusalAsync`, which builds it the way
+  `ConsumeQuotaAsync` does without charging anything. The result page opens those plans (a plan switch when there is a current
+  subscription, a purchase otherwise) with a return link to the result and asks `ai-mark` again after the checkout; the answers
+  stay self-marked until then, so a refusal changes nothing on the result.
 - **Before typing**: `GET exams/{id}/start` and `GET exams/ai-marking` return `aiMarking` (`enabled`, `available`, `left`; `left`
   null when the plan sets no limit).
 - Still to come: photo and voice answers, the "this mark looks wrong" report that takes a cached mark out, and the frontend.

@@ -121,7 +121,15 @@ namespace GamaEdtech.Application.Service
                 var status = (await GetStatusAsync(userId)).Data;
                 if (status is not { Available: true })
                 {
-                    return Refused(status?.Left is 0 ? "noQuota" : "noSubscription");
+                    // Not an error to show as such: the page opens the plans that have AI marking (the offer) and, after the
+                    // checkout, asks again for this same result.
+                    var reason = status?.Left is 0 ? "noQuota" : "noSubscription";
+                    var offer = await subscriptionQuotaService.Value.GetRefusalAsync(userId, FeatureCodes.AiMarking);
+                    return new(OperationResult.Failed)
+                    {
+                        Errors = [new() { Message = reason, Reference = reason }],
+                        Data = new() { Offer = offer.Data },
+                    };
                 }
 
                 foreach (var written in markable)

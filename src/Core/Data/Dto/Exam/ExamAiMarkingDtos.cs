@@ -1,5 +1,7 @@
 namespace GamaEdtech.Data.Dto.Exam
 {
+    using GamaEdtech.Data.Dto.Subscription;
+
     /// <summary>Whether the caller's written answers can be AI-marked: the feature is on (<c>AiMarking:Enabled</c>), their
     /// subscription has the AiMarking feature, and how many answers it can still mark (<see cref="Left"/>, null when the plan
     /// sets no limit).</summary>
@@ -19,5 +21,9 @@ namespace GamaEdtech.Data.Dto.Exam
         public int Queued { get; set; }
 
         public bool AlreadyRequested { get; set; }
+
+        /// <summary>On a noSubscription or noQuota refusal: why, the current plan and the plans that have AI marking with their
+        /// prices (the same offer a refused download carries), so the page can open the plans and come back to this result.</summary>
+        public ConsumeQuotaResponseDto? Offer { get; set; }
     }
 }

@@ -382,234 +382,255 @@ namespace GamaEdtech.Application.Service
                     // Lost a race against a concurrent consumer; retry once against a fresh read.
                 }
 
-                // Earliest-expiring, same tie-break ConsumeQuotaAsync's own candidate query above uses - a user
-                // can have more than one Active subscription (stacking is permitted, never blocked at purchase
-                // time), so this is "a" representative current subscription, not necessarily the only one. Good
-                // enough for the client to know "I already have something active, route this as a switch, not a
-                // fresh purchase" - see docs/business/subscriptions.md, "Quota consumption and the points
-                // fallback" and the CurrentSubscriptionId doc comment on ConsumeQuotaResponseDto.
-                var activeSubscription = await uow.GetRepository<UserSubscription>()
-                    .GetManyQueryable(s => s.UserId == requestDto.UserId && s.Status == UserSubscriptionStatus.Active && s.ExpirationDate > now)
-                    .OrderBy(s => s.ExpirationDate)
-                    .Select(s => new { s.Id, s.SubscriptionPlanId, PlanTitle = s.SubscriptionPlan!.Title, s.BillingInterval })
-                    .FirstOrDefaultAsync();
-
-                QuotaFailureReason reason;
-                int? currentLimit = 0;
-                if (activeSubscription is null)
-                {
-                    reason = QuotaFailureReason.NoActiveSubscription;
-                }
-                else
-                {
-                    var existingQuota = await quotaRepository.GetManyQueryable(q =>
-                            q.Features.Any(f => f.Feature!.Code == requestDto.FeatureCode)
-                            && q.UserSubscription!.UserId == requestDto.UserId
-                            && q.UserSubscription.Status == UserSubscriptionStatus.Active
-                            && q.UserSubscription.ExpirationDate > now)
-                        .Select(q => new { q.Limit })
-                        .FirstOrDefaultAsync();
-
-                    if (existingQuota is null)
-                    {
-                        reason = QuotaFailureReason.FeatureNotInPlan;
-                    }
-                    else
-                    {
-                        reason = QuotaFailureReason.QuotaExhausted;
-                        currentLimit = existingQuota.Limit;
-                    }
-                }
-
-                // The complete matrix, not a filtered/capped shortlist: every (plan, interval) pair that offers
-                // this feature on an active plan, whether or not it would actually raise the caller's quota.
-                // The frontend needs the full, stable set to render a fixed grid - CanUpgrade below (not
-                // omission) is what tells it which cards are selectable versus greyed out. Matched to the
-                // plan's default (global) price at the SAME billing interval - a SubscriptionPlanFeature row's
-                // Limit only applies at its own BillingInterval, not fanned out across every interval the plan
-                // is sold at (Monthly/Annual/... can legitimately have different limits).
-                var allCandidates = await uow.GetRepository<SubscriptionPlanFeature>()
-                    .GetManyQueryable(pf => pf.Feature!.Code == requestDto.FeatureCode && pf.SubscriptionPlan!.IsActive)
-                    .SelectMany(pf => pf.SubscriptionPlan!.Prices.Where(pr => pr.CountryCode == null && pr.BillingInterval == pf.BillingInterval), (pf, pr) => new
-                    {
-                        pf.SubscriptionPlanId,
-                        PlanTitle = pf.SubscriptionPlan!.Title,
-                        pf.Limit,
-                        pr.BillingInterval,
-                    })
-                    .ToListAsync();
-
-                // IsCurrent: this exact (plan, interval) is the one the caller is already on - not offered as a
-                // target even if the live SubscriptionPlanFeature.Limit has since drifted above the caller's own
-                // snapshotted currentLimit (an admin raising a plan's limit after activation shouldn't make
-                // "switching" to the identical subscription a selectable action).
-                // CanUpgrade: currentLimit == null means the caller's existing quota is already unlimited -
-                // nothing is a better upgrade; pf.Limit == null (an unlimited plan feature) always beats a
-                // finite currentLimit. Regrouped by plan below so a plan offered at several intervals appears
-                // once, with all of its prices nested inside instead of repeating the plan's own fields per interval.
-                var survivingCandidates = allCandidates
-                    .Select(c =>
-                    {
-                        var isCurrent = activeSubscription is not null && c.SubscriptionPlanId == activeSubscription.SubscriptionPlanId
-                            && c.BillingInterval == activeSubscription.BillingInterval;
-                        return new UpgradeCandidate(c.SubscriptionPlanId, c.PlanTitle, c.Limit, c.BillingInterval, isCurrent,
-                            CanUpgrade: !isCurrent && currentLimit != null && (c.Limit == null || c.Limit > currentLimit));
-                    })
-                    .ToList();
-
-                // Fetched directly (not via ISubscriptionService) to avoid a circular dependency:
-                // SubscriptionService -> PaymentService -> ISubscriptionQuotaService already exists,
-                // so this service can't also depend on ISubscriptionService.
-                var candidatePlanIds = survivingCandidates.Select(c => c.SubscriptionPlanId).Distinct();
-                var suggestedPlans = survivingCandidates.Count == 0
-                    ? []
-                    : await uow.GetRepository<SubscriptionPlan>()
-                        .GetManyQueryable(p => candidatePlanIds.Contains(p.Id))
-                        .Select(p => new
-                        {
-                            p.Id,
-                            p.Highlight,
-                            Prices = p.Prices.Where(pr => pr.CountryCode == null)
-                                .Select(pr => new { pr.BillingInterval, pr.Currency, pr.Price }).ToList(),
-                        })
-                        .ToListAsync();
-
-                // Fetched separately (not nested in the plan projection above) and grouped in-memory - avoids
-                // relying on EF Core to translate a nested GroupBy inside the plans' own Select.
-                var featureRows = suggestedPlans.Count == 0
-                    ? []
-                    : await uow.GetRepository<SubscriptionPlanFeature>()
-                        .GetManyQueryable(f => candidatePlanIds.Contains(f.SubscriptionPlanId))
-                        .Select(f => new
-                        {
-                            f.SubscriptionPlanId,
-                            f.FeatureId,
-                            FeatureCode = f.Feature!.Code,
-                            FeatureName = f.Feature.Name,
-                            FeatureDescription = f.Feature.Description,
-                            f.BillingInterval,
-                            f.Limit,
-                            f.FeatureGroupKey,
-                            f.FeatureGroupDescription,
-                        })
-                        .ToListAsync();
-
-                // Scoped to one billing interval - a plan's feature groups (and their limits) can now differ
-                // between Monthly/Annual/etc, so this can't be resolved once per plan anymore, only once per
-                // (plan, interval) pair.
-                List<UpgradeSuggestionFeatureGroupDto> BuildFeatureGroups(long planId, BillingInterval? billingInterval) =>
-                    [.. featureRows.Where(f => f.SubscriptionPlanId == planId && f.BillingInterval == billingInterval)
-                        .GroupBy(f => f.FeatureGroupKey ?? $"single:{f.FeatureId}")
-                        .Select(g =>
-                        {
-                            var first = g.First();
-                            return new UpgradeSuggestionFeatureGroupDto
-                            {
-                                Features = g.Select(f => new PlanFeatureDto { FeatureId = f.FeatureId, FeatureCode = f.FeatureCode, FeatureName = f.FeatureName }).ToList(),
-                                Limit = first.Limit,
-                                // Resolved once here: the pool's description when pooled, else this feature's own.
-                                Description = first.FeatureGroupDescription ?? first.FeatureDescription,
-                            };
-                        })];
-
-                // A live sale campaign's first-payment price, for a caller the purchase would discount (no Active
-                // subscription): the same lookup the purchase makes, so the price shown is the price charged.
-                var campaign = await campaignService.Value.GetCheckoutCampaignAsync(requestDto.UserId);
-
-                var suggestions = survivingCandidates
-                    .GroupBy(c => c.SubscriptionPlanId)
-                    .Select(g =>
-                    {
-                        var first = g.First();
-                        var plan = suggestedPlans.FirstOrDefault(p => p.Id == first.SubscriptionPlanId);
-
-                        var prices = g.Select(c =>
-                        {
-                            var price = plan?.Prices.FirstOrDefault(pr => pr.BillingInterval == c.BillingInterval);
-                            var monthlyEquivalentPrice = price is null ? (decimal?)null : price.Price / (price.BillingInterval.Days / 30m);
-
-                            // Discount is only meaningful relative to this same plan's own Monthly price (same
-                            // SubscriptionPlanId, no title/tier guessing) - never shown for the Monthly entry itself
-                            // or when the plan has no Monthly price to compare against.
-                            decimal? discountPercent = null;
-                            if (price is not null && c.BillingInterval != BillingInterval.Monthly)
-                            {
-                                var monthlyPrice = plan?.Prices.FirstOrDefault(pr => pr.BillingInterval == BillingInterval.Monthly);
-                                if (monthlyPrice is not null && monthlyPrice.Price > 0)
-                                {
-                                    discountPercent = Math.Round((1 - (monthlyEquivalentPrice!.Value / monthlyPrice.Price)) * 100, 2);
-                                }
-                            }
-
-                            // Resolved per interval - this plan's feature groups (and their limits) can differ
-                            // between Monthly/Annual/etc, so "what you'd get" is computed once per (plan, interval).
-                            var featureGroups = BuildFeatureGroups(first.SubscriptionPlanId, c.BillingInterval);
-
-                            // The interval's own feature groups already resolved pooling; reuse the group covering
-                            // the specific feature the caller was blocked on, so "why you're blocked" and "what
-                            // you'd get" agree without a second lookup on the client.
-                            var failedGroup = featureGroups.FirstOrDefault(gr => gr.Features.Any(f => f.FeatureCode == requestDto.FeatureCode));
-
-                            return new UpgradeSuggestionPriceDto
-                            {
-                                BillingInterval = c.BillingInterval,
-                                Currency = price?.Currency,
-                                CurrencySymbol = price?.Currency.Symbol,
-                                Price = price?.Price,
-                                MonthlyEquivalentPrice = monthlyEquivalentPrice,
-                                DiscountPercent = discountPercent,
-                                CampaignPrice = price is null || campaign is null ? null : CheckoutRecoveryPricing.DiscountedPrice(price.Price, campaign.DiscountPercent),
-                                Limit = c.Limit,
-                                IsCurrent = c.IsCurrent,
-                                CanUpgrade = c.CanUpgrade,
-                                PooledFeatureCodes = failedGroup?.Features.Count() > 1
-                                    ? failedGroup.Features.Where(f => f.FeatureCode != requestDto.FeatureCode).Select(f => f.FeatureCode!).ToList()
-                                    : null,
-                                Description = failedGroup?.Description,
-                                FeatureGroups = featureGroups,
-                            };
-                        }).ToList();
-
-                        return new UpgradeSuggestionDto
-                        {
-                            Id = first.SubscriptionPlanId,
-                            Title = first.PlanTitle,
-                            Highlight = plan?.Highlight ?? false,
-                            Prices = prices,
-                        };
-                    })
-                    .ToList();
-
-                // Ready-made tab/period manifest: distinct intervals present anywhere above, in interval order,
-                // so the caller doesn't have to scan every suggested plan's prices to know which periods exist.
-                var availableBillingIntervals = suggestions
-                    .SelectMany(s => s.Prices ?? [])
-                    .Select(p => p.BillingInterval)
-                    .Where(bi => bi is not null)
-                    .Distinct()
-                    .OrderBy(bi => bi!.Value)
-                    .Select(bi => bi!.Name)
-                    .ToList();
-
-                return new(OperationResult.Succeeded)
-                {
-                    Data = new()
-                    {
-                        Consumed = false,
-                        Reason = reason,
-                        CurrentSubscriptionId = activeSubscription?.Id,
-                        CurrentPlanId = activeSubscription?.SubscriptionPlanId,
-                        CurrentPlanTitle = activeSubscription?.PlanTitle,
-                        UpgradeSuggestions = suggestions,
-                        AvailableBillingIntervals = availableBillingIntervals,
-                    },
-                };
+                return await RefusalAsync(uow, requestDto, now);
             }
             catch (Exception exc)
             {
                 Logger.Value.LogException(exc);
                 return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message },] };
             }
+        }
+
+        public async Task<ResultData<ConsumeQuotaResponseDto>> GetRefusalAsync(long userId, [NotNull] string featureCode)
+        {
+            try
+            {
+                return await RefusalAsync(UnitOfWorkProvider.Value.CreateUnitOfWork(), new() { UserId = userId, FeatureCode = featureCode }, DateTimeOffset.UtcNow);
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message },] };
+            }
+        }
+
+        /// <summary>What a refused charge answers: why (no subscription, feature not in the plan, quota used up), the current
+        /// plan, and every plan and interval that offers the feature, with prices. Charges nothing.</summary>
+        private async Task<ResultData<ConsumeQuotaResponseDto>> RefusalAsync(IUnitOfWork uow, ConsumeQuotaRequestDto requestDto, DateTimeOffset now)
+        {
+            var quotaRepository = uow.GetRepository<UserSubscriptionQuota>();
+            // Earliest-expiring, same tie-break ConsumeQuotaAsync's own candidate query above uses - a user
+            // can have more than one Active subscription (stacking is permitted, never blocked at purchase
+            // time), so this is "a" representative current subscription, not necessarily the only one. Good
+            // enough for the client to know "I already have something active, route this as a switch, not a
+            // fresh purchase" - see docs/business/subscriptions.md, "Quota consumption and the points
+            // fallback" and the CurrentSubscriptionId doc comment on ConsumeQuotaResponseDto.
+            var activeSubscription = await uow.GetRepository<UserSubscription>()
+                .GetManyQueryable(s => s.UserId == requestDto.UserId && s.Status == UserSubscriptionStatus.Active && s.ExpirationDate > now)
+                .OrderBy(s => s.ExpirationDate)
+                .Select(s => new { s.Id, s.SubscriptionPlanId, PlanTitle = s.SubscriptionPlan!.Title, s.BillingInterval })
+                .FirstOrDefaultAsync();
+
+            QuotaFailureReason reason;
+            int? currentLimit = 0;
+            if (activeSubscription is null)
+            {
+                reason = QuotaFailureReason.NoActiveSubscription;
+            }
+            else
+            {
+                var existingQuota = await quotaRepository.GetManyQueryable(q =>
+                        q.Features.Any(f => f.Feature!.Code == requestDto.FeatureCode)
+                        && q.UserSubscription!.UserId == requestDto.UserId
+                        && q.UserSubscription.Status == UserSubscriptionStatus.Active
+                        && q.UserSubscription.ExpirationDate > now)
+                    .Select(q => new { q.Limit })
+                    .FirstOrDefaultAsync();
+
+                if (existingQuota is null)
+                {
+                    reason = QuotaFailureReason.FeatureNotInPlan;
+                }
+                else
+                {
+                    reason = QuotaFailureReason.QuotaExhausted;
+                    currentLimit = existingQuota.Limit;
+                }
+            }
+
+            // The complete matrix, not a filtered/capped shortlist: every (plan, interval) pair that offers
+            // this feature on an active plan, whether or not it would actually raise the caller's quota.
+            // The frontend needs the full, stable set to render a fixed grid - CanUpgrade below (not
+            // omission) is what tells it which cards are selectable versus greyed out. Matched to the
+            // plan's default (global) price at the SAME billing interval - a SubscriptionPlanFeature row's
+            // Limit only applies at its own BillingInterval, not fanned out across every interval the plan
+            // is sold at (Monthly/Annual/... can legitimately have different limits).
+            var allCandidates = await uow.GetRepository<SubscriptionPlanFeature>()
+                .GetManyQueryable(pf => pf.Feature!.Code == requestDto.FeatureCode && pf.SubscriptionPlan!.IsActive)
+                .SelectMany(pf => pf.SubscriptionPlan!.Prices.Where(pr => pr.CountryCode == null && pr.BillingInterval == pf.BillingInterval), (pf, pr) => new
+                {
+                    pf.SubscriptionPlanId,
+                    PlanTitle = pf.SubscriptionPlan!.Title,
+                    pf.Limit,
+                    pr.BillingInterval,
+                })
+                .ToListAsync();
+
+            // IsCurrent: this exact (plan, interval) is the one the caller is already on - not offered as a
+            // target even if the live SubscriptionPlanFeature.Limit has since drifted above the caller's own
+            // snapshotted currentLimit (an admin raising a plan's limit after activation shouldn't make
+            // "switching" to the identical subscription a selectable action).
+            // CanUpgrade: currentLimit == null means the caller's existing quota is already unlimited -
+            // nothing is a better upgrade; pf.Limit == null (an unlimited plan feature) always beats a
+            // finite currentLimit. Regrouped by plan below so a plan offered at several intervals appears
+            // once, with all of its prices nested inside instead of repeating the plan's own fields per interval.
+            var survivingCandidates = allCandidates
+                .Select(c =>
+                {
+                    var isCurrent = activeSubscription is not null && c.SubscriptionPlanId == activeSubscription.SubscriptionPlanId
+                        && c.BillingInterval == activeSubscription.BillingInterval;
+                    return new UpgradeCandidate(c.SubscriptionPlanId, c.PlanTitle, c.Limit, c.BillingInterval, isCurrent,
+                        CanUpgrade: !isCurrent && currentLimit != null && (c.Limit == null || c.Limit > currentLimit));
+                })
+                .ToList();
+
+            // Fetched directly (not via ISubscriptionService) to avoid a circular dependency:
+            // SubscriptionService -> PaymentService -> ISubscriptionQuotaService already exists,
+            // so this service can't also depend on ISubscriptionService.
+            var candidatePlanIds = survivingCandidates.Select(c => c.SubscriptionPlanId).Distinct();
+            var suggestedPlans = survivingCandidates.Count == 0
+                ? []
+                : await uow.GetRepository<SubscriptionPlan>()
+                    .GetManyQueryable(p => candidatePlanIds.Contains(p.Id))
+                    .Select(p => new
+                    {
+                        p.Id,
+                        p.Highlight,
+                        Prices = p.Prices.Where(pr => pr.CountryCode == null)
+                            .Select(pr => new { pr.BillingInterval, pr.Currency, pr.Price }).ToList(),
+                    })
+                    .ToListAsync();
+
+            // Fetched separately (not nested in the plan projection above) and grouped in-memory - avoids
+            // relying on EF Core to translate a nested GroupBy inside the plans' own Select.
+            var featureRows = suggestedPlans.Count == 0
+                ? []
+                : await uow.GetRepository<SubscriptionPlanFeature>()
+                    .GetManyQueryable(f => candidatePlanIds.Contains(f.SubscriptionPlanId))
+                    .Select(f => new
+                    {
+                        f.SubscriptionPlanId,
+                        f.FeatureId,
+                        FeatureCode = f.Feature!.Code,
+                        FeatureName = f.Feature.Name,
+                        FeatureDescription = f.Feature.Description,
+                        f.BillingInterval,
+                        f.Limit,
+                        f.FeatureGroupKey,
+                        f.FeatureGroupDescription,
+                    })
+                    .ToListAsync();
+
+            // Scoped to one billing interval - a plan's feature groups (and their limits) can now differ
+            // between Monthly/Annual/etc, so this can't be resolved once per plan anymore, only once per
+            // (plan, interval) pair.
+            List<UpgradeSuggestionFeatureGroupDto> BuildFeatureGroups(long planId, BillingInterval? billingInterval) =>
+                [.. featureRows.Where(f => f.SubscriptionPlanId == planId && f.BillingInterval == billingInterval)
+                    .GroupBy(f => f.FeatureGroupKey ?? $"single:{f.FeatureId}")
+                    .Select(g =>
+                    {
+                        var first = g.First();
+                        return new UpgradeSuggestionFeatureGroupDto
+                        {
+                            Features = g.Select(f => new PlanFeatureDto { FeatureId = f.FeatureId, FeatureCode = f.FeatureCode, FeatureName = f.FeatureName }).ToList(),
+                            Limit = first.Limit,
+                            // Resolved once here: the pool's description when pooled, else this feature's own.
+                            Description = first.FeatureGroupDescription ?? first.FeatureDescription,
+                        };
+                    })];
+
+            // A live sale campaign's first-payment price, for a caller the purchase would discount (no Active
+            // subscription): the same lookup the purchase makes, so the price shown is the price charged.
+            var campaign = await campaignService.Value.GetCheckoutCampaignAsync(requestDto.UserId);
+
+            var suggestions = survivingCandidates
+                .GroupBy(c => c.SubscriptionPlanId)
+                .Select(g =>
+                {
+                    var first = g.First();
+                    var plan = suggestedPlans.FirstOrDefault(p => p.Id == first.SubscriptionPlanId);
+
+                    var prices = g.Select(c =>
+                    {
+                        var price = plan?.Prices.FirstOrDefault(pr => pr.BillingInterval == c.BillingInterval);
+                        var monthlyEquivalentPrice = price is null ? (decimal?)null : price.Price / (price.BillingInterval.Days / 30m);
+
+                        // Discount is only meaningful relative to this same plan's own Monthly price (same
+                        // SubscriptionPlanId, no title/tier guessing) - never shown for the Monthly entry itself
+                        // or when the plan has no Monthly price to compare against.
+                        decimal? discountPercent = null;
+                        if (price is not null && c.BillingInterval != BillingInterval.Monthly)
+                        {
+                            var monthlyPrice = plan?.Prices.FirstOrDefault(pr => pr.BillingInterval == BillingInterval.Monthly);
+                            if (monthlyPrice is not null && monthlyPrice.Price > 0)
+                            {
+                                discountPercent = Math.Round((1 - (monthlyEquivalentPrice!.Value / monthlyPrice.Price)) * 100, 2);
+                            }
+                        }
+
+                        // Resolved per interval - this plan's feature groups (and their limits) can differ
+                        // between Monthly/Annual/etc, so "what you'd get" is computed once per (plan, interval).
+                        var featureGroups = BuildFeatureGroups(first.SubscriptionPlanId, c.BillingInterval);
+
+                        // The interval's own feature groups already resolved pooling; reuse the group covering
+                        // the specific feature the caller was blocked on, so "why you're blocked" and "what
+                        // you'd get" agree without a second lookup on the client.
+                        var failedGroup = featureGroups.FirstOrDefault(gr => gr.Features.Any(f => f.FeatureCode == requestDto.FeatureCode));
+
+                        return new UpgradeSuggestionPriceDto
+                        {
+                            BillingInterval = c.BillingInterval,
+                            Currency = price?.Currency,
+                            CurrencySymbol = price?.Currency.Symbol,
+                            Price = price?.Price,
+                            MonthlyEquivalentPrice = monthlyEquivalentPrice,
+                            DiscountPercent = discountPercent,
+                            CampaignPrice = price is null || campaign is null ? null : CheckoutRecoveryPricing.DiscountedPrice(price.Price, campaign.DiscountPercent),
+                            Limit = c.Limit,
+                            IsCurrent = c.IsCurrent,
+                            CanUpgrade = c.CanUpgrade,
+                            PooledFeatureCodes = failedGroup?.Features.Count() > 1
+                                ? failedGroup.Features.Where(f => f.FeatureCode != requestDto.FeatureCode).Select(f => f.FeatureCode!).ToList()
+                                : null,
+                            Description = failedGroup?.Description,
+                            FeatureGroups = featureGroups,
+                        };
+                    }).ToList();
+
+                    return new UpgradeSuggestionDto
+                    {
+                        Id = first.SubscriptionPlanId,
+                        Title = first.PlanTitle,
+                        Highlight = plan?.Highlight ?? false,
+                        Prices = prices,
+                    };
+                })
+                .ToList();
+
+            // Ready-made tab/period manifest: distinct intervals present anywhere above, in interval order,
+            // so the caller doesn't have to scan every suggested plan's prices to know which periods exist.
+            var availableBillingIntervals = suggestions
+                .SelectMany(s => s.Prices ?? [])
+                .Select(p => p.BillingInterval)
+                .Where(bi => bi is not null)
+                .Distinct()
+                .OrderBy(bi => bi!.Value)
+                .Select(bi => bi!.Name)
+                .ToList();
+
+            return new(OperationResult.Succeeded)
+            {
+                Data = new()
+                {
+                    Consumed = false,
+                    Reason = reason,
+                    CurrentSubscriptionId = activeSubscription?.Id,
+                    CurrentPlanId = activeSubscription?.SubscriptionPlanId,
+                    CurrentPlanTitle = activeSubscription?.PlanTitle,
+                    UpgradeSuggestions = suggestions,
+                    AvailableBillingIntervals = availableBillingIntervals,
+                },
+            };
         }
 
         public async Task<ResultData<int>> RefundQuotaAsync([NotNull] RefundQuotaRequestDto requestDto)
