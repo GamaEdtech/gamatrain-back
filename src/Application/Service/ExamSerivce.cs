@@ -15,6 +15,7 @@ namespace GamaEdtech.Application.Service
     using GamaEdtech.Common.Core;
     using GamaEdtech.Common.Data;
     using GamaEdtech.Common.DataAccess.UnitOfWork;
+    using GamaEdtech.Common.Identity;
     using GamaEdtech.Common.Service;
     using GamaEdtech.Data.Dto.ContentPurchase;
     using GamaEdtech.Data.Dto.Exam;
@@ -79,17 +80,24 @@ namespace GamaEdtech.Application.Service
                 }
 
                 var purchase = ExportPurchase(requestDto, ExamExportPricing.Price(settings.Data, requestDto.FileType, info.Data.Tests?.Count ?? 0));
-                var chargeResult = await contentPurchaseService.Value.ChargeAsync(purchase);
-                if (chargeResult.OperationResult is not OperationResult.Succeeded || chargeResult.Data is null)
-                {
-                    return new(chargeResult.OperationResult)
-                    {
-                        Errors = chargeResult.Errors,
-                        Data = chargeResult.Data?.Refused is null ? null : new() { Points = chargeResult.Data.Points, Charge = chargeResult.Data.Refused },
-                    };
-                }
 
-                var charge = chargeResult.Data;
+                // An admin, or a user given SystemClaim.FreeExamExport, exports free: nothing is charged and no purchase
+                // is recorded (an empty charge makes CompletePurchaseAsync and RefundAsync do nothing).
+                var charge = await ExportsFreeAsync(requestDto.UserId) ? new ContentChargeResponseDto() : null;
+                if (charge is null)
+                {
+                    var chargeResult = await contentPurchaseService.Value.ChargeAsync(purchase);
+                    if (chargeResult.OperationResult is not OperationResult.Succeeded || chargeResult.Data is null)
+                    {
+                        return new(chargeResult.OperationResult)
+                        {
+                            Errors = chargeResult.Errors,
+                            Data = chargeResult.Data?.Refused is null ? null : new() { Points = chargeResult.Data.Points, Charge = chargeResult.Data.Refused },
+                        };
+                    }
+
+                    charge = chargeResult.Data;
+                }
 
                 byte[]? content = null;
                 try
@@ -327,8 +335,10 @@ namespace GamaEdtech.Application.Service
                     return new(settings.OperationResult) { Errors = settings.Errors };
                 }
 
-                // A guest (userId 0) has bought nothing; skip the lookup.
-                var purchased = userId == 0
+                // A guest (userId 0) has bought nothing; skip the lookup. An admin or a FreeExamExport user exports
+                // free, so every format shows as owned (as an admin's past paper files do).
+                var free = await ExportsFreeAsync(userId);
+                var purchased = userId == 0 || free
                     ? new ResultData<IReadOnlyCollection<string>>(OperationResult.Succeeded) { Data = [] }
                     : await contentPurchaseService.Value.GetPurchasedVariantsAsync(userId, PurchasableContentType.ExamExport, examId);
                 return purchased.Data is null
@@ -342,7 +352,7 @@ namespace GamaEdtech.Application.Service
                             {
                                 FileType = fileType,
                                 Points = ExamExportPricing.Price(settings.Data, fileType, count.Data),
-                                Purchased = purchased.Data.Contains(fileType.Name),
+                                Purchased = free || purchased.Data.Contains(fileType.Name),
                             })],
                         },
                     };
@@ -468,6 +478,20 @@ namespace GamaEdtech.Application.Service
                 Logger.Value.LogException(exc);
                 return new();
             }
+        }
+
+        /// <summary>Admins, and users an admin gave <see cref="SystemClaim.FreeExamExport"/>, export exams free.</summary>
+        private async Task<bool> ExportsFreeAsync(long userId)
+        {
+            if (userId == 0)
+            {
+                return false;
+            }
+
+            const string claim = nameof(SystemClaim.FreeExamExport);
+            return await UnitOfWorkProvider.Value.CreateUnitOfWork().GetRepository<ApplicationUser>()
+                .GetManyQueryable(t => t.Id == userId && (t.UserRoles!.Any(r => r.Role!.Name == nameof(Role.Admin))
+                    || t.UserClaims!.Any(c => c.ClaimType == PermissionConstants.SystemClaim && c.ClaimValue == claim))).AnyAsync();
         }
 
         /// <summary>The pay-once purchase an export is (IContentPurchaseService): the exam in this format, charged to the

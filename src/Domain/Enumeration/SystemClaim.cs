@@ -26,6 +26,10 @@ namespace GamaEdtech.Domain.Enumeration
         [Display]
         public static readonly SystemClaim AutoConfirmPostComment = new(6);
 
+        /// <summary>Exports exams (Pdf, Word, PowerPoint) free, as an admin does (2026-12-24).</summary>
+        [Display]
+        public static readonly SystemClaim FreeExamExport = new(7);
+
         public SystemClaim()
         {
         }

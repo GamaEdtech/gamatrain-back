@@ -1464,6 +1464,9 @@ exams (`docs/business/admin-dashboard.md`). Attempts are dated by when they star
   subscription feature (alone or in a feature group), quota only (until 2026-12-17 quota first, then points) -- the same
   path as `POST downloads`. No content-owner commission: the export is our own generated
   product, priced by size, not the author's price.
+- **Free for admins** (2026-12-24): an admin, or a user an admin gave the `FreeExamExport` system claim
+  (user management, permissions; the change takes the step-up code like any claim change), is never charged
+  and no purchase row is written; `export/prices` shows them every format as purchased.
 - **Once per user + exam + format**: exporting the same exam in the same format again is free.
   Since 2026-09-27 this goes through the generic pay-once mechanism (see "Pay-once content"
   below): a `ContentPurchase` with `ContentType = ExamExport`, `ContentId` = the exam,
