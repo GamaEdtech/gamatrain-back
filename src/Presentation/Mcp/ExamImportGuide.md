@@ -66,12 +66,9 @@ extracted and fixing a question; each step ends with the tool call its `next` na
 - `set_exam_details` with `confirmed=false` shows the user the details card (create the draft, or
   change a detail). A detail it can't use comes back as a question to pick it from Gamatrain's list.
   Only the card's option calls it with `confirmed=true`.
-- **Right-to-left papers can't be made into an exam.** Gamatrain can't show right-to-left text in an
-  online exam yet. Decide from the paper's title and subject alone: Urdu, Arabic, Persian (Farsi),
-  Hebrew, Pashto, Sindhi, Kurdish, Dari, Uyghur or Yiddish, or a Cambridge code of one of them (Urdu
-  3247/3248/0539/9686/9676, Arabic 0508/0544/3180/9680/8680/9613, Persian 0696, Hebrew 0678). Then tell
-  the user Gamatrain can't make online exams from right-to-left papers yet, create no draft, and call
-  `open_exams`.
+- **Right-to-left papers** (Urdu, Arabic, Persian, Hebrew...) are made into exams like any other. Copy
+  the text in its own script exactly as printed, never translated or transliterated. Gamatrain works
+  out each question's direction from its text, so there is no direction to set. Formulas stay TeX.
 - **Title.** Leave `title` out: Gamatrain makes it from the details, e.g. "Biology 5090-11 Oct Nov
   2025 Online Exam". Set one only when the user asks for a different title.
 - **Duration.** Never ask the user for it. Read it from the paper's cover or header ("1 hour 45
@@ -150,6 +147,7 @@ single-question pages). So **every question must make sense on its own**.
 - **Leave out** instructions ("Answer all questions"), blank pages, formula sheets, copyright notes
   and answer lines (`........`).
 - **Keep the marks:** put them in `marks` and also leave the `[3]` at the end of the text, as printed.
+  Every question's marks add up to the paper's total.
 - **`needsFigure: true`** when the question can't be answered without a diagram, graph, picture or
   table printed in the paper. A question with `needsFigure` and no `figure` stays flagged.
 
@@ -259,6 +257,15 @@ terse marking points), when the question is missing from it, or when there is no
   - Check the geometry, values, labels, directions and connections before uploading it. If an accurate
     image is impossible, describe only the verified features in `answer` and add a review note.
   - Upload it with `add_figure` like any figure and also describe it in one line in `answer`.
+- **Mark points (written questions: `descriptive`, `shortanswer`, `blank`).** Copy the mark scheme's
+  own points into `markPoints`, one `{text, marks}` each, in its order: what earns each mark, in plain
+  words (turn examiner shorthand into words, as above, but never add, drop or merge a point). Their
+  marks add up to the question's `marks`. A student marks their answer against these points, so they
+  must come from the mark scheme: with no mark scheme for the question, leave `markPoints` out (the
+  worked solution in `answer` is still required).
+- **`notMarkedOnline: true`** for a question answered by drawing, plotting, sketching, shading or
+  completing a diagram, graph or table on the paper: it can't be answered online. Keep its `marks`,
+  `answer` and `answerFigure`; it is shown with its answer after the exam.
 - **`answerSource`:** `markScheme` when the correct letter or the answer comes from the mark scheme
   (also when you wrote the explanation around it); `ai` when you solved the question yourself (no
   mark scheme, or the question is missing from it). `ai` answers stay flagged for review.
