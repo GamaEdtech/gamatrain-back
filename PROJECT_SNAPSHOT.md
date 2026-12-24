@@ -105,6 +105,9 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **Free exam export for admins (2026-12-24).** Admins, and users given the new `FreeExamExport` system claim in user
+  management, export exams (Pdf, Word, PowerPoint) without a charge or a purchase row; `exams/export/prices` shows them every
+  format as owned. See `docs/business/exams-and-content.md`, "Paid export".
 - **Right-to-left questions (2026-12-24).** Questions in Arabic, Persian or Urdu get `Direction = rtl`, worked out from their
   text on every save and on read (older rows all said `ltr`). The Word, Pdf and PowerPoint exports mirror such a question (number
   on the right, options from the right); the Pdf embeds Noto Naskh Arabic because the printing servers have no Arabic-script
