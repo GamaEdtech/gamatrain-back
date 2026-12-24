@@ -13,12 +13,21 @@ namespace GamaEdtech.Data.Dto.Provider.Ai
         [JsonPropertyName("messages")]
         public IEnumerable<OpenAiChatMessage>? Messages { get; set; }
 
-        [JsonPropertyName("max_tokens")]
+        /// <summary>The output limit. Sent as <c>max_completion_tokens</c>: newer models refuse the old <c>max_tokens</c>
+        /// field, older ones accept both. On a reasoning model it also covers the model's reasoning tokens.</summary>
+        [JsonPropertyName("max_completion_tokens")]
         public int? MaxTokens { get; set; }
 
+        /// <summary>Left out when null: newer models only accept the default temperature and refuse any other value.</summary>
         [JsonPropertyName("temperature")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public double? Temperature { get; set; }
+
+        /// <summary><c>none</c>, <c>low</c>, <c>medium</c> or <c>high</c>; left out when null (a model without reasoning
+        /// refuses it).</summary>
+        [JsonPropertyName("reasoning_effort")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? ReasoningEffort { get; set; }
     }
 
     public sealed class OpenAiChatMessage

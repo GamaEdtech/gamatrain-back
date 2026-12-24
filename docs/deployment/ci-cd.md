@@ -56,7 +56,7 @@ Source: `.github/workflows/main_gamaedtechv2.yml`, `staging.yml`, `vps-deploy-do
 - **Steps**:
   1. Checks out the base branch with full history, fetches the PR head into a local ref, and computes `git diff --name-status` + a unified diff between base SHA and PR head.
   2. A Node.js inline script chunks the diff text into ≤45,000-character chunks (env `CHUNK_MAX_CHARS`) to stay under request size limits.
-  3. For each chunk, calls the OpenAI Chat Completions API (`model: gpt-4o`) with a fixed system prompt asking for a structured review (Summary / Potential Issues / Suggestions / Positive Feedback, capped at ~400 words per chunk) and the PR title + changed files/diff chunk as the user prompt. Requires `secrets.OPENAI_API_KEY`; the job fails if the secret is missing or the API call errors.
+  3. For each chunk, calls the OpenAI Chat Completions API (`model: gpt-6.2-sol`, `max_completion_tokens`, `reasoning_effort: low`; `gpt-4o` until 2026-12-24) with a fixed system prompt asking for a structured review (Summary / Potential Issues / Suggestions / Positive Feedback, capped at ~400 words per chunk) and the PR title + changed files/diff chunk as the user prompt. Requires `secrets.OPENAI_API_KEY`; the job fails if the secret is missing or the API call errors.
   4. Posts the concatenated review (prefixed with an "AI Generated Review" disclaimer) as one or more PR comments via `actions/github-script@v7`, splitting into multiple comments if the total exceeds ~62,000 characters.
 - **Role**: advisory only — it comments on the PR, it does not block merge, set a required status check, or run any build/test itself.
 
