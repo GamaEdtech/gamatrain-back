@@ -1438,7 +1438,9 @@ answers within 1 mark of the examiner's) and with the frontend.
   the AI, which confirms or replaces it. The cache is still only for subscribers: a free user's answers never reach it.
 - **Result** (`GET exams/{id}/result`): an AI-marked answer has `marked_by: "ai"`, `awarded`, `points_met` and `feedback`; the totals
   add `aiMarked`, `marking` and `marks.ai`, and `markedPercent` includes AI marks; `aiMarking` says whether the result was sent
-  (`requested`) and how many answers are still marking (`pending`, for the page to poll).
+  (`requested`), how many answers are still marking (`pending`, for the page to poll) and what it cost: `used` (answers charged
+  to the `AiMarking` quota; a refunded answer no longer counts) and `free` (answers a trusted cache entry marked). The units left
+  come from `GET exams/ai-marking`; the page shows "uses up to N AI marks · X left" before and "N used (M free) · X left" after.
 - **Score, XP, leaderboard**: unchanged for now. The stored score (`percent`, `ResultScore`) stays the code-marked one, so AI marks
   don't reach XP or the leaderboard yet (open question: count them after the accuracy test or after a month of reports).
 - **Refused for no plan or none left**: the `ai-mark` refusal (`noSubscription`/`noQuota`) carries the same offer as a refused
