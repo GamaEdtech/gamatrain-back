@@ -47,6 +47,12 @@ namespace GamaEdtech.Presentation.ViewModel.Identity
         [JsonConverter(typeof(FlagsEnumerationConverter<Role>))]
         public Role? Roles { get; set; }
 
+        /// <summary>
+        /// Whether the user can open the admin panel (an Admin, or someone granted at least one admin page), so the site
+        /// can show a link to it. Only for display: every admin endpoint still checks its own permission.
+        /// </summary>
+        public bool HasAdminAccess { get; set; }
+
         [JsonConverter(typeof(EnumerationConverter<ProfileVisibility, byte>))]
         public ProfileVisibility ProfileVisibility { get; set; }
 
