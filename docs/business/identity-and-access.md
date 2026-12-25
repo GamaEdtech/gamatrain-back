@@ -252,6 +252,10 @@ button and the edit/delete actions the user was granted.
   `Admin.Posts.GetPosts`; an Admin gets every Admin-area key). The admin panel uses it to show only the menu
   items and pages the user can open and to send them to their first allowed page. Hiding a menu is only
   presentation; the endpoints themselves are the security check.
+- `GET identities/profiles` carries `hasAdminAccess` (since 2026-12-25): true for an Admin or anyone whose keys from the
+  same computation include an `Admin.` one. The site shows its "Admin panel" link from it (header menu, mobile drawer;
+  the installed app has no address bar, so before this an admin couldn't reach the panel there) without asking for the
+  whole list, which is only loaded once the panel opens. It's display only, like the list.
 - Prefer a new role only if many users need the same fixed set and should be managed as a group.
 
 A separate `SystemClaim` flags enum (`src/Domain/Enumeration/SystemClaim.cs`)

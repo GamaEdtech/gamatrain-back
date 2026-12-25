@@ -400,18 +400,9 @@ namespace GamaEdtech.Presentation.Api.Controllers
         {
             try
             {
-                var claims = User.Claims.Where(t => t.Type == PermissionConstants.PermissionPolicy).Select(t => (string?)t.Value).ToList();
-                var roles = User.Claims.Where(t => t.Type == System.Security.Claims.ClaimTypes.Role).Select(t => (string?)t.Value).ToList();
-                var keys = endpointDataSource.Value.GetEndpoints(claims, roles)?
-                    .Select(PermissionAuthorization.PermissionKey)
-                    .OfType<string>()
-                    .Distinct(StringComparer.Ordinal)
-                    .Order(StringComparer.Ordinal)
-                    .ToList() ?? [];
-
                 return Ok<IEnumerable<string>>(new()
                 {
-                    Data = keys,
+                    Data = GetMyPermissionKeys(),
                 });
             }
             catch (Exception exc)
@@ -421,6 +412,25 @@ namespace GamaEdtech.Presentation.Api.Controllers
                 return Ok<IEnumerable<string>>(new(new Error { Message = exc.Message }));
             }
         }
+
+        // The caller's endpoint keys, as GET identities/permissions lists them: what their roles open plus their grants.
+        private List<string> GetMyPermissionKeys()
+        {
+            var claims = User.Claims.Where(t => t.Type == PermissionConstants.PermissionPolicy).Select(t => (string?)t.Value).ToList();
+            var roles = User.Claims.Where(t => t.Type == System.Security.Claims.ClaimTypes.Role).Select(t => (string?)t.Value).ToList();
+            return endpointDataSource.Value.GetEndpoints(claims, roles)?
+                .Select(PermissionAuthorization.PermissionKey)
+                .OfType<string>()
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal)
+                .ToList() ?? [];
+        }
+
+        // Whether the caller can open any admin page: an Admin, or anyone granted an admin endpoint. The site uses it only
+        // to show the way into the panel; each admin endpoint still checks its own permission.
+        private bool HasAdminAccess() =>
+            User.IsInRole(nameof(Role.Admin))
+            || GetMyPermissionKeys().Exists(t => t.StartsWith($"{nameof(Role.Admin)}.", StringComparison.Ordinal));
 
         /// <summary>
         /// The user's dashboard (gamatrain-front's dashboard page), built from this backend's own tables. See
@@ -572,6 +582,7 @@ namespace GamaEdtech.Presentation.Api.Controllers
                         WalletId = result.Data.WalletId,
                         ProfileUpdated = result.Data.ProfileUpdated,
                         Roles = result.Data.Roles,
+                        HasAdminAccess = HasAdminAccess(),
                         ProfileVisibility = result.Data.ProfileVisibility,
                         Biography = result.Data.Biography,
                         Skills = result.Data.Skills,
