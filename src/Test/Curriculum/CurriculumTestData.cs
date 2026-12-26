@@ -1,5 +1,6 @@
 namespace GamaEdtech.Test.Curriculum
 {
+    using GamaEdtech.Data.Dto.Curriculum;
     using GamaEdtech.Domain.Entity;
     using GamaEdtech.Domain.Entity.Curriculum;
     using GamaEdtech.Domain.Enumeration;
@@ -12,10 +13,6 @@ namespace GamaEdtech.Test.Curriculum
     // from the old lookup lists, written directly since the copy was removed (2026-12-03).
     internal static class CurriculumTestData
     {
-        private const string CambridgePaperSeoTitle = "[{board} ][{qualification} ]{title} past paper {code} || [{board} ][{qualification} ]{title} past paper";
-
-        private const string CambridgePaperSeoDescription = "Download {code} Cambridge {qualification} {subject} {syllabusCode}/{paperVariant} Paper {paper} {series} {year} past paper. In this page you can find {files} pdfs available for your upcoming exam series preparation. || Download Cambridge {qualification} {subject} {syllabusCode}/{paperVariant} {series} {year} question paper(QP) with mark scheme (MS) pdf. Access paper {paper}, {code} question paper pdf with answers for your upcoming exam series preparation. || Download [{board} ][{qualification} ]{title} past paper with mark scheme (MS). Access a full collection of past papers for study, revision, and exam practice.";
-
         internal static void Seed(TestApplicationDBContext context)
         {
             var now = DateTimeOffset.UtcNow;
@@ -67,7 +64,7 @@ namespace GamaEdtech.Test.Curriculum
             }
 
             context.Set<CurriculumSeoTemplate>().AddRange(
-                new CurriculumSeoTemplate { Id = 1, BoardId = 1, Page = CurriculumSeoPage.PastPaper, TitleTemplate = CambridgePaperSeoTitle, DescriptionTemplate = CambridgePaperSeoDescription },
+                new CurriculumSeoTemplate { Id = 1, BoardId = 1, Page = CurriculumSeoPage.PastPaper, TitleTemplate = CurriculumSeoDefaults.CambridgePastPaper.Title, DescriptionTemplate = CurriculumSeoDefaults.CambridgePastPaper.Description },
                 new CurriculumSeoTemplate
                 {
                     Id = 2,

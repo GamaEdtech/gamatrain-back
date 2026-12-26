@@ -29,35 +29,51 @@ namespace GamaEdtech.Test.Curriculum
         }
 
         [Fact]
-        public void CambridgePaperTextsMatchTheWebsite()
+        public void APaperWithoutFilesOrCodeStillHasTexts()
         {
-            Dictionary<string, string?> values = new()
+            Dictionary<string, string?> values = new() { ["board"] = "Cambridge", ["qualification"] = "IGCSE", ["name"] = "Mathematics (0580) Paper 4" };
+            foreach (var text in new[] { CurriculumSeoDefaults.CambridgePastPaper, Default(CurriculumSeoPage.PastPaper) })
             {
-                ["board"] = "Cambridge",
-                ["qualification"] = "IGCSE",
-                ["title"] = "Mathematics (0580) Paper 4",
-                ["subject"] = "Mathematics",
-                ["syllabusCode"] = "0580",
-                ["paper"] = "4",
-                ["paperVariant"] = "42",
-                ["series"] = "May June",
-                ["seriesCode"] = "M/J",
-                ["year"] = "2023",
-                ["yy"] = "23",
-            };
-            values["code"] = CurriculumTemplate.Render(CurriculumSeoDefaults.CambridgeCode, values);
-            Assert.Equal("0580/42/M/J/23", values["code"]);
+                Assert.Equal("Cambridge IGCSE Mathematics (0580) Paper 4 past paper", CurriculumTemplate.Render(text.Title, values));
+                Assert.Equal("Cambridge IGCSE Mathematics (0580) Paper 4 past paper for study, revision and exam practice.", CurriculumTemplate.Render(text.Description, values));
+            }
 
-            var paper = CurriculumSeoDefaults.CambridgePastPaper;
-            Assert.Equal("Cambridge IGCSE Mathematics (0580) Paper 4 past paper 0580/42/M/J/23", CurriculumTemplate.Render(paper.Title, values));
-            Assert.Equal(
-                "Download Cambridge IGCSE Mathematics 0580/42 May June 2023 question paper(QP) with mark scheme (MS) pdf. Access paper 4, 0580/42/M/J/23 question paper pdf with answers for your upcoming exam series preparation.",
-                CurriculumTemplate.Render(paper.Description, values));
+            values["name"] = "Physics WPH14/01 January 2025";
+            values["board"] = "Edexcel";
+            values["qualification"] = "IAL";
+            values["fileTags"] = "QP & MS";
+            Assert.Equal("Physics WPH14/01 January 2025 QP & MS – Edexcel IAL", CurriculumTemplate.Render(Default(CurriculumSeoPage.PastPaper).Title, values));
+        }
 
-            values["files"] = "question paper (QP) 0580_s23_qp_42, mark scheme (MS) 0580_s23_ms_42";
-            Assert.Equal(
-                "Download 0580/42/M/J/23 Cambridge IGCSE Mathematics 0580/42 Paper 4 May June 2023 past paper. In this page you can find question paper (QP) 0580_s23_qp_42, mark scheme (MS) 0580_s23_ms_42 pdfs available for your upcoming exam series preparation.",
-                CurriculumTemplate.Render(paper.Description, values));
+        [Theory]
+        [InlineData("Biology 9700,42  Oct Nov 2024", true, "Biology 9700/42 Oct Nov 2024")]
+        [InlineData("Combined Science (A) J250,03 Foundation June 2018", true, "Combined Science (A) J250/03 Foundation June 2018")]
+        [InlineData("Mathematics 4MA1/2F with Mark Scheme pdf", false, "Mathematics 4MA1/2F pdf")]
+        [InlineData("Checkpoint English 0861/01 March 2026 | Insert & mark scheme download pdf", true, "Checkpoint English 0861/01 March 2026 | Insert & mark scheme download pdf")]
+        [InlineData("Checkpoint English 0861/01 March 2026 | Insert & mark scheme download pdf", false, "Checkpoint English 0861/01 March 2026 | Insert download pdf")]
+        [InlineData("18th Physics Olympiad (Jena, 1987)", false, "18th Physics Olympiad (Jena, 1987)")]
+        [InlineData(" ", true, null)]
+        public void APaperNameLosesItsSlipsAndFalsePromises(string title, bool hasAnswers, string? expected) =>
+            Assert.Equal(expected, PaperSeoText.Name(title, hasAnswers));
+
+        [Fact]
+        public void APapersFilesAreNamedOnce()
+        {
+            PaperSeoFiles all = new(true, true, false, ["sf", "in"], ["sound file (SF)", "insert"]);
+            Assert.Equal("QP & MS + Insert", PaperSeoText.FileTags("Physics 0625/42", all));
+            Assert.Equal("question paper, mark scheme, sound file and insert", PaperSeoText.FileWords(all));
+
+            PaperSeoFiles inside = new(true, false, true, [], []);
+            Assert.Equal("QP with Answers", PaperSeoText.FileTags("Physics January 2024 Paper 1", inside));
+            Assert.Equal("question paper with answers", PaperSeoText.FileWords(inside));
+
+            PaperSeoFiles none = new(false, false, false, [], []);
+            Assert.Null(PaperSeoText.FileTags("Physics", none));
+            Assert.Null(PaperSeoText.FileWords(none));
+
+            // The title says it already.
+            Assert.Null(PaperSeoText.FileTags("Checkpoint English 0861/01 March 2026 | Insert & mark scheme download pdf", all));
+            Assert.Null(PaperSeoText.FileTags("History (0470) Cold War Revision Note", inside));
         }
 
         [Fact]
@@ -109,7 +125,7 @@ namespace GamaEdtech.Test.Curriculum
         [Fact]
         public void ARepeatedPhraseIsSaidOnce()
         {
-            Dictionary<string, string?> values = new() { ["board"] = "Cambridge", ["qualification"] = "IGCSE", ["title"] = "Cambridge IGCSE Physics 0625" };
+            Dictionary<string, string?> values = new() { ["board"] = "Cambridge", ["qualification"] = "IGCSE", ["name"] = "Cambridge IGCSE Physics 0625" };
             Assert.Equal("Cambridge IGCSE Physics 0625 past paper", CurriculumTemplate.Render(Default(CurriculumSeoPage.PastPaper).Title, values));
             Assert.Equal("Paper 1 paper", CurriculumTemplate.Render("{a} {a} paper", new Dictionary<string, string?> { ["a"] = "Paper 1" }));
         }

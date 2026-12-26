@@ -76,10 +76,40 @@ namespace GamaEdtech.Test.Curriculum
         public async Task APapersSeoTextsAreWorkedOutFromTheModel()
         {
             var seo = (await Service().GetPaperSeoAsync(1)).Data!.Data!;
+            // An odd id: outside the title test, so the earlier title; the description is new for every paper.
             Assert.Equal("Cambridge IGCSE Physics (0625) Paper 4 past paper 0625/42/M/J/23", seo.Title);
-            Assert.Equal(
-                "Download 0625/42/M/J/23 Cambridge IGCSE Physics 0625/42 Paper 4 May June 2023 past paper. In this page you can find question paper (QP) 0625_s23_qp_42, mark scheme (MS) 0625_s23_ms_42, insert 0625_s23_in_42 pdfs available for your upcoming exam series preparation.",
-                seo.Description);
+            Assert.Equal("Cambridge IGCSE Physics 0625/42/M/J/23 Paper 4, May June 2023 past paper. Download the question paper, mark scheme and insert.", seo.Description);
+        }
+
+        [Fact]
+        public async Task APaperInTheTitleTestIsTitledByItsCodeAndFiles()
+        {
+            var now = DateTimeOffset.UtcNow;
+            await context.Set<PastPaper>().AddRangeAsync(
+                Paper(10, PastPaperFileKind.Question, PastPaperFileKind.Answer),
+                Paper(12, PastPaperFileKind.Question));
+            _ = await context.SaveChangesAsync();
+
+            Assert.Equal("Physics 0625/42/M/J/23 QP & MS – May June 2023 Cambridge IGCSE", (await Service().GetPaperSeoAsync(10)).Data!.Data!.Title);
+
+            // No mark scheme file: neither text promises one, though the title does.
+            var seo = (await Service().GetPaperSeoAsync(12)).Data!.Data!;
+            Assert.Equal("Physics 0625/42/M/J/23 QP – May June 2023 Cambridge IGCSE", seo.Title);
+            Assert.DoesNotContain("mark scheme", seo.Description, StringComparison.OrdinalIgnoreCase);
+
+            PastPaper Paper(long id, params PastPaperFileKind[] files) => new()
+            {
+                Id = id,
+                Title = files.Length > 1 ? "Physics 0625,42 May June 2023" : "Physics 0625,42 May June 2023 with Mark Scheme",
+                PlaceInput = new(6627, 22, 2195, 6920, 7815),
+                EduMonth = 6,
+                EduYear = 2023,
+                IsPaper = true,
+                Status = PastPaperStatus.Confirmed,
+                CreationDate = now,
+                SyncDate = now,
+                Files = [.. files.Select(t => new PastPaperFile { Kind = t, Path = $"{id}-{t.Value}.pdf", Extension = "pdf" })],
+            };
         }
 
         [Fact]

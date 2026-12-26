@@ -137,6 +137,30 @@ Template syntax:
 - The admin's preview (`POST admin/curriculum/seo-preview`) warns when a title is over 60 characters or a description
   outside 70-160, what search results show.
 
+### A paper's texts name its real files (since 2026-12-26)
+
+`PaperSeoText` works these values out from the paper's files, so a text never promises a file the paper doesn't have (the
+earlier default said "with mark scheme" on every paper):
+
+| Value | Example | Empty when |
+|---|---|---|
+| `{name}` | the paper's title; a comma in the code becomes a slash (`9700,42` → `9700/42`), and a mark scheme it doesn't have is taken out | the paper has no title |
+| `{fileTags}` | `QP & MS + Insert`, `QP with Answers` (answers inside the question file) | no files, the title already says what the file is (mark scheme, answers, insert, notes, PDF), or the paper is outside the title test |
+| `{fileWords}` | `question paper, mark scheme and insert` | no files |
+
+`{files}` is the earlier name of `{fileWords}`, kept for templates that use it. It no longer lists file codes such as
+`0580_s23_qp_42`: they brought no clicks.
+
+- Cambridge papers: `Chemistry 0620/43/M/J/22 QP & MS – May June 2022 Cambridge IGCSE`. People search for the full code, "QP" and "MS".
+- Other boards: `Physics WPH14/01 January 2025 QP & MS – Edexcel IAS/IAL`.
+- Books and study materials keep the uploader's wording, "PDF" included: that is how they are searched for.
+
+**Title test.** Only papers with an even id get the new title (`PaperSeoText.HasNewTitle` leaves `{fileTags}` empty for the
+others, so their template falls back to the earlier title). The descriptions are new for every paper. Compare clicks per
+impression of even and odd ids after four weeks, then use the better title for all and remove the switch.
+
+The migration `UpdatePaperSeoTemplates` changes a template only where it is still the seeded one; an admin's text is kept.
+
 ## The copy (phase 2)
 
 History: the copy (`ICurriculumCopyService.CopyAsync`) filled the model once, before it was edited here. Its job
