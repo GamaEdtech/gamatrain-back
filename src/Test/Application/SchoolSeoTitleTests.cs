@@ -41,10 +41,10 @@ namespace GamaEdtech.Test.Application
         }
 
         [Fact]
-        public void HalfOfTheSchoolsHaveThePlaceInTheirTitle()
+        public void EverySchoolWithANameHasThePlaceInItsTitle()
         {
             Assert.Equal("Sunrise – School in Nairobi | GamaTrain", SchoolSeoTitle.Of(new SchoolDto { Id = 2, Name = "Sunrise", CityTitle = "Nairobi" }));
-            Assert.Equal("Sunrise | GamaTrain School Finder", SchoolSeoTitle.Of(new SchoolDto { Id = 3, Name = "Sunrise", CityTitle = "Nairobi" }));
+            Assert.Equal("Sunrise – School in Nairobi | GamaTrain", SchoolSeoTitle.Of(new SchoolDto { Id = 3, Name = "Sunrise", CityTitle = "Nairobi" }));
             Assert.Null(SchoolSeoTitle.Of(new SchoolDto { Id = 2, Name = " " }));
         }
     }
