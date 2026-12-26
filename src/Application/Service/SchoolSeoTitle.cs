@@ -52,23 +52,10 @@ namespace GamaEdtech.Application.Service
             "विद्यालय", "বিদ্যালয়", "schule", "school", "skola", "skolan", "skole", "okulu",
         ]);
 
-        /// <summary>
-        /// The title test (from 2026-12-26): schools with an even id get the title with the place, the others keep the earlier
-        /// one, to compare the two in search results. To end it, answer true.
-        /// </summary>
-        public static bool HasPlace(long schoolId) => schoolId % 2 == 0;
-
         /// <summary>The school's title, or null when it has no name.</summary>
-        public static string? Of([NotNull] SchoolDto school)
-        {
-            var name = Clean(school.Name);
-            return (name.Length > 0, HasPlace(school.Id)) switch
-            {
-                (false, _) => null,
-                (true, true) => WithPlace(name, school.CityTitle, school.StateTitle, school.CountryTitle),
-                _ => Plain(name),
-            };
-        }
+        public static string? Of([NotNull] SchoolDto school) => Clean(school.Name).Length > 0
+            ? WithPlace(school.Name, school.CityTitle, school.StateTitle, school.CountryTitle)
+            : null;
 
         /// <summary>The title with the smallest place the name doesn't have yet: "Springfield High School" gets its state.</summary>
         public static string WithPlace(string? name, string? city, string? state, string? country)

@@ -191,9 +191,10 @@ each time the school is read (nothing is stored). It is here and not on the webs
 - A name with no word for a school gets one: `Sunrise – School in Nairobi | GamaTrain`. The words are listed per language in
   `SchoolSeoTitle`; when a language is missing, add its word there with a case in `SchoolSeoTitleTests`.
 - Over 60 characters the brand is left out; the name and the place are never cut.
-- **Title test.** Only schools with an even id get this title (`SchoolSeoTitle.HasPlace`); the others keep
-  `{name} | GamaTrain School Finder`. Compare the clicks per impression of even and odd ids after 8 to 12 weeks, then use the
-  better title for all and remove the switch.
+- A school with no place to add keeps `{name} | GamaTrain School Finder`, which was every school's title before.
+- **Measuring it.** All schools changed at once, so compare the school pages' clicks per impression and position 8 to 12 weeks
+  after the release with the weeks before it, next to page types whose title did not change: a search engine update or
+  the school holidays move those too.
 
 ## Geospatial search
 
