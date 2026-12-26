@@ -190,6 +190,11 @@ namespace GamaEdtech.Presentation.ViewModel.ApplicationSettings
         [RequiredTokens("[CODE]")]
         public string? TwoFactorSetupEmailTemplate { get; set; }
 
+        /// <summary>Optional: omitted keeps the stored template (or the default). [RECEIVER_NAME] and [PLAN_TITLE] can be used too.</summary>
+        [Display]
+        [RequiredTokens("[AMOUNT]", "[SUBSCRIPTION_NOTE]")]
+        public string? SubscriptionRefundedEmailTemplate { get; set; }
+
         /// <summary>Optional: omitted keeps the stored template (or the default). Must contain [CODE].</summary>
         [Display]
         [RequiredTokens("[CODE]")]

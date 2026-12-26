@@ -18,6 +18,8 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
     using GamaEdtech.Presentation.ViewModel;
     using GamaEdtech.Presentation.ViewModel.Subscription;
 
+    using Hangfire;
+
     using Microsoft.AspNetCore.Mvc;
 
     using NetTopologySuite;
@@ -736,6 +738,74 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
                 Logger.Value.LogException(exc);
 
                 return Ok<bool>(new() { Errors = [new() { Message = exc.Message }] });
+            }
+        }
+
+        /// <summary>What the customer paid for the subscription's current period, newest first, and which of it can be refunded.</summary>
+        [HttpGet("users/{id:long}/payments"), Produces<ApiResponse<IEnumerable<SubscriptionPaymentResponseViewModel>>>()]
+        public async Task<IActionResult<IEnumerable<SubscriptionPaymentResponseViewModel>>> GetSubscriptionPayments([FromRoute] long id)
+        {
+            try
+            {
+                var result = await subscriptionService.Value.GetSubscriptionPaymentsAsync(id);
+                return Ok<IEnumerable<SubscriptionPaymentResponseViewModel>>(new(result.Errors)
+                {
+                    Data = result.Data?.Select(t => new SubscriptionPaymentResponseViewModel
+                    {
+                        Id = t.Id,
+                        Amount = t.Amount,
+                        Currency = t.Currency,
+                        Status = t.Status,
+                        Kind = t.Kind,
+                        Date = t.Date,
+                        RefundedAmount = t.RefundedAmount,
+                        RefundDate = t.RefundDate,
+                        Refundable = t.Refundable,
+                    }),
+                });
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+
+                return Ok<IEnumerable<SubscriptionPaymentResponseViewModel>>(new() { Errors = [new() { Message = exc.Message }] });
+            }
+        }
+
+        /// <summary>
+        /// Gives one subscription payment back in full through its gateway and emails the customer; with
+        /// cancelSubscription the subscription also ends now. Needs the admin's current authenticator code. See
+        /// docs/business/subscriptions.md, "Refund of a payment".
+        /// </summary>
+        [HttpPost("users/{id:long}/payments/{paymentId:long}/refund"), Produces<ApiResponse<RefundSubscriptionPaymentResponseViewModel>>()]
+        public async Task<IActionResult<RefundSubscriptionPaymentResponseViewModel>> RefundSubscriptionPayment([FromRoute] long id, [FromRoute] long paymentId
+            , [NotNull, FromBody] RefundSubscriptionPaymentRequestViewModel request)
+        {
+            try
+            {
+                var result = await subscriptionService.Value.RefundSubscriptionPaymentAsync(new()
+                {
+                    UserSubscriptionId = id,
+                    PaymentId = paymentId,
+                    AdminUserId = User.UserId(),
+                    TwoFactorCode = request.TwoFactorCode,
+                    CancelSubscription = request.CancelSubscription,
+                });
+                if (result.Data?.EmailNotification is not null)
+                {
+                    _ = BackgroundJob.Enqueue<ISubscriptionService>(t => t.SendSubscriptionRefundedEmailAsync(result.Data.EmailNotification));
+                }
+
+                return Ok<RefundSubscriptionPaymentResponseViewModel>(new(result.Errors)
+                {
+                    Data = result.Data is null ? null : new() { RefundedAmount = result.Data.RefundedAmount, SubscriptionCancelled = result.Data.SubscriptionCancelled },
+                });
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+
+                return Ok<RefundSubscriptionPaymentResponseViewModel>(new() { Errors = [new() { Message = exc.Message }] });
             }
         }
 

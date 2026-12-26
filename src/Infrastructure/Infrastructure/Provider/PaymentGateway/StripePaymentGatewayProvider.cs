@@ -452,6 +452,73 @@ namespace GamaEdtech.Infrastructure.Provider.PaymentGateway
             }
         }
 
+        public async Task<ResultData<RefundPaymentResultDto>> RefundPaymentAsync(long paymentId, [NotNull] string externalTransactionId)
+        {
+            try
+            {
+                var paymentIntentId = await PaidPaymentIntentIdAsync(externalTransactionId);
+                if (paymentIntentId is null)
+                {
+                    return new(OperationResult.NotValid) { Errors = [new() { Message = Localizer.Value["PaymentNotRefundable"], }] };
+                }
+
+                // Stripe forgets an idempotency key after a day, so what was already given back is read first.
+                var refundService = new RefundService();
+                var paymentIntent = await new PaymentIntentService().GetAsync(paymentIntentId, requestOptions: RequestOptions);
+                var refunds = (await refundService.ListAsync(new() { PaymentIntent = paymentIntentId, Limit = 100, }, RequestOptions)).Data;
+                var given = refunds.Where(t => t.Status is not ("failed" or "canceled")).ToList();
+                var remaining = paymentIntent.AmountReceived - given.Sum(t => t.Amount);
+                if (remaining <= 0)
+                {
+                    return given.Count > 0
+                        ? new(OperationResult.Succeeded) { Data = new() { RefundTransactionId = given[0].Id, Amount = given.Sum(t => t.Amount) / 100m, } }
+                        : new(OperationResult.NotValid) { Errors = [new() { Message = Localizer.Value["PaymentNotRefundable"], }] };
+                }
+
+                // A fixed key, so a double click or a retry is the same refund to Stripe; it changes only after an
+                // attempt that Stripe itself reports as failed, which would otherwise be replayed.
+                var refund = await refundService.CreateAsync(new()
+                {
+                    PaymentIntent = paymentIntentId,
+                    Reason = "requested_by_customer",
+                    Metadata = new() { ["paymentId"] = paymentId.ToString(CultureInfo.InvariantCulture), },
+                }, new()
+                {
+                    ApiKey = RequestOptions.ApiKey,
+                    IdempotencyKey = string.Create(CultureInfo.InvariantCulture, $"payment-refund-{paymentId}-{refunds.Count - given.Count}"),
+                });
+
+                // "pending" is accepted: the money is on its way (Stripe finishes some payment methods later).
+                return refund.Status is "succeeded" or "pending"
+                    ? new(OperationResult.Succeeded) { Data = new() { RefundTransactionId = refund.Id, Amount = (given.Sum(t => t.Amount) + refund.Amount) / 100m, } }
+                    : new(OperationResult.Failed) { Errors = [new() { Message = Localizer.Value["PaymentRefundFailed"], }] };
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message, }] };
+            }
+        }
+
+        /// <summary>The PaymentIntent that paid a recorded transaction: an invoice (in_...), or a Checkout Session (cs_...) on older rows.</summary>
+        private async Task<string?> PaidPaymentIntentIdAsync(string externalTransactionId)
+        {
+            var invoiceId = externalTransactionId;
+            if (externalTransactionId.StartsWith("cs_", StringComparison.Ordinal))
+            {
+                var session = await new SessionService().GetAsync(externalTransactionId, requestOptions: RequestOptions);
+                if (session.InvoiceId is null)
+                {
+                    return session.PaymentIntentId;
+                }
+
+                invoiceId = session.InvoiceId;
+            }
+
+            var payments = await new InvoicePaymentService().ListAsync(new() { Invoice = invoiceId, Status = "paid", }, RequestOptions);
+            return payments.Data.Select(t => t.Payment?.PaymentIntentId).FirstOrDefault(t => t is not null);
+        }
+
         public async Task<ResultData<SwitchSubscriptionPlanResultDto>> SwitchSubscriptionPlanAsync(
             [NotNull] string externalSubscriptionId, [NotNull] string newExternalPriceId, bool immediate,
             long targetSubscriptionPlanId, decimal targetPricePaid, [NotNull] BillingInterval targetBillingInterval)

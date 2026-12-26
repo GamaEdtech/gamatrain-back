@@ -152,5 +152,19 @@ namespace GamaEdtech.Application.Interface
         /// active, or there is nothing left to credit (bucket re-created by a plan switch, or Used already 0).
         /// </summary>
         Task<ResultData<int>> RefundUsageEventAsync(long logId, long adminUserId, string? twoFactorCode);
+
+        /// <summary>Admin visibility: what a subscription's customer paid for the current period, newest first, for the refund dialog.</summary>
+        Task<ResultData<IReadOnlyList<SubscriptionPaymentDto>>> GetSubscriptionPaymentsAsync(long userSubscriptionId);
+
+        /// <summary>
+        /// Admin refund of one subscription payment, in full, through its gateway; with CancelSubscription the
+        /// subscription also ends now. Needs the admin's current authenticator code. NotFound when the payment isn't
+        /// this subscription's; NotValid when it was already refunded, its period is over, or it can't be. The refund comes first: when only the
+        /// cancellation fails the result still succeeds, with SubscriptionCancelled false.
+        /// </summary>
+        Task<ResultData<RefundSubscriptionPaymentResultDto>> RefundSubscriptionPaymentAsync([NotNull] RefundSubscriptionPaymentRequestDto requestDto);
+
+        /// <summary>Fire-and-forget Hangfire job target, enqueued after RefundSubscriptionPaymentAsync - not meant to be called directly.</summary>
+        Task SendSubscriptionRefundedEmailAsync([NotNull] SubscriptionRefundEmailRequestDto requestDto);
     }
 }

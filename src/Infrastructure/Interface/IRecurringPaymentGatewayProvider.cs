@@ -50,6 +50,14 @@ namespace GamaEdtech.Infrastructure.Interface
         Task<ResultData<bool>> TerminateSubscriptionAsync([NotNull] string externalSubscriptionId);
 
         /// <summary>
+        /// Gives a subscription payment back in full. <paramref name="externalTransactionId"/> is the payment's own
+        /// TransactionId (Stripe: an invoice id, or a Checkout Session id on older rows). Safe to repeat for the same
+        /// <paramref name="paymentId"/>: a payment already refunded at the gateway is reported as refunded, never paid
+        /// back twice. Only the money: the subscription and local state are untouched.
+        /// </summary>
+        Task<ResultData<RefundPaymentResultDto>> RefundPaymentAsync(long paymentId, [NotNull] string externalTransactionId);
+
+        /// <summary>
         /// Swaps the gateway's own recurring subscription onto a different price. <paramref name="immediate"/> =
         /// <see langword="true"/> (upgrade): bills the prorated difference right away via a plain price/item
         /// update (releasing any attached schedule first, so the update is actually honored) - the returned

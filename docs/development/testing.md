@@ -6,6 +6,9 @@ The `src/Test` project (`GamaEdtech.Test.csproj`) contains 2 test classes across
 
 - `src/Test/Application/IdentityServiceUnitTest.cs` — class `IdentityControllerUnitTest` (136 lines), 6 test methods covering registration: success, empty email/password, password-too-short, duplicate email.
 - `src/Test/Core/EnumerationExtensionsTests.cs` — pure in-memory tests of `TryGetFromNameOrValue` (name, numeric value, out-of-range/unknown input) for a byte-keyed smart enum; no database needed.
+- `src/Test/Application/SubscriptionPaymentRefundTests.cs` — the admin refund of one subscription payment: wrong code, only the chosen
+  payment, cancelling or not, a refused refund, a failed cancellation, refunding twice. In-memory database and a fake gateway; the
+  Stripe calls themselves are not covered.
 - `src/Test/Core/ActiveLanguageCacheTests.cs` — the active languages every request reads: many requests at once cause one
   database read, a failed or slow refresh keeps the last known ones and holds up only one request, no error reaches the
   request; in memory, no database needed.

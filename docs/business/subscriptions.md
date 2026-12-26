@@ -1530,6 +1530,40 @@ the request carries the admin's authenticator code, checked with `ITwoFactorServ
 `SubscriptionService.SyncPlanFeaturesAsync` before anything is read. The admin panel shows an
 "Apply to current subscribers" button on a plan's features.
 
+## Refund of a payment (2026-12-26)
+
+An admin gives **one** subscription payment back in full, and can end the subscription in the same step.
+
+- `GET admin/subscriptions/users/{id}/payments` lists what the customer paid for the current period (paid or refunded), newest
+  first, with `refundable`.
+- `POST admin/subscriptions/users/{id}/payments/{paymentId}/refund` takes `twoFactorCode` (step-up check, before anything is
+  read) and `cancelSubscription` (`SubscriptionService.RefundSubscriptionPaymentAsync`).
+
+Rules:
+
+- **Only the current period.** A payment from an earlier period was already used: it isn't listed, and the refund answers
+  `NotValid`/`PaymentPeriodEnded`. Payments don't store their period, so it is the subscription's billing interval counted from
+  the payment's date, ended early by the next renewal. A plan switch is paid within a period, so it doesn't end one.
+- **Only the chosen payment**, in full: there is no partial refund. A first payment or renewal and a later upgrade can both
+  belong to the current period.
+- **`cancelSubscription: false` changes nothing but the payment.** The customer keeps access, and a renewing subscription is
+  charged again. `true` also ends it at once through the same path as `revoke`: billing stops and the quota can't be used.
+- **Money first.** The refund is the step a gateway can refuse, and then nothing has changed. If only the cancellation fails,
+  the call still succeeds with `subscriptionCancelled: false`, and an admin ends the subscription with `revoke`.
+- **Never paid back twice.** `StripePaymentGatewayProvider.RefundPaymentAsync` reads the payment's existing refunds first and
+  uses a fixed idempotency key per payment. So a retry after a failed save, or a refund already made in the gateway's own
+  dashboard, is recorded and not repeated.
+- **The payment row** becomes `Refunded` with `RefundedAmount`, `RefundDate`, `RefundTransactionId` and `RefundedByUserId`. It no
+  longer counts as paid revenue; the payments summary has its own `refundedAmount`/`refundedCount`, on the day it was paid.
+  Checks for "has this customer ever paid" must accept `Refunded` too (the checkout recovery offer and its email do).
+- **The customer gets one email**, from the admin setting `SubscriptionRefundedEmailTemplate`. Tokens: `[AMOUNT]` and
+  `[SUBSCRIPTION_NOTE]` (required), `[RECEIVER_NAME]`, `[PLAN_TITLE]`. The note says whether the subscription ended, renews
+  (with the date) or stays until its end date.
+
+Not handled: a refund made only in the gateway's dashboard isn't noticed until someone uses this button; a refund the gateway
+accepted (`pending`) and later fails isn't either. A teacher's referral share already added for the payment is not taken back
+(`docs/business/referrals.md`).
+
 ## Admin refund of a usage event (2026-11-07)
 
 `POST admin/subscriptions/usage/{id}/refund` gives one charge in the usage log back to the user for a
