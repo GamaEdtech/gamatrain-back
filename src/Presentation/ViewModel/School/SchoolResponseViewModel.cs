@@ -13,6 +13,9 @@ namespace GamaEdtech.Presentation.ViewModel.School
         public string? Name { get; set; }
         public string? LocalName { get; set; }
 
+        /// <summary>The title of the school's page in search results.</summary>
+        public string? SeoTitle { get; set; }
+
         [JsonConverter(typeof(EnumerationConverter<SchoolType, byte>))]
         public SchoolType? SchoolType { get; set; }
 
