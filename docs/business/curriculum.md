@@ -145,7 +145,7 @@ earlier default said "with mark scheme" on every paper):
 | Value | Example | Empty when |
 |---|---|---|
 | `{name}` | the paper's title; a comma in the code becomes a slash (`9700,42` → `9700/42`), and a mark scheme it doesn't have is taken out | the paper has no title |
-| `{fileTags}` | `QP & MS + Insert`, `QP with Answers` (answers inside the question file) | no files, the title already says what the file is (mark scheme, answers, insert, notes, PDF), or the paper is outside the title test |
+| `{fileTags}` | `QP & MS + Insert`, `QP with Answers` (answers inside the question file) | no files, or the title already says what the file is (mark scheme, answers, insert, notes, PDF); the template then falls back to its earlier title |
 | `{fileWords}` | `question paper, mark scheme and insert` | no files |
 
 `{files}` is the earlier name of `{fileWords}`, kept for templates that use it. It no longer lists file codes such as
@@ -155,9 +155,9 @@ earlier default said "with mark scheme" on every paper):
 - Other boards: `Physics WPH14/01 January 2025 QP & MS – Edexcel IAS/IAL`.
 - Books and study materials keep the uploader's wording, "PDF" included: that is how they are searched for.
 
-**Title test.** Only papers with an even id get the new title (`PaperSeoText.HasNewTitle` leaves `{fileTags}` empty for the
-others, so their template falls back to the earlier title). The descriptions are new for every paper. Compare clicks per
-impression of even and odd ids after four weeks, then use the better title for all and remove the switch.
+**Measuring it.** All papers changed at once, so compare the paper pages' clicks per impression and position 8 to 12 weeks after
+the release with the weeks before it, next to page types whose title did not change: a search engine update or the exam
+season move those too.
 
 The migration `UpdatePaperSeoTemplates` changes a template only where it is still the seeded one; an admin's text is kept.
 

@@ -12,13 +12,6 @@ namespace GamaEdtech.Data.Dto.Curriculum
     public static partial class PaperSeoText
     {
         /// <summary>
-        /// The title test (from 2026-12-26): papers with an even id get <c>{fileTags}</c>, and so the new title; the others
-        /// keep the earlier one, to compare the two in search results. To end it, answer true (or drop the new title from
-        /// the templates).
-        /// </summary>
-        public static bool HasNewTitle(long paperId) => paperId % 2 == 0;
-
-        /// <summary>
         /// The paper's title with its slips put right: a comma in the paper code (<c>9700,42</c>), double spaces, and a mark
         /// scheme it doesn't have. The rest is the uploader's wording, which people do search for ("mark scheme download pdf").
         /// </summary>
