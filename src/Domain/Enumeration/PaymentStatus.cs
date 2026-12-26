@@ -14,6 +14,10 @@ namespace GamaEdtech.Domain.Enumeration
         [Display]
         public static readonly PaymentStatus Failed = new(nameof(Failed), 2);
 
+        /// <summary>Was Paid, then given back in full by an admin (docs/business/subscriptions.md, "Refund of a payment").</summary>
+        [Display]
+        public static readonly PaymentStatus Refunded = new(nameof(Refunded), 3);
+
         public PaymentStatus()
         {
         }

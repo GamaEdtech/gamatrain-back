@@ -4104,6 +4104,24 @@ namespace GamaEdtech.Infrastructure.Migrations
                         .HasColumnType("tinyint")
                         .HasColumnName("Kind");
 
+                    b.Property<DateTimeOffset?>("RefundDate")
+                        .HasColumnType("datetimeoffset")
+                        .HasColumnName("RefundDate");
+
+                    b.Property<string>("RefundTransactionId")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar")
+                        .HasColumnName("RefundTransactionId");
+
+                    b.Property<decimal?>("RefundedAmount")
+                        .HasPrecision(36, 18)
+                        .HasColumnType("numeric")
+                        .HasColumnName("RefundedAmount");
+
+                    b.Property<long?>("RefundedByUserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("RefundedByUserId");
+
                     b.Property<string>("SourceWallet")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar")

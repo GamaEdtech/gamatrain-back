@@ -438,7 +438,8 @@ namespace GamaEdtech.Application.Service
                 .Where(t => t.Status == PaymentStatus.Failed && t.Kind == PaymentKind.NewSubscription && t.Gateway == PaymentGateway.Stripe
                     && t.TransactionId != null && t.UserSubscriptionId != null && t.CreationDate >= lookbackCutoff
                     && t.User!.Email != null && t.User.NudgesOptedOutAt == null && t.UserSubscription!.SubscriptionPlan!.IsActive)
-                .Where(t => !payments.Any(p => p.UserId == t.UserId && p.Kind == PaymentKind.NewSubscription && p.Status == PaymentStatus.Paid))
+                .Where(t => !payments.Any(p => p.UserId == t.UserId && p.Kind == PaymentKind.NewSubscription
+                    && (p.Status == PaymentStatus.Paid || p.Status == PaymentStatus.Refunded)))
                 .Where(t => !payments.Any(p => p.UserId == t.UserId && p.Status == PaymentStatus.Pending && p.CreationDate > t.CreationDate))
                 .Where(t => !uow.GetRepository<UserSubscription>().GetManyQueryable().Any(s => s.UserId == t.UserId && s.Status == UserSubscriptionStatus.Active))
                 .Where(t => !uow.GetRepository<UserNudgeLog>().GetManyQueryable().Any(l => l.UserId == t.UserId && l.NudgeType == NudgeType.CheckoutAbandoned

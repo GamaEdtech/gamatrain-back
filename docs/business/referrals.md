@@ -83,8 +83,8 @@ the renewal webhook, the plan-switch webhook, and reconciliation in `Subscriptio
 runs inside a transaction scope where a second database connection must not open. The job covers all four, and any
 future one, without touching that code. Trade-off: commission appears up to 15 minutes after the payment.
 
-**Not handled:** refunds and chargebacks. There is no refund flow today, so referral commission (like download
-commission) is not reversed.
+**Not handled:** refunds and chargebacks. A payment an admin refunded (`Status = Refunded`, since 2026-12-26) gets no
+commission if none was added yet, but one already added (usually within 15 minutes of the payment) is not reversed.
 
 ## Offer email
 

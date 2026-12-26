@@ -10,6 +10,10 @@ namespace GamaEdtech.Presentation.ViewModel.Payment
         public long PaidCount { get; set; }
         public long PendingCount { get; set; }
 
+        /// <summary>Payments given back, on the day they were paid; no longer part of <see cref="PaidAmount"/>.</summary>
+        public decimal RefundedAmount { get; set; }
+        public long RefundedCount { get; set; }
+
         /// <summary>
         /// Per-Kind breakdown (see <see cref="GamaEdtech.Domain.Enumeration.PaymentKind"/>), summed across every
         /// <see cref="GamaEdtech.Domain.Enumeration.PaymentStatus"/> for this date - an independent pivot of the

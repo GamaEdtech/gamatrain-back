@@ -94,6 +94,8 @@ namespace GamaEdtech.Presentation.Api.Areas.Finance.Controllers
                         PaidCount = dayRows.Where(t => t.Status == PaymentStatus.Paid).Sum(t => t.Count),
                         PendingAmount = dayRows.Where(t => t.Status == PaymentStatus.Pending).Sum(t => t.Amount),
                         PendingCount = dayRows.Where(t => t.Status == PaymentStatus.Pending).Sum(t => t.Count),
+                        RefundedAmount = dayRows.Where(t => t.Status == PaymentStatus.Refunded).Sum(t => t.Amount),
+                        RefundedCount = dayRows.Where(t => t.Status == PaymentStatus.Refunded).Sum(t => t.Count),
                         NewSubscriptionAmount = dayRows.Where(t => t.Kind == PaymentKind.NewSubscription).Sum(t => t.Amount),
                         NewSubscriptionCount = dayRows.Where(t => t.Kind == PaymentKind.NewSubscription).Sum(t => t.Count),
                         RenewalAmount = dayRows.Where(t => t.Kind == PaymentKind.Renewal).Sum(t => t.Amount),

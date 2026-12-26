@@ -20,6 +20,11 @@ namespace GamaEdtech.Data.Dto.Dashboard
 
         public decimal RevenueUsd { get; set; }
 
+        /// <summary>Payments given back, on the day they were paid. Not part of Revenue/RevenueUsd.</summary>
+        public decimal RefundedUsd { get; set; }
+
+        public int RefundedPayments { get; set; }
+
         /// <summary>Paid payments in a currency with no USD value (none for subscriptions today), counted but not in RevenueUsd.</summary>
         public int PaymentsWithoutUsd { get; set; }
 
@@ -79,6 +84,10 @@ namespace GamaEdtech.Data.Dto.Dashboard
         public int PaidPayments { get; set; }
 
         public decimal RevenueUsd { get; set; }
+
+        public decimal RefundedUsd { get; set; }
+
+        public int RefundedPayments { get; set; }
 
         public int InviteJoins { get; set; }
 

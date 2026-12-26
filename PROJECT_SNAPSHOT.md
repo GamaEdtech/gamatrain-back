@@ -55,9 +55,12 @@ catalog: [`docs/api/endpoints.md`](docs/api/endpoints.md).
 
 These are real, current issues a new contributor should be aware of, not hypothetical:
 
-- **Database connection pool runs dry in short request bursts** (seen 2026-12-02, -04, -07, -08 and -26; cause not found):
-  requests wait 15 seconds for a connection and fail. Since 2026-12-26 it no longer turns into a 500 for every request
-  (`ActiveLanguageCache`, see `docs/architecture/cross-cutting-concerns.md`), but an answer that needs the database can still fail.
+- **Database connection pool runs dry in short request bursts** (seen 2026-12-02, -04, -07, -08 and -26): requests wait
+  15 seconds for a connection and fail. Likely cause, measured on the sandbox but not proven in production: SQL Server 2025
+  makes each new login slow, so a pool that shrank while idle refills too slowly. Production has `Min Pool Size=100` since
+  2026-12-26 (see `docs/deployment/configuration.md`, "Database connection pool"); watch the log for "max pool size" errors
+  to confirm it. The language lookup no longer turns it into a 500 for every request (`ActiveLanguageCache`, see
+  `docs/architecture/cross-cutting-concerns.md`), but a burst that needs more than 100 connections at once can still fail.
 - **Secrets are committed** in `src/Presentation/Api/appsettings.json` (email provider token,
   payment gateway API key, root API key). They need rotating and moving to environment
   variables/Key Vault; this has not been done yet. Never add new secrets to a tracked file.
@@ -107,6 +110,10 @@ None of the above block day-to-day feature work, but they should inform prioriti
 be treated as "someone already fixed this."
 
 ## Recent notable changes
+
+- **Refund of a subscription payment (2026-12-26).** An admin gives one payment back in full and, if they choose, ends the
+  subscription at once, with the authenticator code; the customer gets an email (`SubscriptionRefundedEmailTemplate`). New
+  `PaymentStatus.Refunded`. See `docs/business/subscriptions.md`, "Refund of a payment".
 
 - **AI marking of written answers, built switched off (2026-12-24).** A subscriber's written answers with mark points are marked
   by the AI after the submit, or later with "Mark this exam with AI" (`POST exams/{id}/result/ai-mark`): one AI call per result,

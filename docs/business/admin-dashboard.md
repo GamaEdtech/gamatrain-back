@@ -58,12 +58,14 @@ reversed dates are swapped. Returns:
 - paid payments counted on the day they were confirmed (`VerifyDate`, else `CreationDate`), per `PaymentKind`, in USD
   (`ReferralTerms.PaymentUsd`: the locked base amount, else the amount for USD/USDC/USDT; anything else is counted in
   `PaymentsWithoutUsd` and left out of the totals);
+- refunded payments (since 2026-12-26): `refundedUsd` / `refundedPayments`, in total and per day, on the day the payment
+  was paid (the same day the payments summary uses). They are not in revenue, the paid count or the new subscriptions;
 - subscriptions: active now, active but cancelling at period end, new in the range (paid NewSubscription payments),
   expired in the range;
 - exam participation (since 2026-11-18, from `ExamAttempts`, by the day an attempt started): attempts, finished
   attempts, distinct participants (a user here, or a gama-api user not linked yet), and the top 10 exams by attempts
   with their finished and participant counts;
-- a daily series: sign-ups, paid payments, revenue, invite-program joins, invited sign-ups, exam attempts and finished
+- a daily series: sign-ups, paid payments, revenue, refunds, invite-program joins, invited sign-ups, exam attempts and finished
   exams.
 
 The list of who took which exam is `GET admin/exam-participations` (see `docs/business/exams-and-content.md`,
