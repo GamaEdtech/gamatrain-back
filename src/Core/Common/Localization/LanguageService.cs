@@ -9,7 +9,7 @@ namespace GamaEdtech.Common.Localization
 
     using Microsoft.EntityFrameworkCore;
 
-    public class LanguageService(Lazy<IUnitOfWorkProvider> unitOfWorkProvider) : ILanguageService
+    public class LanguageService(Lazy<IUnitOfWorkProvider> unitOfWorkProvider, Lazy<IActiveLanguageCache> cache) : ILanguageService
     {
         public IReadOnlyList<string?> GetActiveLanguages()
         {
@@ -19,12 +19,12 @@ namespace GamaEdtech.Common.Localization
             return lst?.Count > 0 ? lst : [Constants.DefaultLanguageCode];
         }
 
-        public async Task<IReadOnlyList<string?>> GetActiveLanguagesAsync()
+        public Task<IReadOnlyList<string?>> GetActiveLanguagesAsync() => cache.Value.GetAsync(async () =>
         {
             var uow = unitOfWorkProvider.Value.CreateUnitOfWork();
             var lst = await uow.GetRepository<Language, int>().GetManyQueryable(t => t.IsEnable).OrderByDescending(t => t.IsDefault).Select(t => t.Code).ToListAsync();
 
             return lst?.Count > 0 ? lst : [Constants.DefaultLanguageCode];
-        }
+        });
     }
 }
