@@ -295,6 +295,7 @@ namespace GamaEdtech.Presentation.Api.Controllers
             LocalAddress = dto.LocalAddress,
             Name = dto.Name,
             LocalName = dto.LocalName,
+            SeoTitle = dto.SeoTitle,
             SchoolType = dto.SchoolType,
             StateId = dto.StateId,
             StateTitle = dto.StateTitle,

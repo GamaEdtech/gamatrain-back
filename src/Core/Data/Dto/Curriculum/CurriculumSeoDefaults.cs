@@ -9,19 +9,24 @@ namespace GamaEdtech.Data.Dto.Curriculum
 
     /// <summary>
     /// The SEO templates every board starts with: the website's own texts (useSearchMetadata, the paper, tutorial and exam
-    /// pages, 2026-11-28) written as templates, so moving them to the backend changes no page. The migration that adds the
-    /// curriculum tables stores these as the default rows (no board); an admin edits them from there.
+    /// pages, 2026-11-28) written as templates, so moving them to the backend changed no page. The paper texts were
+    /// rewritten on 2026-12-26. The migration that added the curriculum tables stored the default rows (no board) and
+    /// <c>UpdatePaperSeoTemplates</c> the new paper texts; an admin edits them from there.
     /// <para>The values the callers fill: <c>board</c>, <c>qualification</c>, <c>subject</c>, <c>classification</c>,
     /// <c>series</c>, <c>year</c>, <c>title</c> on every page; on a paper also <c>code</c> (the board's paper code),
-    /// <c>syllabusCode</c>, <c>paper</c>, <c>paperVariant</c>, <c>seriesCode</c>, <c>yy</c> and <c>files</c> (its file
-    /// list); on an exam <c>kind</c> ("Past Paper"), <c>format</c>, <c>facts</c> and <c>cta</c>; on the landing pages
-    /// <c>qualifications</c>, <c>yearFrom</c>, <c>yearTo</c> and <c>city</c>.</para>
+    /// <c>syllabusCode</c>, <c>paper</c>, <c>paperVariant</c>, <c>seriesCode</c>, <c>yy</c>, <c>name</c> (its title put
+    /// right), <c>fileTags</c> and <c>fileWords</c> (its files, see <see cref="PaperSeoText"/>); on an exam <c>kind</c>
+    /// ("Past Paper"), <c>format</c>, <c>facts</c> and <c>cta</c>; on the landing pages <c>qualifications</c>, <c>yearFrom</c>, <c>yearTo</c> and <c>city</c>.</para>
     /// </summary>
     public static class CurriculumSeoDefaults
     {
         private const string Filters = "{board}[ {qualification}][ {subject}][ {classification}][ {series}][ {year}]";
         private const string PaperPrep = "Includes mark scheme for exam preparation.";
         private const string StudyPrep = "Useful for study, practice, and exam preparation.";
+
+        // The first is the new title: {fileTags} is empty for a paper without files or whose title names them already, and
+        // then the second is used.
+        private const string PastPaperTitle = "{name} {fileTags}[ – {board} {qualification}] || [{board} ][{qualification} ]{name} past paper";
 
         public static readonly IReadOnlyList<CurriculumSeoText> All =
         [
@@ -38,11 +43,11 @@ namespace GamaEdtech.Data.Dto.Curriculum
                 $"{Filters} Revision notes || Master Concepts, Enhance Learning: GamaTrain's Online Tutorials",
                 $"Download list of {Filters} Textbook. {StudyPrep} || Complement your studies with GamaTrain's comprehensive online tutorials, providing step-by-step guidance and practice opportunities to refine your understanding."),
             new(CurriculumSeoPage.PastPaper,
-                "[{board} ][{qualification} ]{title} past paper",
-                "Download [{board} ][{qualification} ]{title} past paper with mark scheme (MS). Access a full collection of past papers for study, revision, and exam practice."),
+                PastPaperTitle,
+                "[{board} ][{qualification} ]{name} past paper. Download the {fileWords}. || [{board} ][{qualification} ]{name} past paper for study, revision and exam practice."),
             new(CurriculumSeoPage.StudyMaterial,
-                "[{board} ][{qualification} ]{title}",
-                "Download {title} – {qualification}, {board} curriculum. Ideal for quick revision, practice, and exam prep. || Download {title}. Ideal for quick revision, practice, and exam prep."),
+                "[{board} ][{qualification} ]{name}",
+                "Download {name} – {qualification}, {board} curriculum. Ideal for quick revision, practice, and exam prep. || Download {name}. Ideal for quick revision, practice, and exam prep."),
             new(CurriculumSeoPage.Exam,
                 "{subject}[ {kind}] – {format}",
                 "{subject}[ {kind}][: {facts}]. {cta} PDF, Word and PowerPoint too."),
@@ -63,13 +68,13 @@ namespace GamaEdtech.Data.Dto.Curriculum
                 "{board} {qualification} {subject}[ {syllabusCode}] past papers with mark schemes[ {yearFrom}–{yearTo}], revision notes by topic and online exams. Find schools teaching it[ in {city}]."),
         ];
 
-        /// <summary>Cambridge's own past paper texts (the website's useCambridgeSeo), attached to the Cambridge board when its
-        /// data is copied in (phase 2). The first description lists the paper's files, the second is for a paper with none.</summary>
+        /// <summary>Cambridge's own past paper texts, attached to the Cambridge board: its papers are searched for by their full
+        /// code (<c>0580/42/M/J/23</c>).</summary>
         public static readonly CurriculumSeoText CambridgePastPaper = new(CurriculumSeoPage.PastPaper,
-            "[{board} ][{qualification} ]{title} past paper {code} || [{board} ][{qualification} ]{title} past paper",
-            "Download {code} Cambridge {qualification} {subject} {syllabusCode}/{paperVariant} Paper {paper} {series} {year} past paper. In this page you can find {files} pdfs available for your upcoming exam series preparation. "
-            + "|| Download Cambridge {qualification} {subject} {syllabusCode}/{paperVariant} {series} {year} question paper(QP) with mark scheme (MS) pdf. Access paper {paper}, {code} question paper pdf with answers for your upcoming exam series preparation. "
-            + "|| Download [{board} ][{qualification} ]{title} past paper with mark scheme (MS). Access a full collection of past papers for study, revision, and exam practice.");
+            "{subject} {code} {fileTags} – {series} {year} {board} {qualification} || [{board} ][{qualification} ]{name} past paper {code} || [{board} ][{qualification} ]{name} past paper",
+            "{board} {qualification} {subject} {code}[ Paper {paper}], {series} {year} past paper. Download the {fileWords}. "
+            + "|| [{board} ][{qualification} ]{name} past paper. Download the {fileWords}. "
+            + "|| [{board} ][{qualification} ]{name} past paper for study, revision and exam practice.");
 
         /// <summary>Cambridge's paper code (0580/42/M/J/23), the board's <c>CodeTemplate</c> once copied in.</summary>
         public const string CambridgeCode = "{syllabusCode}/{paperVariant}/{seriesCode}/{yy}";

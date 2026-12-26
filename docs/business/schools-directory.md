@@ -181,6 +181,21 @@ newest).
   a script that fakes a browser's User-Agent adds at most one view per school an hour per IP.
 - **Earlier counts are kept:** the views counted the old way stay in the total.
 
+### Page title (since 2026-12-26)
+
+`GET schools/{id}` answers `seoTitle`, the title of the school's page in search results, worked out by `SchoolSeoTitle`
+each time the school is read (nothing is stored). It is here and not on the website so every client says the same thing.
+
+- The name, then the smallest place the name doesn't have yet (city, else state, else country), because many schools share a
+  name: `Lincoln High School, Chicago | GamaTrain`, `Springfield High School, Illinois | GamaTrain`.
+- A name with no word for a school gets one: `Sunrise – School in Nairobi | GamaTrain`. The words are listed per language in
+  `SchoolSeoTitle`; when a language is missing, add its word there with a case in `SchoolSeoTitleTests`.
+- Over 60 characters the brand is left out; the name and the place are never cut.
+- A school with no place to add keeps `{name} | GamaTrain School Finder`, which was every school's title before.
+- **Measuring it.** All schools changed at once, so compare the school pages' clicks per impression and position 8 to 12 weeks
+  after the release with the weeks before it, next to page types whose title did not change: a search engine update or
+  the school holidays move those too.
+
 ## Geospatial search
 
 The list takes two area filters (`SchoolFilterRequestViewModel`, shared by the list, its facets and the map tiles):

@@ -201,35 +201,27 @@ namespace GamaEdtech.Application.Service
             };
             values["code"] = CurriculumTemplate.Render(board?.CodeTemplate, values);
 
-            // The file list, as the website wrote it: question paper and mark scheme (not a Word one), then each extra kind once.
-            if (series?.FileCode is { } fileCode && syllabusCode is not null && yy is not null && paperVariant is not null)
-            {
-                var prefix = $"{syllabusCode}_{fileCode}{yy}";
-                var files = paper.Files ?? [];
-                List<string> list = [];
-                if (files.Any(t => t.Kind == PastPaperFileKind.Question))
-                {
-                    list.Add($"question paper (QP) {prefix}_qp_{paperVariant}");
-                }
+            // What can be downloaded, from the files themselves (see PaperSeoText).
+            var files = paper.Files ?? [];
+            List<int> extraTypes = [.. files.Where(t => t.Kind == PastPaperFileKind.Extra && t.CurriculumDocumentTypeId != null).OrderBy(t => t.Id).Select(t => t.CurriculumDocumentTypeId!.Value).Distinct()];
+            var documents = extraTypes.Count == 0
+                ? []
+                : await uow.GetRepository<CurriculumDocumentType, int>().GetManyQueryable(t => extraTypes.Contains(t.Id)).ToListAsync();
+            List<CurriculumDocumentType> extras = [.. extraTypes.Select(t => documents.Find(d => d.Id == t)).OfType<CurriculumDocumentType>()];
+            var hasMarkScheme = files.Any(t => t.Kind == PastPaperFileKind.Answer);
+            PaperSeoFiles seoFiles = new(
+                files.Any(t => t.Kind == PastPaperFileKind.Question),
+                hasMarkScheme,
+                !hasMarkScheme && (paper.AnswerType is 1 or 2),
+                [.. extras.Select(t => t.Code ?? string.Empty)],
+                [.. extras.Select(t => (t.Code is { } code ? CurriculumDocumentCodes.SeoFileLabels.GetValueOrDefault(code) : null) ?? t.Name ?? string.Empty)]);
+            var name = PaperSeoText.Name(paper.Title, hasMarkScheme || seoFiles.AnswersInQuestionFile);
+            values["name"] = name;
+            values["fileWords"] = PaperSeoText.FileWords(seoFiles);
 
-                if (files.FirstOrDefault(t => t.Kind == PastPaperFileKind.Answer) is { } answer && answer.Extension?.ToLowerInvariant() is not ("doc" or "docx" or "word"))
-                {
-                    list.Add($"mark scheme (MS) {prefix}_ms_{paperVariant}");
-                }
-
-                // The extra files' document types, by their curriculum keys.
-                List<int> extraTypes = [.. files.Where(t => t.Kind == PastPaperFileKind.Extra && t.CurriculumDocumentTypeId != null).Select(t => t.CurriculumDocumentTypeId!.Value).Distinct()];
-                var documents = await uow.GetRepository<CurriculumDocumentType, int>().GetManyQueryable(t => extraTypes.Contains(t.Id)).ToListAsync();
-                foreach (var code in extraTypes.Select(t => documents.Find(d => d.Id == t)?.Code).OfType<string>().Distinct())
-                {
-                    if (CurriculumDocumentCodes.SeoFileLabels.TryGetValue(code, out var label))
-                    {
-                        list.Add($"{label} {prefix}_{code}_{paperVariant}");
-                    }
-                }
-
-                values["files"] = list.Count > 0 ? string.Join(", ", list) : null;
-            }
+            // The earlier name of the file list: a template an admin wrote may still use it.
+            values["files"] = values["fileWords"];
+            values["fileTags"] = PaperSeoText.FileTags(name, seoFiles);
 
             return (await curriculumService.Value.GetSeoAsync(board?.Id, paper.IsPaper ? CurriculumSeoPage.PastPaper : CurriculumSeoPage.StudyMaterial, values)).Data;
         });
