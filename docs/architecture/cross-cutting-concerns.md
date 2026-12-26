@@ -150,6 +150,14 @@ claims to the contrary — see `ANALYZE.md` §2).
   carries an `[OutputCache]` attribute (verified by search) — the middleware is present but not yet applied
   to any endpoint, and there is no Redis-backed `IOutputCacheStore` registration, so if/when it is applied
   it will cache in-process only.
+- **Active languages, in memory** (`ActiveLanguageCache`, since 2026-12-26): `RouteValueRequestCultureProvider` needs the
+  active language codes on *every* request, before routing, the exception handler and any cached answer. They are kept in
+  the process for a minute (so an admin's language change shows within a minute); one request at a time refreshes them and
+  the others keep the known ones. If the database can't answer, the last known codes are used, or the default language
+  right after a start. Before this, each request opened a database connection just for them, and a failure there was an
+  unhandled 500 even for requests that needed nothing else from the database: all 251 of the 500s on 2026-12-26, when no
+  connection came free from the pool for 15 seconds. Don't add a database or cache-server call to a step every request
+  runs without the same protection.
 
 ## Outbound HTTP to user-given links (SSRF)
 
