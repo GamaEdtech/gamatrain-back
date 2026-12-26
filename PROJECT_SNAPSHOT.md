@@ -55,6 +55,9 @@ catalog: [`docs/api/endpoints.md`](docs/api/endpoints.md).
 
 These are real, current issues a new contributor should be aware of, not hypothetical:
 
+- **Database connection pool runs dry in short request bursts** (seen 2026-12-02, -04, -07, -08 and -26; cause not found):
+  requests wait 15 seconds for a connection and fail. Since 2026-12-26 it no longer turns into a 500 for every request
+  (`ActiveLanguageCache`, see `docs/architecture/cross-cutting-concerns.md`), but an answer that needs the database can still fail.
 - **Secrets are committed** in `src/Presentation/Api/appsettings.json` (email provider token,
   payment gateway API key, root API key). They need rotating and moving to environment
   variables/Key Vault; this has not been done yet. Never add new secrets to a tracked file.
