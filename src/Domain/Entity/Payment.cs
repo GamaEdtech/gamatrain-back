@@ -89,11 +89,28 @@ namespace GamaEdtech.Domain.Entity
         [Column(nameof(ExchangeRate), DataType.Decimal)]
         public decimal? ExchangeRate { get; set; }
 
+        /// <summary>What the gateway gave back; set together with <see cref="PaymentStatus.Refunded"/>, null otherwise.</summary>
+        [Column(nameof(RefundedAmount), DataType.Decimal)]
+        public decimal? RefundedAmount { get; set; }
+
+        [Column(nameof(RefundDate), DataType.DateTimeOffset)]
+        public DateTimeOffset? RefundDate { get; set; }
+
+        /// <summary>The gateway's own refund id (Stripe's <c>re_...</c>).</summary>
+        [Column(nameof(RefundTransactionId), DataType.String)]
+        [StringLength(200)]
+        public string? RefundTransactionId { get; set; }
+
+        /// <summary>The admin who issued the refund.</summary>
+        [Column(nameof(RefundedByUserId), DataType.Long)]
+        public long? RefundedByUserId { get; set; }
+
         public void Configure([NotNull] EntityTypeBuilder<Payment> builder)
         {
             _ = builder.Property(t => t.Amount).HasPrecision(36, 18);
             _ = builder.Property(t => t.BaseCurrencyAmount).HasPrecision(36, 18);
             _ = builder.Property(t => t.ExchangeRate).HasPrecision(36, 18);
+            _ = builder.Property(t => t.RefundedAmount).HasPrecision(36, 18);
             _ = builder.OwnEnumeration<Payment, Currency, byte>(t => t.Currency);
             _ = builder.OwnEnumeration<Payment, PaymentStatus, byte>(t => t.Status);
             _ = builder.OwnEnumeration<Payment, PaymentGateway, byte>(t => t.Gateway);

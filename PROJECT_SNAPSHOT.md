@@ -111,6 +111,10 @@ be treated as "someone already fixed this."
 
 ## Recent notable changes
 
+- **Refund of a subscription payment (2026-12-26).** An admin gives one payment back in full and, if they choose, ends the
+  subscription at once, with the authenticator code; the customer gets an email (`SubscriptionRefundedEmailTemplate`). New
+  `PaymentStatus.Refunded`. See `docs/business/subscriptions.md`, "Refund of a payment".
+
 - **AI marking of written answers, built switched off (2026-12-24).** A subscriber's written answers with mark points are marked
   by the AI after the submit, or later with "Mark this exam with AI" (`POST exams/{id}/result/ai-mark`): one AI call per result,
   marks worked out in code from the points the AI says were met, one unit of the new `AiMarking` plan feature per answer, refunds

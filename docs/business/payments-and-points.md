@@ -109,7 +109,8 @@ only; `SOL`/`GET` are left `null` pending a real FX-rate source.
 Supported currencies (`src/Domain/Enumeration/Currency.cs:9-21`): `SOL`,
 `USDC`, `GET`, `USDT`, `USD`. Payment statuses
 (`src/Domain/Enumeration/PaymentStatus.cs:9-15`): `Pending`, `Paid`,
-`Failed`.
+`Failed`, `Refunded` (given back by an admin, see
+`docs/business/subscriptions.md`, "Refund of a payment").
 
 ### `Payment.Kind` — what a payment represents (added 2026-09-16)
 

@@ -977,7 +977,8 @@ namespace GamaEdtech.Application.Service
 
             // Bought from the site in the meantime (or granted one): the offer is for a first payment only.
             var hasSubscribed = await uow.GetRepository<UserSubscription>().AnyAsync(t => t.UserId == userId && t.Status == UserSubscriptionStatus.Active)
-                || await uow.GetRepository<Payment>().AnyAsync(t => t.UserId == userId && t.Kind == PaymentKind.NewSubscription && t.Status == PaymentStatus.Paid);
+                || await uow.GetRepository<Payment>().AnyAsync(t => t.UserId == userId && t.Kind == PaymentKind.NewSubscription
+                    && (t.Status == PaymentStatus.Paid || t.Status == PaymentStatus.Refunded));
             return hasSubscribed
                 ? (null, new(OperationResult.NotValid) { Errors = [new() { Message = Localizer.Value["CheckoutRecoveryOfferNotAvailable"] },] })
                 : (offer, default);
@@ -1337,6 +1338,19 @@ namespace GamaEdtech.Application.Service
         {
             var template = (await applicationSettingsService.Value.GetSettingAsync<string?>(nameof(ApplicationSettingsDto.SubscriptionSwitchedEmailTemplate))).Data;
             await SendSubscriptionEmailAsync(requestDto, template, "Gamatrain Subscription - Plan Changed");
+        }
+
+        public async Task SendSubscriptionRefundedEmailAsync([NotNull] SubscriptionRefundEmailRequestDto requestDto)
+        {
+            var template = (await applicationSettingsService.Value.GetSettingAsync<string?>(nameof(ApplicationSettingsDto.SubscriptionRefundedEmailTemplate))).Data?
+                .Replace("[AMOUNT]", requestDto.Amount, StringComparison.OrdinalIgnoreCase)
+                .Replace("[SUBSCRIPTION_NOTE]", requestDto.SubscriptionNote, StringComparison.OrdinalIgnoreCase);
+            await SendSubscriptionEmailAsync(new()
+            {
+                UserId = requestDto.UserId,
+                PlanTitle = requestDto.PlanTitle,
+                ExpirationDate = DateTimeOffset.UtcNow,
+            }, template, "Gamatrain Subscription - Refund Issued");
         }
 
         private async Task SendSubscriptionEmailAsync(SubscriptionEmailRequestDto requestDto, string? template, string subject)
@@ -1773,6 +1787,187 @@ namespace GamaEdtech.Application.Service
                 return result.Data > 0
                     ? new(OperationResult.Succeeded) { Data = result.Data }
                     : new(OperationResult.NotValid) { Errors = [new() { Message = Localizer.Value["UsageEventNothingToRefund"] },] };
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message },] };
+            }
+        }
+
+        /// <summary>
+        /// Whether a payment still pays for a running period. Payments don't store theirs, so it is the subscription's
+        /// interval from the payment's date, cut short by the next renewal (a plan switch is paid within a period).
+        /// </summary>
+        private static bool InCurrentPeriod(DateTimeOffset paidAt, BillingInterval interval, bool laterPeriodStarted) =>
+            !laterPeriodStarted && interval.CalculateEndDate(paidAt) > DateTimeOffset.UtcNow;
+
+        public async Task<ResultData<IReadOnlyList<SubscriptionPaymentDto>>> GetSubscriptionPaymentsAsync(long userSubscriptionId)
+        {
+            try
+            {
+                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+                var payments = await uow.GetRepository<Payment>()
+                    .GetManyQueryable(t => t.UserSubscriptionId == userSubscriptionId && t.Amount > 0
+                        && (t.Status == PaymentStatus.Paid || t.Status == PaymentStatus.Refunded))
+                    .OrderByDescending(t => t.CreationDate)
+                    .Select(t => new
+                    {
+                        t.Id,
+                        t.Amount,
+                        t.Currency,
+                        t.Status,
+                        t.Kind,
+                        Date = t.VerifyDate ?? t.CreationDate,
+                        t.Gateway,
+                        t.TransactionId,
+                        t.RefundedAmount,
+                        t.RefundDate,
+                        t.UserSubscription!.BillingInterval,
+                    })
+                    .ToListAsync();
+
+                return new(OperationResult.Succeeded)
+                {
+                    Data =
+                    [
+                        .. payments.Where(t => InCurrentPeriod(t.Date, t.BillingInterval, LaterPeriodStarted(t.Date))).Select(t => new SubscriptionPaymentDto
+                        {
+                            Id = t.Id,
+                            Amount = t.Amount,
+                            Currency = t.Currency,
+                            Status = t.Status,
+                            Kind = t.Kind,
+                            Date = t.Date,
+                            RefundedAmount = t.RefundedAmount,
+                            RefundDate = t.RefundDate,
+                            Refundable = t.Status == PaymentStatus.Paid && t.TransactionId is not null && recurringGatewayFactory.Value.GetProvider(t.Gateway) is not null,
+                        }),
+                    ],
+                };
+
+                bool LaterPeriodStarted(DateTimeOffset date) => payments.Exists(p => p.Date > date && p.Kind != PaymentKind.PlanSwitch);
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message },] };
+            }
+        }
+
+        public async Task<ResultData<RefundSubscriptionPaymentResultDto>> RefundSubscriptionPaymentAsync([NotNull] RefundSubscriptionPaymentRequestDto requestDto)
+        {
+            try
+            {
+                // Step-up check first: this sends money back.
+                var check = await twoFactorService.Value.VerifyCodeAsync(requestDto.AdminUserId, requestDto.TwoFactorCode);
+                if (check.OperationResult is not OperationResult.Succeeded)
+                {
+                    return new(check.OperationResult) { Errors = check.Errors };
+                }
+
+                var uow = UnitOfWorkProvider.Value.CreateUnitOfWork();
+                var payments = uow.GetRepository<Payment>();
+                var payment = await payments
+                    .GetManyQueryable(t => t.Id == requestDto.PaymentId && t.UserSubscriptionId == requestDto.UserSubscriptionId)
+                    .Select(t => new
+                    {
+                        t.UserId,
+                        t.Amount,
+                        t.Currency,
+                        t.Status,
+                        t.Gateway,
+                        t.TransactionId,
+                        Date = t.VerifyDate ?? t.CreationDate,
+                        t.UserSubscription!.BillingInterval,
+                        SubscriptionStatus = t.UserSubscription!.Status,
+                        t.UserSubscription.CancelAtPeriodEnd,
+                        t.UserSubscription.ExpirationDate,
+                        AutoRenews = t.UserSubscription.ExternalSubscriptionId != null,
+                        PlanTitle = t.UserSubscription.SubscriptionPlan!.Title,
+                    })
+                    .FirstOrDefaultAsync();
+                if (payment is null)
+                {
+                    return new(OperationResult.NotFound) { Errors = [new() { Message = Localizer.Value["PaymentNotFound"] },] };
+                }
+
+                if (payment.Status == PaymentStatus.Refunded)
+                {
+                    return new(OperationResult.NotValid) { Errors = [new() { Message = Localizer.Value["PaymentAlreadyRefunded"] },] };
+                }
+
+                var provider = recurringGatewayFactory.Value.GetProvider(payment.Gateway);
+                if (payment.Status != PaymentStatus.Paid || payment.Amount <= 0 || payment.TransactionId is null || provider is null)
+                {
+                    return new(OperationResult.NotValid) { Errors = [new() { Message = Localizer.Value["PaymentNotRefundable"] },] };
+                }
+
+                // Only what was paid for the current period: an earlier month was already used.
+                var laterPeriodStarted = await payments.GetManyQueryable(t => t.UserSubscriptionId == requestDto.UserSubscriptionId && t.Amount > 0
+                        && (t.Status == PaymentStatus.Paid || t.Status == PaymentStatus.Refunded)
+                        && (t.VerifyDate ?? t.CreationDate) > payment.Date && (t.Kind == null || t.Kind != PaymentKind.PlanSwitch))
+                    .AnyAsync();
+                if (!InCurrentPeriod(payment.Date, payment.BillingInterval, laterPeriodStarted))
+                {
+                    return new(OperationResult.NotValid) { Errors = [new() { Message = Localizer.Value["PaymentPeriodEnded"] },] };
+                }
+
+                // Money first: it is the step that can be refused (a dispute, no balance), and then nothing has changed.
+                // If saving fails after it, the payment is still Paid here, and trying again finds the gateway's refund.
+                var refund = await provider.RefundPaymentAsync(requestDto.PaymentId, payment.TransactionId);
+                if (refund.OperationResult is not OperationResult.Succeeded || refund.Data is null)
+                {
+                    return new(refund.OperationResult) { Errors = refund.Errors };
+                }
+
+                var now = DateTimeOffset.UtcNow;
+                var refunded = await payments.GetManyQueryable(t => t.Id == requestDto.PaymentId, tracking: true).FirstAsync();
+                var firstRecorded = refunded.Status == PaymentStatus.Paid;
+                refunded.Status = PaymentStatus.Refunded;
+                refunded.RefundedAmount = refund.Data.Amount;
+                refunded.RefundDate = now;
+                refunded.RefundTransactionId = refund.Data.RefundTransactionId;
+                refunded.RefundedByUserId = requestDto.AdminUserId;
+                _ = await uow.SaveChangesAsync();
+
+                var active = payment.SubscriptionStatus == UserSubscriptionStatus.Active && payment.ExpirationDate > now;
+                var cancelFailed = false;
+                if (active && requestDto.CancelSubscription)
+                {
+                    cancelFailed = (await RevokeUserSubscriptionAsync(requestDto.UserSubscriptionId)).OperationResult is not OperationResult.Succeeded;
+                    active = cancelFailed;
+                }
+
+                return new(OperationResult.Succeeded)
+                {
+                    Data = new()
+                    {
+                        RefundedAmount = refund.Data.Amount,
+                        SubscriptionCancelled = !active,
+                        // Two requests at once are one refund at the gateway: only the one that records it sends the email.
+                        EmailNotification = !firstRecorded ? null : new()
+                        {
+                            UserId = payment.UserId,
+                            PlanTitle = payment.PlanTitle ?? string.Empty,
+                            Amount = string.Create(CultureInfo.InvariantCulture, $"{refund.Data.Amount:0.00} {payment.Currency.Name}"),
+                            SubscriptionNote = SubscriptionNote(),
+                        },
+                    },
+                };
+
+                string SubscriptionNote()
+                {
+                    var date = payment.ExpirationDate?.ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
+                    return (active, cancelFailed, renews: payment.AutoRenews && !payment.CancelAtPeriodEnd) switch
+                    {
+                        (false, _, _) => "Your subscription has ended, and you won't be charged for it again.",
+                        // The cancellation failed; an admin still has to end it, so say no more than what is true now.
+                        (true, true, _) => "Your subscription is still active for now.",
+                        (true, false, true) => $"Your subscription is still active and renews on {date}.",
+                        (true, false, false) => $"Your subscription stays active until {date} and won't renew.",
+                    };
+                }
             }
             catch (Exception exc)
             {
