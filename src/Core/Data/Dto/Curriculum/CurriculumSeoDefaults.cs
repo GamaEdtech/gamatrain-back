@@ -24,8 +24,8 @@ namespace GamaEdtech.Data.Dto.Curriculum
         private const string PaperPrep = "Includes mark scheme for exam preparation.";
         private const string StudyPrep = "Useful for study, practice, and exam preparation.";
 
-        // The first is the new title: {fileTags} is empty for a paper outside the title test (PaperSeoText.HasNewTitle), without
-        // files or whose title names them already, and then the second is used.
+        // The first is the new title: {fileTags} is empty for a paper without files or whose title names them already, and
+        // then the second is used.
         private const string PastPaperTitle = "{name} {fileTags}[ – {board} {qualification}] || [{board} ][{qualification} ]{name} past paper";
 
         public static readonly IReadOnlyList<CurriculumSeoText> All =

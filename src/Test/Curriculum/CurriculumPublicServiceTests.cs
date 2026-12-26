@@ -76,13 +76,12 @@ namespace GamaEdtech.Test.Curriculum
         public async Task APapersSeoTextsAreWorkedOutFromTheModel()
         {
             var seo = (await Service().GetPaperSeoAsync(1)).Data!.Data!;
-            // An odd id: outside the title test, so the earlier title; the description is new for every paper.
-            Assert.Equal("Cambridge IGCSE Physics (0625) Paper 4 past paper 0625/42/M/J/23", seo.Title);
+            Assert.Equal("Physics 0625/42/M/J/23 QP & MS + Insert – May June 2023 Cambridge IGCSE", seo.Title);
             Assert.Equal("Cambridge IGCSE Physics 0625/42/M/J/23 Paper 4, May June 2023 past paper. Download the question paper, mark scheme and insert.", seo.Description);
         }
 
         [Fact]
-        public async Task APaperInTheTitleTestIsTitledByItsCodeAndFiles()
+        public async Task APaperIsTitledByItsCodeAndTheFilesItHas()
         {
             var now = DateTimeOffset.UtcNow;
             await context.Set<PastPaper>().AddRangeAsync(

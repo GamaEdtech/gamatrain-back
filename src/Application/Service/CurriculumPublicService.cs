@@ -221,7 +221,7 @@ namespace GamaEdtech.Application.Service
 
             // The earlier name of the file list: a template an admin wrote may still use it.
             values["files"] = values["fileWords"];
-            values["fileTags"] = PaperSeoText.HasNewTitle(paper.Id) ? PaperSeoText.FileTags(name, seoFiles) : null;
+            values["fileTags"] = PaperSeoText.FileTags(name, seoFiles);
 
             return (await curriculumService.Value.GetSeoAsync(board?.Id, paper.IsPaper ? CurriculumSeoPage.PastPaper : CurriculumSeoPage.StudyMaterial, values)).Data;
         });
