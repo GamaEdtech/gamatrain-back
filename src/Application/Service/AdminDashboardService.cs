@@ -67,11 +67,14 @@ namespace GamaEdtech.Application.Service
                     .ToListAsync();
 
                 // A payment counts on the day it was confirmed (VerifyDate), which is when the money came in.
+                // A refunded one stays on that same day, but in its own figures: its money isn't revenue any more.
                 var payments = await uow.GetRepository<Payment>()
-                    .GetManyQueryable(t => t.Status == PaymentStatus.Paid && (t.VerifyDate ?? t.CreationDate) >= from && (t.VerifyDate ?? t.CreationDate) < to)
-                    .Select(t => new { t.Kind, t.Currency, t.Amount, t.BaseCurrencyAmount, Date = t.VerifyDate ?? t.CreationDate })
+                    .GetManyQueryable(t => (t.Status == PaymentStatus.Paid || t.Status == PaymentStatus.Refunded) && (t.VerifyDate ?? t.CreationDate) >= from && (t.VerifyDate ?? t.CreationDate) < to)
+                    .Select(t => new { t.Status, t.Kind, t.Currency, t.Amount, t.BaseCurrencyAmount, Date = t.VerifyDate ?? t.CreationDate })
                     .ToListAsync();
-                var paymentsUsd = payments.Select(t => new { t.Kind, t.Date, Usd = ReferralTerms.PaymentUsd(t.Currency.Name, t.Amount, t.BaseCurrencyAmount) }).ToList();
+                var allPaymentsUsd = payments.Select(t => new { t.Status, t.Kind, t.Date, Usd = ReferralTerms.PaymentUsd(t.Currency.Name, t.Amount, t.BaseCurrencyAmount) }).ToList();
+                var paymentsUsd = allPaymentsUsd.Where(t => t.Status == PaymentStatus.Paid).ToList();
+                var refundsUsd = allPaymentsUsd.Where(t => t.Status == PaymentStatus.Refunded).ToList();
 
                 var subscriptions = uow.GetRepository<UserSubscription>().GetManyQueryable();
                 var activeSubscriptions = await subscriptions.CountAsync(t => t.Status == UserSubscriptionStatus.Active);
@@ -122,6 +125,8 @@ namespace GamaEdtech.Application.Service
                         .Select(g => new RevenueByKindDto { Kind = g.Key, Count = g.Count(), AmountUsd = g.Sum(t => t.Usd ?? 0m) })
                         .OrderByDescending(t => t.AmountUsd)],
                     RevenueUsd = paymentsUsd.Sum(t => t.Usd ?? 0m),
+                    RefundedUsd = refundsUsd.Sum(t => t.Usd ?? 0m),
+                    RefundedPayments = refundsUsd.Count,
                     PaymentsWithoutUsd = paymentsUsd.Count(t => t.Usd is null),
                     ActiveSubscriptions = activeSubscriptions,
                     CancellingSubscriptions = cancellingSubscriptions,
@@ -137,6 +142,8 @@ namespace GamaEdtech.Application.Service
                         SignUps = signUps.Count(t => Day(t.Date) == day),
                         PaidPayments = paymentsUsd.Count(t => Day(t.Date) == day),
                         RevenueUsd = paymentsUsd.Where(t => Day(t.Date) == day).Sum(t => t.Usd ?? 0m),
+                        RefundedUsd = refundsUsd.Where(t => Day(t.Date) == day).Sum(t => t.Usd ?? 0m),
+                        RefundedPayments = refundsUsd.Count(t => Day(t.Date) == day),
                         InviteJoins = inviteJoins.Count(t => Day(t) == day),
                         InvitedSignUps = invitedSignUps.Count(t => Day(t) == day),
                         ExamAttempts = attempts.Count(t => Day(t.Date) == day),

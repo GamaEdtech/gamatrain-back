@@ -21,6 +21,10 @@ namespace GamaEdtech.Presentation.ViewModel.Dashboard
 
         public decimal RevenueUsd { get; set; }
 
+        public decimal RefundedUsd { get; set; }
+
+        public int RefundedPayments { get; set; }
+
         public int PaymentsWithoutUsd { get; set; }
 
         public int ActiveSubscriptions { get; set; }
@@ -79,6 +83,10 @@ namespace GamaEdtech.Presentation.ViewModel.Dashboard
         public int PaidPayments { get; set; }
 
         public decimal RevenueUsd { get; set; }
+
+        public decimal RefundedUsd { get; set; }
+
+        public int RefundedPayments { get; set; }
 
         public int InviteJoins { get; set; }
 

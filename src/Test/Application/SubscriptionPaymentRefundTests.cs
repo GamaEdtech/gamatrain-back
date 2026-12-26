@@ -291,6 +291,29 @@ namespace GamaEdtech.Test.Application
 
         private Task<Payment> PaymentAsync(long id) => context.Set<Payment>().AsNoTracking().SingleAsync(t => t.Id == id);
 
+        [Fact]
+        public async Task DashboardOverviewCountsARefundOutsideRevenue()
+        {
+            var (subscriptionId, paymentIds) = await AddSubscriptionAsync(payments: 1);
+            _ = context.Set<Payment>().Add(NewPayment(subscriptionId, "in_kept", 30, daysAgo: 3));
+            _ = await context.SaveChangesAsync();
+            context.ChangeTracker.Clear();
+            var refund = await CreateService(accept: true, out _, out _).RefundSubscriptionPaymentAsync(Request(subscriptionId, paymentIds[0], cancel: false));
+            Assert.Equal(OperationResult.Succeeded, refund.OperationResult);
+            Assert.Equal(PaymentStatus.Refunded, (await PaymentAsync(paymentIds[0])).Status);
+            var dashboard = new AdminDashboardService(new(serviceProvider.GetRequiredService<IUnitOfWorkProvider>), new(() => new HttpContextAccessor())
+                , new(() => null!), new(() => NullLogger<AdminDashboardService>.Instance), new(() => null!));
+
+            var overview = (await dashboard.GetOverviewAsync(null, null)).Data!;
+
+            Assert.Equal(30m, overview.RevenueUsd);
+            Assert.Equal(1, Assert.Single(overview.Revenue).Count);
+            Assert.Equal(19m, overview.RefundedUsd);
+            Assert.Equal(1, overview.RefundedPayments);
+            var day = Assert.Single(overview.Daily, t => t.RefundedPayments > 0);
+            Assert.Equal((0m, 0, 19m), (day.RevenueUsd, day.PaidPayments, day.RefundedUsd));
+        }
+
         private async Task<(long SubscriptionId, List<long> PaymentIds)> AddSubscriptionAsync(int payments, bool cancelAtPeriodEnd = false, string prefix = "in")
         {
             if (!await context.Set<SubscriptionPlan>().AnyAsync())
