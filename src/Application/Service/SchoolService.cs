@@ -545,6 +545,7 @@ namespace GamaEdtech.Application.Service
                     CityRank = school.CityRank,
                     Rating = school.Rating,
                 };
+                result.SeoTitle = SchoolSeoTitle.Of(result);
                 return new(OperationResult.Succeeded) { Data = result };
             }
             catch (Exception exc)

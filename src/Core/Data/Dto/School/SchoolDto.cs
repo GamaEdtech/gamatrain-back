@@ -14,6 +14,9 @@ namespace GamaEdtech.Data.Dto.School
         public long Id { get; set; }
         public string? Name { get; set; }
         public string? LocalName { get; set; }
+
+        /// <summary>The title of the school's page in search results; set only where one school's details are read.</summary>
+        public string? SeoTitle { get; set; }
         public SchoolType? SchoolType { get; set; }
         public string? ZipCode { get; set; }
         public string? Address { get; set; }
