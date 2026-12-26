@@ -76,6 +76,22 @@ If `ASPNETCORE_ENVIRONMENT` is unset, `Host.cs:41` falls back to `"Production"` 
   `docs/deployment/overview.md`.
 - `AllowedHosts`.
 
+## Database connection pool
+
+Production's `Connection:ConnectionString` sets `Min Pool Size=100` (since 2026-12-26). The maximum is the driver's default,
+also 100. The setting lives only in the server's own settings; the tracked file leaves it out, so a local run and the
+sandbox use the default minimum of 0.
+
+- **Why:** with a minimum of 0, connections idle for about 4-8 minutes are closed, and a burst has to open them again. The
+  driver adds them about one at a time, and SQL Server 2025's stronger password hashing makes each login slower (0.1-0.2
+  seconds on the sandbox), so getting back to 100 takes about 12 seconds. A request that waits 15 seconds fails.
+- **Measured** on the sandbox, 1,000 requests at once with 6 queries of 0.4 seconds each: the longest wait for a connection
+  was 14.8 seconds with a minimum of 0 and 5.0 seconds with 100.
+- **Two pools:** EF Core appends `Connection:License` to the string while Hangfire and the health check use it as it is, and
+  the driver keeps one pool per distinct string. With a license set, expect about 200 open connections, not 100.
+  Keep the `;` at the end of the string, because the license is appended directly to it.
+- **Limit:** it doesn't help a burst that needs more than 100 connections at once for longer than 15 seconds.
+
 ## Secrets — do not propagate
 
 **`src/Presentation/Api/appsettings.json` currently contains committed secret-looking values** in several of the sections listed above. Treat every value currently in that tracked file as untrustworthy/compromised — they must be rotated and moved to environment variables, `dotnet user-secrets` (local dev), or a proper secret store (e.g. Azure Key Vault) for any environment beyond a throwaway local dev database. Git history retains current values even after they are edited or removed, so rotation (not just removal) is required. This is a standing P0 action item, independent of any documentation change.
