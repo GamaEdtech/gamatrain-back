@@ -262,6 +262,10 @@
             RecurringJob.AddOrUpdate<ISubscriptionQuotaService>("ExpireOverdueSubscriptions", t => t.ExpireOverdueSubscriptionsAsync(), Cron.Daily(0, 40));
             // Safety net for the checkout webhook: completes checkouts that were paid but never confirmed.
             RecurringJob.AddOrUpdate<IPaymentService>("CompletePendingPayments", t => t.CompletePendingPaymentsAsync(), Cron.Hourly(50));
+
+            // Hourly: asks Stripe how closed first-subscription checkouts ended (card tried, why it was refused, its country) for
+            // the admin's purchase funnel; older payments are filled the same way, newest first. Read-only at Stripe.
+            RecurringJob.AddOrUpdate<ICheckoutInsightService>("EnrichCheckouts", t => t.EnrichCheckoutsAsync(), Cron.Hourly(55));
             // Teacher invite program (docs/business/referrals.md): the inviter's share of new paid subscription payments, and the
             // offer emails for users who just became teachers.
             RecurringJob.AddOrUpdate<IReferralService>("AccrueReferralCommissions", t => t.AccrueSubscriptionCommissionsAsync(), "*/15 * * * *");

@@ -21,5 +21,9 @@ namespace GamaEdtech.Presentation.ViewModel.Subscription
         /// <summary>Only meaningful when the caller already has an Active subscription (this call gets delegated to a switch internally) - see PurchaseSubscriptionRequestDto.Confirm.</summary>
         [Display]
         public bool Confirm { get; set; }
+
+        /// <summary>Where the checkout was opened from (purchase funnel). Optional, and never a reason to refuse the purchase.</summary>
+        [Display]
+        public CheckoutSourceViewModel? Source { get; set; }
     }
 }

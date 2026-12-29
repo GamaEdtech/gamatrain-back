@@ -31,5 +31,8 @@ namespace GamaEdtech.Data.Dto.Payment
 
         /// <summary>The campaign's title, for the coupon's name on Stripe's page.</summary>
         public string? CampaignTitle { get; set; }
+
+        /// <summary>Where the checkout was opened from, for the purchase funnel only.</summary>
+        public Checkout.CheckoutSourceDto? Source { get; set; }
     }
 }

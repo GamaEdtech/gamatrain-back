@@ -33,6 +33,7 @@ the current state of the system, or jump straight to a topic below.
   [`docs/business/exams-and-content.md`](docs/business/exams-and-content.md). Past papers, tutorials and exams moved here
   from gama-api, which is shut down: [`docs/architecture/legacy-migration.md`](docs/architecture/legacy-migration.md). Sale campaigns (Black Friday etc.):
   [`docs/business/campaigns.md`](docs/business/campaigns.md).
+  Who pays, who can't and why, by country, device and content: [`docs/business/purchase-funnel.md`](docs/business/purchase-funnel.md).
   The daily practice game on the exam question bank: [`docs/business/practice-game.md`](docs/business/practice-game.md).
   The leaderboard, XP (points are a score now, never money) and badges: [`docs/business/leaderboard.md`](docs/business/leaderboard.md).
 - **Data:** EF Core 10 + SQL Server, NetTopologySuite (geospatial school search),

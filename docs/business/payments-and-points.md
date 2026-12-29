@@ -193,6 +193,9 @@ checkout (Stripe's Checkout Session id, stored on `Payment.TransactionId`), the 
 `ClientReferenceId` to be this payment's id. GamaTrain already tied the transaction to the payment through its
 memo.
 
+Where each first-subscription checkout came from and why an unpaid one failed is kept for the admin's report, see
+`docs/business/purchase-funnel.md`. It plays no part in confirming a payment.
+
 ### Known risk: payment verification hardening
 
 The payment verification path (`VerifyPaymentAsync`) has known concurrency
