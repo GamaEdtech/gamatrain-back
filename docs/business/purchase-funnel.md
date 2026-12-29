@@ -24,6 +24,7 @@ Table `CheckoutInsights`, one row per payment:
 1. **When the checkout opens** (`PaymentService.CreatePaymentAsync` → `RecordCheckoutAsync`): country, device, platform,
    page, channel, referrer host and utm tags. The frontend sends them in the optional `source` of `plans/{id}/purchase` and
    `checkout-offers/redeem`; the country comes from the edge's country header, never from the body.
+   The page is where the plan was chosen; on the subscription page it is the paper, exam, tutorial or post opened just before.
 2. **After the payment closes** (hourly job `EnrichCheckouts`, minute 55): whether a card was submitted, the gateway's decline
    code and the card's country. Up to 100 payments a run, newest first, so payments from before this existed are filled in
    too. A checkout the gateway doesn't know is given up after 3 lookups; if the gateway is down the run stops and the
