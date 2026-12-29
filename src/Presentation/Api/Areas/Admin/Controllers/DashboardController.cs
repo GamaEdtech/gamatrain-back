@@ -9,6 +9,7 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
     using GamaEdtech.Common.Data;
     using GamaEdtech.Common.Identity;
     using GamaEdtech.Common.Mvc.Routing;
+    using GamaEdtech.Data.Dto.Checkout;
     using GamaEdtech.Domain.Enumeration;
     using GamaEdtech.Presentation.ViewModel.Dashboard;
 
@@ -24,7 +25,7 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
     [Route("api/v{version:apiVersion}/[area]/[controller]")]
     [ApiVersion("1.0")]
     public class DashboardController(Lazy<ILogger<DashboardController>> logger, Lazy<IAdminDashboardService> dashboardService
-        , Lazy<IEndpointDataSource> endpointDataSource)
+        , Lazy<IEndpointDataSource> endpointDataSource, Lazy<ICheckoutInsightService> checkoutInsightService)
         : ApiControllerBase<DashboardController>(logger)
     {
         // Each "needs attention" queue, and the admin list that handles it: someone who isn't an admin sees a queue's count only
@@ -206,6 +207,37 @@ namespace GamaEdtech.Presentation.Api.Areas.Admin.Controllers
 
         // The viewer's own zone, sent by the client (IANA or Windows id), as for finance/payments/summary. An omitted or
         // unknown id falls back to UTC rather than failing the request.
+        /// <summary>
+        /// The purchase funnel: first-subscription checkouts opened in the range (people who opened one, tried a card and paid),
+        /// by country, device, platform, channel, plan and source content, with why cards were refused. See
+        /// docs/business/purchase-funnel.md.
+        /// </summary>
+        [HttpGet("purchase-funnel"), Produces<ApiResponse<PurchaseFunnelDto>>()]
+        [Permission(Roles = [nameof(Role.Admin)])]
+        public async Task<IActionResult<PurchaseFunnelDto>> GetPurchaseFunnel([NotNull, FromQuery] PurchaseFunnelRequestViewModel request)
+        {
+            try
+            {
+                var result = await checkoutInsightService.Value.GetPurchaseFunnelAsync(new()
+                {
+                    StartDate = request.StartDate,
+                    EndDate = request.EndDate,
+                    TimeZone = ResolveTimeZone(request.TimeZone),
+                    Country = request.Country,
+                    Device = request.Device,
+                    Platform = request.Platform,
+                    Channel = request.Channel,
+                    SubscriptionPlanId = request.SubscriptionPlanId,
+                });
+                return Ok<PurchaseFunnelDto>(new(result.Errors) { Data = result.Data });
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return Ok<PurchaseFunnelDto>(new(new Error { Message = exc.Message }));
+            }
+        }
+
         private static TimeZoneInfo ResolveTimeZone(string? id) =>
             !string.IsNullOrWhiteSpace(id) && TimeZoneInfo.TryFindSystemTimeZoneById(id.Trim(), out var timeZone) ? timeZone : TimeZoneInfo.Utc;
     }

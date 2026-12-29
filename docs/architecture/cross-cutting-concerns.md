@@ -101,6 +101,7 @@ claims to the contrary — see `ANALYZE.md` §2).
   | `ExpireOverdueSubscriptions` | `ISubscriptionQuotaService.ExpireOverdueSubscriptionsAsync()` | Daily 00:40 |
   | `SyncCurriculumPlacements` | `ICurriculumAdminService.SyncContentPlacementsAsync()` | Daily 00:50 — rebuilds the linked lists' rows (`CurriculumContentPlacements`) that differ from the links and content topics; the save hook keeps them current, this repairs a write it missed. See `docs/business/curriculum.md`, "Linked lists" |
   | `CompletePendingPayments` | `IPaymentService.CompletePendingPaymentsAsync()` | Hourly at :50 — safety net for the checkout webhook, see `docs/business/payments-and-points.md`, "Who confirms a payment" |
+  | `EnrichCheckouts` | `ICheckoutInsightService.EnrichCheckoutsAsync()` | Hourly at :55 — asks the gateway how closed checkouts ended (card tried, decline code), see `docs/business/purchase-funnel.md` |
   | `AccrueReferralCommissions` | `IReferralService.AccrueSubscriptionCommissionsAsync()` | Every 15 minutes — teacher invite share of new paid subscription payments, see `docs/business/referrals.md` |
   | `SendReferralOfferEmails` | `IReferralService.SendPendingOfferEmailsAsync()` | Every 10 minutes — invite offer emails for new teachers |
   | `EvaluateAndSendNudges` | `INudgeService.EvaluateAndSendNudgesAsync()` | Daily 01:00 — see `docs/business/notifications.md`, "Nudge system" |

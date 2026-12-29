@@ -105,5 +105,13 @@ namespace GamaEdtech.Infrastructure.Interface
         /// <see cref="PreviewSwitchSubscriptionPlanAsync"/>.
         /// </summary>
         Task<ResultData<SubscriptionStatusResponseDto>> GetSubscriptionStatusAsync([NotNull] string externalSubscriptionId);
+
+        /// <summary>
+        /// How a closed first-subscription checkout ended, for the purchase funnel: whether a card was tried, why it was refused
+        /// and the card's country. <paramref name="transactionId"/> is <c>Payment.TransactionId</c>: the checkout's own id
+        /// (unpaid) or its first invoice's (paid). A read only. NotFound: the gateway doesn't know that id, so asking again is
+        /// pointless; Failed: the gateway couldn't be asked now.
+        /// </summary>
+        Task<ResultData<CheckoutOutcomeDto>> GetCheckoutOutcomeAsync([NotNull] string transactionId);
     }
 }

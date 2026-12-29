@@ -246,6 +246,11 @@ Non-negotiable build hygiene: `TreatWarningsAsErrors` + full analyzer set is on 
   untouched. Enabling one or changing an enabled one's terms needs the step-up code; the admin endpoint is never delegable.
   See `docs/business/campaigns.md`.
 
+- **`CheckoutInsights` is analytics only, and most of it comes from the browser.** (Since 2026-12-29.) Never grant, charge, price or
+  refuse anything from it, never let recording it fail a purchase, and never store an IP, a query string or card details beyond
+  the card's country in it. An unpaid Stripe checkout's reason is read from the *charge*: once the checkout expires,
+  `PaymentIntent.last_payment_error` is erased. See `docs/business/purchase-funnel.md`.
+
 - **Every quota refund goes through `SubscriptionQuotaService.RefundQuotaAsync`, and a charge is refunded once.**
   (Since 2026-11-07.) The refund row links the charge it reverses (`SubscriptionQuotaConsumptionLog.RefundOfLogId`,
   filtered unique index) and is inserted before the credit, in one transaction with it. Don't credit `Used` back

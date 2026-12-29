@@ -295,6 +295,10 @@ be treated as "someone already fixed this."
   plan switch, never stacked with a recovery offer). Plans and upgrade suggestions show `campaignPrice`, and the site
   shows the theme from anonymous `GET campaigns/current`. Recovery emails are held while a campaign gives at least as much.
   Table `Campaigns`, `Payments.CampaignId`. See `docs/business/campaigns.md`.
+- **Purchase funnel (2026-12-29).** `GET admin/dashboard/purchase-funnel`: people who opened a first-subscription checkout,
+  tried a card, paid or could not, by country, device, website/installed app, channel, plan and source content, with the
+  decline reasons. Table `CheckoutInsights`, hourly job `EnrichCheckouts` (also fills in older payments). Steps before the
+  checkout are Google Analytics ecommerce events. See `docs/business/purchase-funnel.md`.
 - **Bookmarks moved here (2026-12-05).** The paper/exam bookmark button posted to gama-api's add-only `bookmarks`. Now
   `api/v1/bookmarks` (signed in, the caller's own): save (published items only, once per item), remove, saved state and a
   "My bookmarks" list. Table `Bookmarks`; old bookmarks not copied. See `docs/business/support-and-social.md`, "Bookmarks".

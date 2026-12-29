@@ -10,6 +10,7 @@ namespace GamaEdtech.Presentation.Api.Controllers
     using GamaEdtech.Common.DataAccess.Specification;
     using GamaEdtech.Common.Identity;
     using GamaEdtech.Data.Dto.Subscription;
+    using GamaEdtech.Data.Dto.Checkout;
     using GamaEdtech.Domain.Entity;
     using GamaEdtech.Domain.Specification;
     using GamaEdtech.Domain.Specification.Subscription;
@@ -106,6 +107,7 @@ namespace GamaEdtech.Presentation.Api.Controllers
                     BillingInterval = request.BillingInterval!,
                     Gateway = request.Gateway!,
                     Confirm = request.Confirm,
+                    Source = CheckoutSource(request.Source),
                 });
                 if (result.Data?.EmailNotification is not null)
                 {
@@ -135,6 +137,19 @@ namespace GamaEdtech.Presentation.Api.Controllers
                 return Ok<PurchaseSubscriptionResponseViewModel>(new() { Errors = [new() { Message = exc.Message }] });
             }
         }
+
+        /// <summary>What the browser said about where the checkout came from, plus the visitor's country from the edge. Analytics only.</summary>
+        private CheckoutSourceDto CheckoutSource(CheckoutSourceViewModel? source) => new()
+        {
+            Country = HttpContext.GetVisitorCountry(),
+            Device = source?.Device,
+            Platform = source?.Platform,
+            Path = source?.Path,
+            Referrer = source?.Referrer,
+            UtmSource = source?.UtmSource,
+            UtmMedium = source?.UtmMedium,
+            UtmCampaign = source?.UtmCampaign,
+        };
 
         /// <summary>
         /// The checkout recovery offer behind an emailed link, for the offer page. POST so the token stays out of URLs
@@ -176,7 +191,7 @@ namespace GamaEdtech.Presentation.Api.Controllers
         {
             try
             {
-                var result = await subscriptionService.Value.RedeemCheckoutRecoveryOfferAsync(User.UserId(), request.Token!);
+                var result = await subscriptionService.Value.RedeemCheckoutRecoveryOfferAsync(User.UserId(), request.Token!, CheckoutSource(request.Source));
 
                 return Ok<PurchaseSubscriptionResponseViewModel>(new(result.Errors)
                 {

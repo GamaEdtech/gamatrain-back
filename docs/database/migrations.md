@@ -3,6 +3,8 @@
 ## Inventory
 
 - **140 migrations** (counted 2026-10-08) in `src/Infrastructure/Infrastructure/Migrations/` (one `<Timestamp>_<Name>.cs` + one matching `<Timestamp>_<Name>.Designer.cs` per migration, plus one shared `ApplicationDBContextModelSnapshot.cs`).
+- `20261229072045_AddCheckoutInsights` — creates `CheckoutInsights` (identity id; unique `PaymentId`, FK → `Payments` NoAction). Only a new table; its SQL was run
+  against a real SQL Server. See `docs/business/purchase-funnel.md`.
 - `20261216085651_AddSchoolViewCountIndex` — adds the index `IX_Schools_ViewCount` (`ViewCount` DESC, filtered on `IsDeleted = 0`) for the admin's school
   list, most viewed first. Index only, no data changes. See `docs/business/schools-directory.md`, "Page views".
 - `20261215075733_AddTutorialVideoSeries` — adds `TutorialVideos.PartNumber`, `PartCount` (`int`), `PartTitle` (`nvarchar(100)`),
