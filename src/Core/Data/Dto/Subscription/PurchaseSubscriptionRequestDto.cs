@@ -25,5 +25,8 @@ namespace GamaEdtech.Data.Dto.Subscription
         /// A live sale campaign is looked up by the purchase itself, never passed in (docs/business/campaigns.md).
         /// </summary>
         public int? DiscountPercent { get; set; }
+
+        /// <summary>Where the checkout was opened from, for the purchase funnel only (docs/business/purchase-funnel.md).</summary>
+        public Checkout.CheckoutSourceDto? Source { get; set; }
     }
 }

@@ -16,6 +16,7 @@ namespace GamaEdtech.Application.Service
     using GamaEdtech.Common.DataAccess.UnitOfWork;
     using GamaEdtech.Common.Service;
     using GamaEdtech.Common.Service.Factory;
+    using GamaEdtech.Data.Dto.Checkout;
     using GamaEdtech.Data.Dto.ApplicationSettings;
     using GamaEdtech.Data.Dto.Campaign;
     using GamaEdtech.Data.Dto.Subscription;
@@ -812,6 +813,7 @@ namespace GamaEdtech.Application.Service
                     DiscountPercent = discountPercent,
                     CampaignId = fromCampaign ? campaign?.Id : null,
                     CampaignTitle = fromCampaign ? campaign?.Title : null,
+                    Source = requestDto.Source,
                 });
 
                 if (paymentResult.OperationResult is not OperationResult.Succeeded)
@@ -908,7 +910,7 @@ namespace GamaEdtech.Application.Service
             }
         }
 
-        public async Task<ResultData<PurchaseSubscriptionResponseDto>> RedeemCheckoutRecoveryOfferAsync(long userId, [NotNull] string token)
+        public async Task<ResultData<PurchaseSubscriptionResponseDto>> RedeemCheckoutRecoveryOfferAsync(long userId, [NotNull] string token, CheckoutSourceDto? source = null)
         {
             try
             {
@@ -926,6 +928,7 @@ namespace GamaEdtech.Application.Service
                     BillingInterval = offer.BillingInterval,
                     Gateway = PaymentGateway.Stripe,
                     DiscountPercent = offer.DiscountPercent,
+                    Source = source,
                 });
                 if (result.OperationResult is OperationResult.Succeeded && result.Data?.PaymentId > 0)
                 {

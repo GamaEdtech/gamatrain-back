@@ -5,6 +5,7 @@ namespace GamaEdtech.Application.Interface
     using GamaEdtech.Common.Data;
     using GamaEdtech.Common.DataAccess.Specification;
     using GamaEdtech.Common.DataAnnotation;
+    using GamaEdtech.Data.Dto.Checkout;
     using GamaEdtech.Data.Dto.Subscription;
     using GamaEdtech.Domain.Entity;
 
@@ -51,7 +52,7 @@ namespace GamaEdtech.Application.Interface
         /// Opens a new Stripe checkout for the offer's plan and interval with its discount on the first payment only. Same
         /// checks as <see cref="GetCheckoutRecoveryOfferAsync"/>; each call opens a fresh checkout.
         /// </summary>
-        Task<ResultData<PurchaseSubscriptionResponseDto>> RedeemCheckoutRecoveryOfferAsync(long userId, [NotNull] string token);
+        Task<ResultData<PurchaseSubscriptionResponseDto>> RedeemCheckoutRecoveryOfferAsync(long userId, [NotNull] string token, CheckoutSourceDto? source = null);
 
         /// <summary>
         /// User-initiated cancel-at-period-end for the caller's own current active subscription. NotValid/

@@ -73,6 +73,11 @@ The list of who took which exam is `GET admin/exam-participations` (see `docs/bu
 
 The frontend's monthly payments chart pages through previous months with this same range parameter.
 
+## Purchase funnel (`GET admin/dashboard/purchase-funnel`)
+
+Who opened a checkout, tried a card, paid or was refused, by country, device, platform, channel and content. See
+`docs/business/purchase-funnel.md`.
+
 ## Invite program report (`GET admin/dashboard/referrals?startDate&endDate`)
 
 For the range: offers created, offers emailed (excluding offers created at the moment a teacher joined from the

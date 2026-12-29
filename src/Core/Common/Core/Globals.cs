@@ -73,6 +73,12 @@ namespace GamaEdtech.Common.Core
                 : httpContext.GetClientIpAddress();
         }
 
+        /// <summary>
+        /// The visitor's country as the edge reports it (two letters; "XX" or nothing when unknown), for analytics only: a caller
+        /// that doesn't come through the edge can send any value.
+        /// </summary>
+        public static string? GetVisitorCountry(this HttpContext? httpContext) => httpContext?.Request.Headers["CF-IPCountry"].ToString();
+
         public static bool ValidateNationalCode(string? nationalCode)
         {
             try

@@ -741,6 +741,66 @@ namespace GamaEdtech.Infrastructure.Provider.PaymentGateway
             }
         }
 
+        // Stripe attaches a customer to a Checkout Session as soon as a card is submitted (seen in test mode, 2026-12-29), so a
+        // session without one was left without trying. The reason is read from the charge, not the PaymentIntent: when the
+        // session expires Stripe cancels the PaymentIntent and clears its last_payment_error, but the charge keeps its outcome.
+        public async Task<ResultData<CheckoutOutcomeDto>> GetCheckoutOutcomeAsync([NotNull] string transactionId)
+        {
+            try
+            {
+                var customerId = transactionId.StartsWith("in_", StringComparison.Ordinal)
+                    ? (await new InvoiceService().GetAsync(transactionId, requestOptions: RequestOptions)).CustomerId
+                    : (await new SessionService().GetAsync(transactionId, requestOptions: RequestOptions)).CustomerId;
+
+                if (string.IsNullOrEmpty(customerId))
+                {
+                    return new(OperationResult.Succeeded) { Data = new() };
+                }
+
+                var intents = await new PaymentIntentService().ListAsync(new PaymentIntentListOptions
+                {
+                    Customer = customerId,
+                    Limit = 100,
+                    Expand = ["data.latest_charge"],
+                }, RequestOptions);
+
+                return new(OperationResult.Succeeded) { Data = ToCheckoutOutcome(intents.Data) };
+            }
+            catch (StripeException exc) when (exc.HttpStatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.BadRequest)
+            {
+                return new(OperationResult.NotFound) { Errors = [new() { Message = exc.Message, }] };
+            }
+            catch (Exception exc)
+            {
+                Logger.Value.LogException(exc);
+                return new(OperationResult.Failed) { Errors = [new() { Message = exc.Message, }] };
+            }
+        }
+
+        /// <summary>
+        /// Reads the outcome from the customer's PaymentIntents (newest first, latest charge expanded). A submitted card with no
+        /// charge at all is a bank confirmation (3-D Secure) that was failed or left unfinished: the bank was never asked for the money.
+        /// </summary>
+        public static CheckoutOutcomeDto ToCheckoutOutcome([NotNull] IReadOnlyCollection<PaymentIntent> intents)
+        {
+            const string authenticationIncomplete = "authentication_incomplete";
+            if (intents.Count == 0)
+            {
+                return new();
+            }
+
+            var charges = intents.Select(t => t.LatestCharge).Where(t => t is not null).ToList();
+            var paid = charges.Find(t => t.Paid);
+            var last = paid ?? charges.FirstOrDefault();
+            var refusal = last is null ? authenticationIncomplete : last.Outcome?.Reason ?? last.FailureCode;
+            return new()
+            {
+                TriedCard = true,
+                DeclineCode = paid is null ? refusal : null,
+                CardCountry = last?.PaymentMethodDetails?.Card?.Country,
+            };
+        }
+
         /// <summary>
         /// The status of the unpaid invoice's PaymentIntent (see https://docs.stripe.com/payments/payment-intents/verifying-status):
         /// "requires_action" (the bank wants the customer to authenticate), "processing" (accepted, funds not yet
